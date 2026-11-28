@@ -350,8 +350,10 @@ form fields as plain text.
   shop and an unreadable page are the same 200 with `fetched: false`, byte for byte, so it cannot
   be used to probe the network. A bad link is refused first with a field error on `url`. The log
   names the host and a coarse reason, never the path, the query or the body.
-- At most 2 fetches in flight per owner and 8 in the process, then 429 with `Retry-After`. The
-  general rate limit of the route chain applies on top.
+- At most 2 fetches in flight per owner and 8 in the process, then 429 with `Retry-After`. A
+  rate limit per owner (govue's `ratelimit`, 10 a minute, a token only for a link that passes
+  validation) comes first and answers the same way. The general rate limit of the route chain
+  applies on top.
 - The price is stored when the wish is saved, not on import: the import only fills form fields
   that are still empty. `owner.WithPreviewer` turns it on, `cmd/wishlist` passes
   `preview.New(preview.Config{})`. Without a previewer the endpoint finds nothing and fetches

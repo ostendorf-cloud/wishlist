@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
@@ -306,6 +307,57 @@ func TestLinkPreviewBoundsTheFetchesInFlight(t *testing.T) {
 	p.block, p.entered = nil, nil
 	if rec = w.do(t, previewCall(alice, "https://shop.example/p/1")); rec.Code != http.StatusOK {
 		t.Errorf("after release = %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
+// The rate of fetches per owner is limited over time, apart from the slots in
+// flight. The clock is the limiter's own, so no test sleeps.
+func TestLinkPreviewRateLimitsTheFetchesPerOwner(t *testing.T) {
+	p := &fakePreviewer{}
+	a, err := New(ownertest.New(), fakeResolver, nil, WithPreviewer(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+	a.previewRate.Now = func() time.Time { return now }
+	mux := http.NewServeMux()
+	a.Register(mux, func(h http.Handler) http.Handler { return h })
+	w := &world{h: mux}
+
+	link := "https://shop.example/p/1"
+	for i := range previewBurst {
+		if rec := w.do(t, previewCall(alice, link)); rec.Code != http.StatusOK {
+			t.Fatalf("request %d = %d, want 200 inside the burst", i, rec.Code)
+		}
+	}
+
+	rec := w.do(t, previewCall(alice, link))
+	if code, _ := errorCode(t, rec); rec.Code != http.StatusTooManyRequests || code != "too_many_requests" {
+		t.Fatalf("request beyond the burst = %d %s, want 429", rec.Code, code)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("429 without Retry-After")
+	}
+	if got := p.calls(); got != previewBurst {
+		t.Errorf("fetches = %d, want %d: a refused request must not fetch", got, previewBurst)
+	}
+
+	// A bad link is refused before it costs a token, and another owner has
+	// a budget of their own.
+	if rec := w.do(t, previewCall(alice, "ftp://shop.example/p/1")); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad link while limited = %d, want 400", rec.Code)
+	}
+	if rec := w.do(t, previewCall(mallory, link)); rec.Code != http.StatusOK {
+		t.Errorf("another owner = %d, want 200", rec.Code)
+	}
+
+	// One token comes back after previewPer/previewBurst.
+	now = now.Add(previewPer / previewBurst)
+	if rec := w.do(t, previewCall(alice, link)); rec.Code != http.StatusOK {
+		t.Errorf("after the wait = %d, want 200", rec.Code)
+	}
+	if rec := w.do(t, previewCall(alice, link)); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("second request after one token = %d, want 429", rec.Code)
 	}
 }
 

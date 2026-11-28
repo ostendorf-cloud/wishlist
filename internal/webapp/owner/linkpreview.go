@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -23,8 +24,19 @@ import (
 const (
 	previewsPerOwner = 2
 	previewsTotal    = 8
-	// previewRetryAfter is what a refused request is told to wait.
+	// previewRetryAfter is what a request refused for lack of a slot is told
+	// to wait.
 	previewRetryAfter = 5 * time.Second
+)
+
+// The rate of fetches per owner. A person fills in one form at a time and
+// reads each result before the next link, so ten a minute is more than a
+// human needs, and a session that loops is held to one fetch every six
+// seconds instead of the route chain's 300 a minute.
+const (
+	previewBurst    = 10
+	previewPer      = time.Minute
+	previewRateKeys = 10_000
 )
 
 // Previewer reads a product page. *preview.Fetcher satisfies it. Its Fetcher
@@ -99,6 +111,12 @@ func (a *API) linkPreview(r *http.Request, owner int64) (dto.LinkPreview, error)
 	}
 	if a.previewer == nil {
 		return dto.LinkPreview{}, nil
+	}
+
+	// The rate is taken before the slot, so a refused request holds nothing.
+	// Only a link that would be fetched costs a token.
+	if ok, wait := a.previewRate.Take(strconv.FormatInt(owner, 10)); !ok {
+		return dto.LinkPreview{}, api.TooManyRequests(wait)
 	}
 
 	release, ok := a.previews.acquire(owner)

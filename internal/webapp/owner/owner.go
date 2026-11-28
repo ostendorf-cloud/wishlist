@@ -25,6 +25,7 @@ import (
 	"reflect"
 
 	"github.com/ostendorf-cloud/govue/api"
+	"github.com/ostendorf-cloud/govue/ratelimit"
 
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 )
@@ -66,6 +67,9 @@ type API struct {
 	logger    *slog.Logger
 	previewer Previewer
 	previews  slots
+	// previewRate is the owner's budget of fetches over time, next to the
+	// slots that bound the fetches in flight.
+	previewRate *ratelimit.Limiter
 }
 
 // New builds the API. Both the store and the resolver are required: without a
@@ -80,7 +84,10 @@ func New(s Store, resolve Resolver, logger *slog.Logger, opts ...Option) (*API, 
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	a := &API{store: s, owner: resolve, logger: logger}
+	a := &API{
+		store: s, owner: resolve, logger: logger,
+		previewRate: ratelimit.New(previewBurst, previewPer, previewRateKeys),
+	}
 	for _, opt := range opts {
 		opt(a)
 	}
