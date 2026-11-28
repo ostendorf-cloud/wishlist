@@ -65,7 +65,9 @@ describe('legal pages', () => {
     await renderApp(fakeApi(), path)
     const text = (await screen.findByRole('main')).textContent ?? ''
 
-    expect(text).not.toMatch(/analytics|guest|Gäste/i)
+    // Guests exist since the share link: the page names their cookie.
+    expect(text).not.toMatch(/analytics/i)
+    expect(text).toMatch(/__Host-guest/)
     expect(text).toMatch(/info@my-wishes\.de/)
     expect(text).toMatch(/IP/)
   })
