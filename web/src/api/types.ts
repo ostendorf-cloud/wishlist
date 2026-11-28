@@ -35,6 +35,8 @@ export interface Wish {
   shop: string
   price_cents: number | null
   currency: string
+  /** The shop's picture address, or empty. Text of an untrusted page, never rendered as HTML. */
+  image_url: string
   /** 0 an idea, 1 normal, 2 the most wanted. */
   priority: number
   quantity: number
@@ -69,6 +71,8 @@ export interface WishRequest {
   shop: string
   price_cents: number | null
   currency: string
+  /** An http or https address, or empty. An edit replaces it, so send the one loaded. */
+  image_url: string
   priority: number
   quantity: number
   group_gift: boolean
@@ -77,7 +81,8 @@ export interface WishRequest {
 /**
  * What a product page said about itself. The texts are those of an untrusted
  * page: they go into form fields as plain text and nowhere else. image_url is
- * an address the server does not fetch or store, and the app does not show it.
+ * an address the server does not fetch. The form sends it on with the wish, and
+ * no view shows it yet.
  */
 export interface LinkPreview {
   fetched: boolean

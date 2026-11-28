@@ -42,6 +42,7 @@ export function aWish(overrides: Partial<Wish> = {}): Wish {
     shop: '',
     price_cents: null,
     currency: 'EUR',
+    image_url: '',
     priority: 1,
     quantity: 1,
     group_gift: false,

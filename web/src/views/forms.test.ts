@@ -106,6 +106,7 @@ describe('the wish form', () => {
         shop: '',
         price_cents: 1990,
         currency: 'EUR',
+        image_url: '',
         priority: 1,
         quantity: 1,
         group_gift: false,
@@ -191,6 +192,61 @@ describe('the wish form', () => {
     expect(screen.getByRole('textbox', { name: /Price/ })).toHaveValue('49.99')
     expect(screen.getByRole('textbox', { name: /Currency/ })).toHaveValue('CHF')
     expect(api.createWish).not.toHaveBeenCalled()
+  })
+
+  it('saves the picture address of the import with the wish', async () => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          title: 'Desk lamp',
+          description: '',
+          image_url: 'https://shop.example/lamp.jpg',
+          shop: '',
+          price_cents: null,
+          currency: '',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Desk lamp'),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(api.createWish).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          title: 'Desk lamp',
+          image_url: 'https://shop.example/lamp.jpg',
+        }),
+      ),
+    )
+  })
+
+  it('sends the stored picture address back when a wish is edited', async () => {
+    const api = fakeApi({
+      wish: () =>
+        Promise.resolve(aWish({ id: 10, title: 'Lamp', image_url: 'https://shop.example/l.jpg' })),
+    })
+    await renderApp(api, '/wishes/10/edit')
+
+    const title = await screen.findByRole('textbox', { name: /Title/ })
+    await waitFor(() => expect(title).toHaveValue('Lamp'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(api.updateWish).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ image_url: 'https://shop.example/l.jpg' }),
+      ),
+    )
   })
 
   it('does not call the server for a link that is not http or https', async () => {

@@ -52,6 +52,9 @@ interface Values {
   shop: string
   price: string
   currency: string
+  // No input: the address comes from the import or from the stored wish, and
+  // goes back with the save so an edit does not drop it.
+  image_url: string
   priority: string
   quantity: string
   group_gift: boolean
@@ -118,6 +121,7 @@ function request(values: Values): WishRequest {
     shop: values.shop,
     price_cents: inputToCents(values.price) ?? null,
     currency: values.currency,
+    image_url: values.image_url,
     priority: Number(values.priority),
     quantity: Number(values.quantity),
     group_gift: values.group_gift,
@@ -132,6 +136,7 @@ const form = useForm<Values>({
     shop: '',
     price: '',
     currency: 'EUR',
+    image_url: '',
     priority: '1',
     quantity: '1',
     group_gift: false,
@@ -171,6 +176,7 @@ async function load(): Promise<void> {
       shop: wish.shop,
       price: centsToInput(wish.price_cents),
       currency: wish.currency,
+      image_url: wish.image_url,
       priority: String(wish.priority),
       quantity: String(wish.quantity),
       group_gift: wish.group_gift,
@@ -192,8 +198,9 @@ const importing = ref(false)
 
 // Asks the server to read the product page and fills the empty fields. The
 // form stays usable whatever happens: a page that gives nothing, or a failed
-// call, only says so. The picture address is not used, because no picture is
-// stored yet and the policy of the page allows no remote image.
+// call, only says so. The picture address is kept in the form and saved with
+// the wish. It is not shown, because no view has an image slot yet and the
+// policy of the page allows no remote image.
 async function importFromLink(): Promise<void> {
   const link = form.values.url.trim()
   if (!isWebLink(link) || link.length > 2000) {

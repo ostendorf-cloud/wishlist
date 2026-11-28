@@ -18,7 +18,14 @@ const aPreview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   ...overrides,
 })
 
-const empty = () => ({ title: '', description: '', shop: '', price: '', currency: 'EUR' })
+const empty = () => ({
+  title: '',
+  description: '',
+  shop: '',
+  price: '',
+  currency: 'EUR',
+  image_url: '',
+})
 
 describe('filling a form from a link preview', () => {
   it('fills every empty field and takes the currency with the price', () => {
@@ -30,16 +37,18 @@ describe('filling a form from a link preview', () => {
       shop: 'Shop',
       price: '49.99',
       currency: 'CHF',
+      image_url: 'https://shop.example/lamp.jpg',
     })
   })
 
-  it('never overwrites what was typed', () => {
+  it('never overwrites what was typed or a picture address already held', () => {
     const target = {
       title: 'My lamp',
       description: 'mine',
       shop: 'Corner',
       price: '5',
       currency: 'USD',
+      image_url: 'https://shop.example/mine.jpg',
     }
     expect(fillFromPreview(target, aPreview())).toBe(false)
     expect(target).toEqual({
@@ -48,7 +57,21 @@ describe('filling a form from a link preview', () => {
       shop: 'Corner',
       price: '5',
       currency: 'USD',
+      image_url: 'https://shop.example/mine.jpg',
     })
+  })
+
+  it('carries the picture address without counting it as a visible change', () => {
+    const target = empty()
+    const onlyPicture = aPreview({
+      title: '',
+      description: '',
+      shop: '',
+      price_cents: null,
+      currency: '',
+    })
+    expect(fillFromPreview(target, onlyPicture)).toBe(false)
+    expect(target.image_url).toBe('https://shop.example/lamp.jpg')
   })
 
   it('treats a field of spaces as empty', () => {
@@ -77,6 +100,7 @@ describe('filling a form from a link preview', () => {
       title: '',
       description: '',
       shop: '',
+      image_url: '',
       price_cents: null,
       currency: '',
     })

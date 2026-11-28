@@ -51,6 +51,7 @@ const wishBody: WishRequest = {
   shop: '',
   price_cents: 1990,
   currency: 'EUR',
+  image_url: '',
   priority: 1,
   quantity: 1,
   group_gift: false,
