@@ -126,12 +126,44 @@ func isAPI(e ast.Expr) bool {
 	return ok && id.Name == "api"
 }
 
-// TestEveryGuestRouteHasAMethodAndATokenPath pins the one route, so a second
-// one is a decision in review and not an accident.
+// TestAPictureViewLeavesNoGuestKey is the no trace rule of the picture route
+// in names: the file holds no call that reads, makes, hashes or sets a guest
+// key, so a view of a picture can neither mark the guest nor reach a store
+// call that writes. The handler tests prove it on the wire.
+func TestAPictureViewLeavesNoGuestKey(t *testing.T) {
+	identity := map[string]bool{
+		"recognise": true, "remember": true, "newKey": true, "keyHash": true, "validKey": true,
+		"cookieName": true, "SetCookie": true, "GuestWishes": true,
+	}
+	f, ok := sources(t)["picture.go"]
+	if !ok {
+		t.Fatal("picture.go is missing")
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Ident:
+			if identity[x.Name] {
+				t.Errorf("picture.go names %s", x.Name)
+			}
+		case *ast.SelectorExpr:
+			if identity[x.Sel.Name] {
+				t.Errorf("picture.go names %s", x.Sel.Name)
+			}
+		}
+		return true
+	})
+}
+
+// TestEveryGuestRouteHasAMethodAndATokenPath pins the routes, so another one is
+// a decision in review and not an accident.
 func TestEveryGuestRouteHasAMethodAndATokenPath(t *testing.T) {
 	const want = "GET /api/v1/guest/lists/{token}"
 	if Pattern != want {
 		t.Errorf("Pattern = %q, want %q", Pattern, want)
+	}
+	const wantPicture = "GET /api/v1/guest/lists/{token}/wishes/{id}/picture"
+	if PicturePattern != wantPicture {
+		t.Errorf("PicturePattern = %q, want %q", PicturePattern, wantPicture)
 	}
 	for path, f := range sources(t) {
 		ast.Inspect(f, func(n ast.Node) bool {

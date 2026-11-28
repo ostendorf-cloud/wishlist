@@ -28,6 +28,7 @@ import (
 
 	"github.com/ostendorf-cloud/govue/api"
 
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 )
@@ -44,6 +45,8 @@ var refusal = api.NotFound("not found")
 type Store interface {
 	ListByToken(ctx context.Context, token string) (store.GuestList, error)
 	GuestWishes(ctx context.Context, listID int64, guestKey string) ([]store.GuestWish, error)
+	// WishOnList finds one wish of a list, for the picture route.
+	WishOnList(ctx context.Context, listID, wishID int64) (store.Wish, error)
 }
 
 var _ Store = (*store.GuestStore)(nil)
@@ -57,16 +60,19 @@ type Config struct {
 	// Owner says who is signed in on a request, the same resolver the owner API
 	// uses. It is used for one thing: refusing the owner of a list on its own
 	// link. Nil means nobody is ever an owner here.
-	Owner  func(r *http.Request) (ownerID int64, ok bool)
-	Logger *slog.Logger
+	Owner func(r *http.Request) (ownerID int64, ok bool)
+	// Pictures reads the stored pictures. Nil mounts no picture route.
+	Pictures picture.Reader
+	Logger   *slog.Logger
 }
 
 // API is the guest API.
 type API struct {
-	store  Store
-	plain  bool
-	owner  func(r *http.Request) (int64, bool)
-	logger *slog.Logger
+	store    Store
+	plain    bool
+	owner    func(r *http.Request) (int64, bool)
+	pictures picture.Reader
+	logger   *slog.Logger
 }
 
 // New builds the API.
@@ -82,7 +88,7 @@ func New(cfg Config) (*API, error) {
 	if owner == nil {
 		owner = func(*http.Request) (int64, bool) { return 0, false }
 	}
-	return &API{store: cfg.Store, plain: cfg.AllowPlainHTTP, owner: owner, logger: logger}, nil
+	return &API{store: cfg.Store, plain: cfg.AllowPlainHTTP, owner: owner, pictures: cfg.Pictures, logger: logger}, nil
 }
 
 // Pattern is the ServeMux pattern of the one route.
@@ -93,6 +99,7 @@ const Pattern = "GET " + Prefix + "/lists/{token}"
 // check of readList looks at the session.
 func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	mux.Handle(Pattern, wrap(api.Handle(a.readList)))
+	a.registerPicture(mux, wrap)
 }
 
 // readList answers a guest's visit to a shared list.

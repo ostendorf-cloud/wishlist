@@ -39,6 +39,9 @@ type Wish struct {
 	Priority    int    `json:"priority"`
 	Quantity    int    `json:"quantity"`
 	GroupGift   bool   `json:"group_gift"`
+	// HasPicture says whether the wish has an uploaded picture. The object key
+	// stays on the server: the picture is read from PicturePattern.
+	HasPicture bool `json:"has_picture"`
 	// Open is how many of the wanted quantity nobody has taken yet.
 	Open int `json:"open"`
 	// Mine says whether this guest holds a part of the wish.
@@ -71,6 +74,7 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, returning bool) L
 			Priority:    int(w.Priority),
 			Quantity:    w.Quantity,
 			GroupGift:   w.GroupGift,
+			HasPicture:  w.ImageKey != "",
 			Open:        w.Open(),
 			Mine:        w.Mine != nil,
 		})
