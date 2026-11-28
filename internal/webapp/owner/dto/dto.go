@@ -98,6 +98,27 @@ type MoveRequest struct {
 	Direction string `json:"direction"`
 }
 
+// LinkPreviewRequest names the product page to read.
+type LinkPreviewRequest struct {
+	URL string `json:"url"`
+}
+
+// LinkPreview is what a product page said about itself. Fetched is false
+// when nothing usable came back, for whatever reason: the caller cannot tell a
+// blocked address from a slow shop, on purpose. Every text is data of an
+// untrusted page, bounded in length, and meant for a form field the owner
+// reviews. ImageURL is an address only: the picture is not fetched or stored.
+// PriceCents and Currency come together or not at all.
+type LinkPreview struct {
+	Fetched     bool   `json:"fetched"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	ImageURL    string `json:"image_url"`
+	Shop        string `json:"shop"`
+	PriceCents  *int64 `json:"price_cents"`
+	Currency    string `json:"currency"`
+}
+
 // RelocateRequest moves a wish to the end of another list of the same owner.
 type RelocateRequest struct {
 	ListID int64 `json:"list_id"`

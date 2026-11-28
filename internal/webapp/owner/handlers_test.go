@@ -311,7 +311,8 @@ func routeCalls(w *world, listID, wishID int64) []call {
 func TestEveryRouteRefusesWithoutAnOwner(t *testing.T) {
 	w := newWorld(t)
 	calls := append(routeCalls(w, w.aliceList, w.aliceWish1),
-		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`})
+		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`},
+		call{method: "POST", path: "/link-preview", body: `{"url":"https://shop.example/p/1"}`})
 	if len(calls) != len(w.routes(t)) {
 		t.Fatalf("%d calls for %d routes: a route has no test", len(calls), len(w.routes(t)))
 	}

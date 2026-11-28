@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/accounts"
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
 )
@@ -173,6 +174,9 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 	return webapp.Config{
 		Store: d.owners,
 		Owner: resolveOwner(signIn),
+		// The link import. Its fetcher refuses every address that is not
+		// public at connect time and takes the defaults for time and size.
+		Previewer: preview.New(preview.Config{}),
 		// Every unsafe request of a signed in session needs that session's
 		// token. A request without a session carries no authority, and the
 		// protector's origin check still applies to it.
