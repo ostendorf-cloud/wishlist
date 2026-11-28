@@ -1111,6 +1111,66 @@ func TestGuestCommentsHideCommentsOnArchivedWishes(t *testing.T) {
 	}
 }
 
+func TestCountGuestCommentsCountsOneGuestOnOneListInsideTheWindow(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	g, o := f.guests(), f.owners()
+
+	other, err := o.CreateList(ctx, f.owner.ID, ListInput{Title: "Other", ReserveOpen: true})
+	if err != nil {
+		t.Fatalf("CreateList() error = %v", err)
+	}
+	elsewhere, err := o.CreateWish(ctx, f.owner.ID, other.ID, WishInput{Title: "Elsewhere", Quantity: 1})
+	if err != nil {
+		t.Fatalf("CreateWish() error = %v", err)
+	}
+	write := func(listID, wishID int64, key, body string) {
+		t.Helper()
+		if err := g.AddGuestComment(ctx, listID, wishID, key, "Bob", body, VisibleToOwner); err != nil {
+			t.Fatalf("AddGuestComment(%s) error = %v", body, err)
+		}
+	}
+	write(f.list.ID, f.wish.ID, "guest-1", "old")
+	write(f.list.ID, f.wish.ID, "guest-1", "new")
+	write(f.list.ID, f.wish.ID, "guest-2", "somebody else")
+	write(other.ID, elsewhere.ID, "guest-1", "another list")
+	if _, err := c.pool.Exec(ctx, "update comments set created_at = now() - interval '2 hours' where body = 'old'"); err != nil {
+		t.Fatalf("age a comment: %v", err)
+	}
+	// The owner's answer is no guest comment and never counts.
+	asked, err := o.OwnerComments(ctx, f.owner.ID, f.wish.ID)
+	if err != nil || len(asked) == 0 {
+		t.Fatalf("OwnerComments() = %v, %v", asked, err)
+	}
+	if _, err := o.AddOwnerReply(ctx, f.owner.ID, asked[0].ID, "Thanks"); err != nil {
+		t.Fatalf("AddOwnerReply() error = %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		listID int64
+		key    string
+		window time.Duration
+		want   int
+	}{
+		{"inside an hour", f.list.ID, "guest-1", time.Hour, 1},
+		{"inside a day", f.list.ID, "guest-1", 24 * time.Hour, 2},
+		{"another guest", f.list.ID, "guest-2", 24 * time.Hour, 1},
+		{"another list", other.ID, "guest-1", 24 * time.Hour, 1},
+		{"a guest who wrote nothing", f.list.ID, "guest-3", 24 * time.Hour, 0},
+		{"no key", f.list.ID, "", 24 * time.Hour, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := g.CountGuestComments(ctx, tt.listID, tt.key, tt.window)
+			if err != nil || got != tt.want {
+				t.Errorf("CountGuestComments() = %d, %v, want %d", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestEventsSoon(t *testing.T) {
 	c := newCore(t)
 	f := seed(t, c)

@@ -219,6 +219,25 @@ describe('what a guest does on a wish', () => {
     },
   )
 
+  it('says why a comment was refused over the limit, in either language', async () => {
+    const guestApi = fakeGuestApi({
+      addComment: () => Promise.reject(apiError('conflict', 409, { reason: 'comment_limit' })),
+    })
+    await open(guestApi)
+
+    await userEvent.type(screen.getByRole('textbox', { name: en.guest.commentBody }), 'Again')
+    await userEvent.click(screen.getByRole('button', { name: en.guest.commentSend }))
+
+    expect(await failureAlert()).toHaveTextContent(en.guest.reasons.comment_limit)
+    // The text stays, so the guest loses nothing.
+    expect(screen.getByRole('textbox', { name: en.guest.commentBody })).toHaveValue('Again')
+
+    await switchLanguageTo('de')
+    await waitFor(async () =>
+      expect(await failureAlert()).toHaveTextContent(de.guest.reasons.comment_limit),
+    )
+  })
+
   it('uses the plain conflict text for a reason it does not know', async () => {
     const guestApi = fakeGuestApi({
       reserve: () => Promise.reject(apiError('conflict', 409, { reason: 'from_the_future' })),

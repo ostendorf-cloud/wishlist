@@ -188,6 +188,20 @@ func (s *sharedLists) AddGuestComment(ctx context.Context, listID, wishID int64,
 	return nil
 }
 
+// CountGuestComments counts what the key wrote. The fake has no clock, so the
+// window does not narrow anything.
+func (s *sharedLists) CountGuestComments(_ context.Context, _ int64, guestKey string, _ time.Duration) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, writer := range s.writers {
+		if writer == guestKey {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *sharedLists) DeleteComment(_ context.Context, _, commentID int64, guestKey string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -68,9 +68,17 @@ add a key and nothing a random key does not already give.
   probe what another guest holds. `release` and `uncomment` act on the key hash of this guest.
 - Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
   guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
-  (list closed for reserving) and `group_gift` (the pledge flow is not built, so a group gift
-  cannot be taken). The reasons are listed in `web/src/api/codes.json` (`conflicts`), and
+  (list closed for reserving), `group_gift` (the pledge flow is not built, so a group gift
+  cannot be taken) and `comment_limit` (below). The reasons are listed in `web/src/api/codes.json` (`conflicts`), and
   `owner/codes_test.go` keeps them equal to the `reason*` constants.
+- Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
+  within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
+  comments of that key on that list. Over it the answer is 409 `conflict` with reason
+  `comment_limit`, and nothing is stored. The numbers are a first choice and the owner reviews
+  them. Known limits: a guest who drops the cookie gets a fresh key, so the general per address
+  limit (300 a minute) is the only bound for that case. A deleted comment no longer counts. The
+  check and the insert are two statements, so requests in flight at the same moment may pass
+  together and overshoot by a few. Reserving and deleting are not capped.
 - Field errors are `required`, `too_long` and `invalid` under `details`, never text.
 - Bodies are strict JSON, 8 KiB at most, `application/json` only (else 415).
 - The owner reads and answers comments (owner decision 2026-11-28). A guest comment is stored

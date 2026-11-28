@@ -467,6 +467,48 @@ func TestABadCommentIsRefusedWithAFieldCode(t *testing.T) {
 	}
 }
 
+func TestAGuestMayWriteOnlyCommentLimitCommentsPerList(t *testing.T) {
+	w := newWorld(t, false)
+	alice, bob := w.visit(), w.visit()
+	for i := range commentLimit {
+		if rec := alice.comment(book, `{"body":"note `+strconv.Itoa(i)+`"}`); rec.Code != http.StatusNoContent {
+			t.Fatalf("comment %d = %d %s, want 204", i, rec.Code, rec.Body)
+		}
+	}
+	if w.store.window != commentWindow {
+		t.Errorf("window = %v, want %v", w.store.window, commentWindow)
+	}
+	writes := w.store.writes
+
+	rec := alice.comment(book, `{"body":"one too many"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("comment over the limit = %d %s, want 409", rec.Code, rec.Body)
+	}
+	if code, details := errorOf(t, rec); code != "conflict" || details["reason"] != reasonCommentLimit {
+		t.Errorf("error = %q %v, want a conflict with reason %q", code, details, reasonCommentLimit)
+	}
+	noCookie(t, rec)
+	if w.store.writes != writes || len(w.store.thread) != commentLimit {
+		t.Errorf("a refused comment was stored: writes %d to %d, thread %d", writes, w.store.writes, len(w.store.thread))
+	}
+
+	// The cap is the guest's own: another guest still writes, and the capped
+	// one still reserves and deletes.
+	if rec := bob.comment(book, `{"body":"hello"}`); rec.Code != http.StatusNoContent {
+		t.Errorf("another guest = %d %s, want 204", rec.Code, rec.Body)
+	}
+	if rec := alice.reserve(book, "{}"); rec.Code != http.StatusNoContent {
+		t.Errorf("a reservation by the capped guest = %d %s, want 204", rec.Code, rec.Body)
+	}
+	id := alice.wish(book).Comments[0].ID
+	if rec := alice.uncomment(id); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if rec := alice.comment(book, `{"body":"room again"}`); rec.Code != http.StatusNoContent {
+		t.Errorf("comment after a delete = %d %s, want 204", rec.Code, rec.Body)
+	}
+}
+
 // Every route refuses an unknown, a malformed and an own link with the answer
 // of the list read, and changes nothing, whatever the body says.
 func TestEveryWriteRefusesABadTokenLikeTheListDoes(t *testing.T) {

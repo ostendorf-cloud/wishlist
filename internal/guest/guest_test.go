@@ -44,6 +44,8 @@ type fakeStore struct {
 	// writes counts the calls of Reserve, Release, AddGuestComment and
 	// DeleteComment, so a test can say that a refusal changed nothing.
 	writes int
+	// window is the window of the last CountGuestComments call.
+	window time.Duration
 }
 
 func (f *fakeStore) listByID(id int64) (store.GuestList, bool) {
@@ -127,6 +129,19 @@ func (f *fakeStore) AddGuestComment(_ context.Context, listID, wishID int64, gue
 	})
 	f.writers = append(f.writers, guestKey)
 	return nil
+}
+
+// CountGuestComments counts what the key wrote. The fake has no clock, so every
+// comment is inside the window, and it records the window the handler asked for.
+func (f *fakeStore) CountGuestComments(_ context.Context, _ int64, guestKey string, window time.Duration) (int, error) {
+	f.window = window
+	n := 0
+	for _, writer := range f.writers {
+		if writer == guestKey {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (f *fakeStore) DeleteComment(_ context.Context, _, commentID int64, guestKey string) error {

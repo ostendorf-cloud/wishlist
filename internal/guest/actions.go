@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ostendorf-cloud/govue/api"
@@ -23,6 +24,11 @@ const (
 	maxQuantity   = 99
 	maxCommentLen = 2000
 	maxAuthorLen  = 60
+
+	// A guest may write commentLimit comments on one list within commentWindow.
+	// The owner reviews the number, see AGENTS.md.
+	commentLimit  = 20
+	commentWindow = time.Hour
 )
 
 // Field error codes and the reasons of a conflict. They are keys, not text: the
@@ -35,6 +41,10 @@ const (
 	reasonTaken     = "taken"
 	reasonClosed    = "closed"
 	reasonGroupGift = "group_gift"
+
+	// reasonCommentLimit: the guest wrote commentLimit comments on this list
+	// within commentWindow already.
+	reasonCommentLimit = "comment_limit"
 )
 
 // ReserveRequest is the body of a reservation. An absent quantity is one.
@@ -141,6 +151,16 @@ func (a *API) comment(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	key, _ := a.recognise(r)
+	// The cap counts this guest's own comments on this list, so one guest cannot
+	// fill a list. Two requests at the same moment may both pass and overshoot by
+	// the few that were in flight, which the per address limit keeps small.
+	written, err := a.store.CountGuestComments(r.Context(), list.ID, keyHash(key), commentWindow)
+	if err != nil {
+		return a.fail(err)
+	}
+	if written >= commentLimit {
+		return conflict(reasonCommentLimit)
+	}
 	err = a.store.AddGuestComment(r.Context(), list.ID, wishID, keyHash(key), author, body, store.VisibleToOwner)
 	if err != nil {
 		return a.fail(err)

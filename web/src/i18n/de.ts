@@ -174,6 +174,8 @@ export const de: Catalogue = {
       taken: 'Jemand anderes hat diesen Wunsch in der Zwischenzeit übernommen.',
       closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
       group_gift: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+      comment_limit:
+        'Du hast schon viele Kommentare auf dieser Liste geschrieben. Versuche es später noch einmal.',
     },
   },
 

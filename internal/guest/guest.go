@@ -25,6 +25,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/ostendorf-cloud/govue/api"
 
@@ -50,6 +51,7 @@ type Store interface {
 	Release(ctx context.Context, listID, wishID int64, guestKey string) error
 	GuestComments(ctx context.Context, listID int64, guestKey string) (map[int64][]store.Comment, error)
 	AddGuestComment(ctx context.Context, listID, wishID int64, guestKey, author, body, visibility string) error
+	CountGuestComments(ctx context.Context, listID int64, guestKey string, window time.Duration) (int, error)
 	DeleteComment(ctx context.Context, listID, commentID int64, guestKey string) error
 }
 

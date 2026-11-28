@@ -172,6 +172,7 @@ export const en = {
       taken: 'Someone else took this wish in the meantime.',
       closed: 'This list is closed: wishes cannot be taken any more.',
       group_gift: 'A group gift cannot be taken on this page.',
+      comment_limit: 'You have written many comments on this list. Please try again later.',
     },
   },
 

@@ -365,6 +365,27 @@ func (s *GuestStore) AddGuestComment(ctx context.Context, listID, wishID int64, 
 	return nil
 }
 
+// CountGuestComments counts the comments a guest wrote on a list within the
+// window before now. The guest API caps how many a guest may write. A comment
+// the guest deleted is gone and no longer counts.
+func (s *GuestStore) CountGuestComments(ctx context.Context, listID int64, guestKey string, window time.Duration) (int, error) {
+	if guestKey == "" {
+		return 0, nil
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		select count(*)
+		from comments c
+		join wishes w on w.id = c.wish_id
+		where w.list_id = $1 and c.author_kind = $2 and c.guest_key = $3
+		  and c.created_at > now() - make_interval(secs => $4)`,
+		listID, AuthorGuest, guestKey, window.Seconds()).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count comments: %w", err)
+	}
+	return n, nil
+}
+
 // DeleteComment removes a guest's own comment, identified by their cookie.
 func (s *GuestStore) DeleteComment(ctx context.Context, listID, commentID int64, guestKey string) error {
 	if guestKey == "" {
