@@ -3,19 +3,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { GovueFooter, GovueHeader, GovueSkipLink, GovueToastHost } from '@ostendorf-cloud/govue'
-import { RouterLink, RouterView } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 import SignOutButton from './components/SignOutButton.vue'
 import { messages } from './messages'
+
+// A guest reads a shared list without an account. The owner's way out and the
+// link to the owner's dashboard have no place there, even when the visitor
+// happens to be signed in as an owner in the same browser.
+const route = useRoute()
+const onGuestPage = computed(() => route.name === 'guest-list')
 </script>
 
 <template>
   <GovueSkipLink>{{ messages.app.skip }}</GovueSkipLink>
   <GovueHeader theme-switch>
     <template #brand>
-      <RouterLink :to="{ name: 'dashboard' }" class="text-text">{{ messages.app.name }}</RouterLink>
+      <span v-if="onGuestPage" class="text-text">{{ messages.app.name }}</span>
+      <RouterLink v-else :to="{ name: 'dashboard' }" class="text-text">{{
+        messages.app.name
+      }}</RouterLink>
     </template>
-    <template #actions>
+    <template v-if="!onGuestPage" #actions>
       <SignOutButton />
     </template>
   </GovueHeader>

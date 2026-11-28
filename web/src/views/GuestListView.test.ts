@@ -1,7 +1,7 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { screen } from '@testing-library/vue'
+import { screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -44,6 +44,15 @@ describe('GuestListView', () => {
     expect(guestApi.list).toHaveBeenCalledWith(token)
     // A guest page never calls the owner API.
     expect(owner.lists).not.toHaveBeenCalled()
+  })
+
+  it('shows no owner navigation, even to a visitor who is signed in as an owner', async () => {
+    const guestApi = fakeGuestApi({ list: () => Promise.resolve(aGuestList()) })
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: true }), guestApi)
+
+    await screen.findByRole('heading', { name: 'Birthday', level: 1 })
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(within(screen.getByRole('banner')).queryByRole('link')).toBeNull()
   })
 
   it('greets a guest who is recognised', async () => {
