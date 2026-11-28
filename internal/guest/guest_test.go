@@ -33,6 +33,112 @@ type fakeStore struct {
 	// listCalls counts lookups by token.
 	listCalls int
 	err       error
+
+	// held is what guests took through Reserve: wish id, then key hash, to the
+	// quantity. It adds to the TakenQuantity the fixture wishes carry.
+	held map[int64]map[string]int
+	// thread is every comment, with the key hash of its writer.
+	thread  []store.Comment
+	writers []string
+	nextID  int64
+	// writes counts the calls of Reserve, Release, AddGuestComment and
+	// DeleteComment, so a test can say that a refusal changed nothing.
+	writes int
+}
+
+func (f *fakeStore) listByID(id int64) (store.GuestList, bool) {
+	for _, l := range f.lists {
+		if l.ID == id {
+			return l, true
+		}
+	}
+	return store.GuestList{}, false
+}
+
+// Reserve keeps the rules of the real one: an open list, a wish on it, one
+// row per guest and wish, and never more than the wanted quantity.
+func (f *fakeStore) Reserve(_ context.Context, listID, wishID int64, guestKey, _, _ string, quantity int, _ *int64) error {
+	f.writes++
+	list, ok := f.listByID(listID)
+	if !ok {
+		return store.ErrNotFound
+	}
+	var wish *store.GuestWish
+	for i := range f.wishes {
+		if f.wishes[i].ID == wishID && f.wishes[i].ListID == listID {
+			wish = &f.wishes[i]
+		}
+	}
+	if wish == nil {
+		return store.ErrNotFound
+	}
+	if !list.ReserveOpen {
+		return store.ErrClosed
+	}
+	if quantity > wish.Quantity {
+		return store.ErrInvalidQuantity
+	}
+	taken := wish.TakenQuantity
+	for key, n := range f.held[wishID] {
+		if key != guestKey {
+			taken += n
+		}
+	}
+	if taken+quantity > wish.Quantity {
+		return store.ErrTaken
+	}
+	if f.held == nil {
+		f.held = map[int64]map[string]int{}
+	}
+	if f.held[wishID] == nil {
+		f.held[wishID] = map[string]int{}
+	}
+	f.held[wishID][guestKey] = quantity
+	return nil
+}
+
+func (f *fakeStore) Release(_ context.Context, _, wishID int64, guestKey string) error {
+	f.writes++
+	if _, ok := f.held[wishID][guestKey]; !ok {
+		return store.ErrNotFound
+	}
+	delete(f.held[wishID], guestKey)
+	return nil
+}
+
+func (f *fakeStore) GuestComments(_ context.Context, _ int64, guestKey string) (map[int64][]store.Comment, error) {
+	out := map[int64][]store.Comment{}
+	for i, c := range f.thread {
+		c.Mine = f.writers[i] == guestKey
+		out[c.WishID] = append(out[c.WishID], c)
+	}
+	return out, nil
+}
+
+func (f *fakeStore) AddGuestComment(_ context.Context, listID, wishID int64, guestKey, author, body, visibility string) error {
+	f.writes++
+	if _, err := f.WishOnList(context.Background(), listID, wishID); err != nil {
+		return err
+	}
+	f.nextID++
+	f.thread = append(f.thread, store.Comment{
+		ID: f.nextID, WishID: wishID, AuthorKind: store.AuthorGuest, Author: author, Body: body,
+		Visibility: visibility, CreatedAt: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC),
+	})
+	f.writers = append(f.writers, guestKey)
+	return nil
+}
+
+func (f *fakeStore) DeleteComment(_ context.Context, _, commentID int64, guestKey string) error {
+	f.writes++
+	for i, c := range f.thread {
+		if c.ID == commentID && f.writers[i] == guestKey {
+			f.thread = slices.Delete(f.thread, i, i+1)
+			f.writers = slices.Delete(f.writers, i, i+1)
+			return nil
+		}
+	}
+	return store.ErrNotFound
 }
 
 func (f *fakeStore) ListByToken(_ context.Context, token string) (store.GuestList, error) {
@@ -53,6 +159,12 @@ func (f *fakeStore) GuestWishes(_ context.Context, listID int64, guestKey string
 	for i := range out {
 		if out[i].ID == 1 && guestKey == f.mine {
 			out[i].Mine = &store.Reservation{ID: 9, WishID: 1, Quantity: 1}
+		}
+		for key, n := range f.held[out[i].ID] {
+			out[i].TakenQuantity += n
+			if key == guestKey {
+				out[i].Mine = &store.Reservation{WishID: out[i].ID, Quantity: n}
+			}
 		}
 	}
 	return out, nil
@@ -442,7 +554,9 @@ func TestAStoreFailureIsNotARefusal(t *testing.T) {
 	}
 }
 
-func TestOnlyReadingIsAllowed(t *testing.T) {
+// The list path itself only reads. Writing has paths of its own, see
+// actions_test.go.
+func TestTheListPathOnlyReads(t *testing.T) {
 	w := newWorld(t, false)
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
 		r := httptest.NewRequestWithContext(t.Context(), method, w.path(w.token), strings.NewReader("{}"))
@@ -475,7 +589,7 @@ func TestTheAnswerHasExactlyTheseFields(t *testing.T) {
 	if err := json.Unmarshal(top["wishes"], &wishes); err != nil {
 		t.Fatal(err)
 	}
-	wantWish := []string{"currency", "description", "group_gift", "has_picture", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
+	wantWish := []string{"comments", "currency", "description", "group_gift", "has_picture", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
 	if got := sortedKeys(wishes[0]); !slices.Equal(got, wantWish) {
 		t.Errorf("wish keys = %v, want %v", got, wantWish)
 	}

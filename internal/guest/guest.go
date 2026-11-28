@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package guest is the HTTP API of a guest: whoever holds the share link of a
-// list. It reads the list and its wishes and recognises the guest again on a
-// later visit.
+// list. It reads the list and its wishes, takes and releases a wish, writes and
+// deletes a comment, and recognises the guest again on a later visit.
 //
 // Three rules shape it, all of them kept honest by tests in this package.
 //
@@ -44,9 +44,13 @@ var refusal = api.NotFound("not found")
 // *store.GuestStore satisfies it.
 type Store interface {
 	ListByToken(ctx context.Context, token string) (store.GuestList, error)
-	GuestWishes(ctx context.Context, listID int64, guestKey string) ([]store.GuestWish, error)
-	// WishOnList finds one wish of a list, for the picture route.
 	WishOnList(ctx context.Context, listID, wishID int64) (store.Wish, error)
+	GuestWishes(ctx context.Context, listID int64, guestKey string) ([]store.GuestWish, error)
+	Reserve(ctx context.Context, listID, wishID int64, guestKey, guestName, state string, quantity int, amountCents *int64) error
+	Release(ctx context.Context, listID, wishID int64, guestKey string) error
+	GuestComments(ctx context.Context, listID int64, guestKey string) (map[int64][]store.Comment, error)
+	AddGuestComment(ctx context.Context, listID, wishID int64, guestKey, author, body, visibility string) error
+	DeleteComment(ctx context.Context, listID, commentID int64, guestKey string) error
 }
 
 var _ Store = (*store.GuestStore)(nil)
@@ -91,45 +95,74 @@ func New(cfg Config) (*API, error) {
 	return &API{store: cfg.Store, plain: cfg.AllowPlainHTTP, owner: owner, pictures: cfg.Pictures, logger: logger}, nil
 }
 
-// Pattern is the ServeMux pattern of the one route.
-const Pattern = "GET " + Prefix + "/lists/{token}"
+// The ServeMux patterns of the routes. Every one carries the share token, and
+// the writes name the guest's own entry: there is no route that reads or
+// changes somebody else's.
+const (
+	PatternList      = "GET " + Prefix + "/lists/{token}"
+	PatternReserve   = "PUT " + Prefix + "/lists/{token}/wishes/{id}/reservation"
+	PatternRelease   = "DELETE " + Prefix + "/lists/{token}/wishes/{id}/reservation"
+	PatternComment   = "POST " + Prefix + "/lists/{token}/wishes/{id}/comments"
+	PatternUncomment = "DELETE " + Prefix + "/lists/{token}/comments/{id}"
+)
 
 // Register mounts the routes on mux. wrap is the route chain the wiring owns:
 // the rate limit, the origin check and the session middleware. Only the owner
-// check of readList looks at the session.
+// check of enter looks at the session.
 func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
-	mux.Handle(Pattern, wrap(api.Handle(a.readList)))
+	mux.Handle(PatternList, wrap(api.Handle(a.readList)))
+	mux.Handle(PatternReserve, wrap(api.Handle(a.reserve)))
+	mux.Handle(PatternRelease, wrap(api.Handle(a.release)))
+	mux.Handle(PatternComment, wrap(api.Handle(a.comment)))
+	mux.Handle(PatternUncomment, wrap(api.Handle(a.uncomment)))
 	a.registerPicture(mux, wrap)
+}
+
+// enter opens the list a request names, or refuses. Every route starts here,
+// so the refusals are the same everywhere: a token of the wrong shape cannot
+// exist and never costs a query, and the owner testing their own link gets the
+// answer of an unknown token, before any key is made, so no cookie is set and
+// no wish is read or written. A body is read after this, so a bad body cannot
+// tell a real token from an unknown one.
+func (a *API) enter(r *http.Request) (store.GuestList, error) {
+	token := r.PathValue("token")
+	if !sharetoken.Valid(token) {
+		return store.GuestList{}, refusal
+	}
+	list, err := a.store.ListByToken(r.Context(), token)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.GuestList{}, refusal
+	}
+	if err != nil {
+		return store.GuestList{}, err
+	}
+	// The owner testing their own link is the likeliest way the blindness would
+	// be lost.
+	if id, ok := a.owner(r); ok && id == list.OwnerID {
+		return store.GuestList{}, refusal
+	}
+	return list, nil
 }
 
 // readList answers a guest's visit to a shared list.
 func (a *API) readList(w http.ResponseWriter, r *http.Request) error {
-	token := r.PathValue("token")
-	// A token of the wrong shape cannot exist, so it never costs a query.
-	if !sharetoken.Valid(token) {
-		return refusal
-	}
-	list, err := a.store.ListByToken(r.Context(), token)
-	if errors.Is(err, store.ErrNotFound) {
-		return refusal
-	}
+	list, err := a.enter(r)
 	if err != nil {
 		return err
 	}
-	// The owner testing their own link is the likeliest way the blindness would
-	// be lost, so the list's owner gets the answer of an unknown token: the same
-	// value, before any key is made, so no cookie and no wish is read.
-	if id, ok := a.owner(r); ok && id == list.OwnerID {
-		return refusal
-	}
 
 	key, returning := a.recognise(r)
-	wishes, err := a.store.GuestWishes(r.Context(), list.ID, keyHash(key))
+	hash := keyHash(key)
+	wishes, err := a.store.GuestWishes(r.Context(), list.ID, hash)
+	if err != nil {
+		return err
+	}
+	comments, err := a.store.GuestComments(r.Context(), list.ID, hash)
 	if err != nil {
 		return err
 	}
 	// Set on a success only, so a refusal never tells a guest anything and a
 	// scanner of tokens gets no cookie for its trouble. Every visit renews it.
 	a.remember(w, key)
-	return api.Write(w, http.StatusOK, listResponse(list, wishes, returning))
+	return api.Write(w, http.StatusOK, listResponse(list, wishes, comments, returning))
 }

@@ -154,12 +154,25 @@ func TestAPictureViewLeavesNoGuestKey(t *testing.T) {
 	})
 }
 
-// TestEveryGuestRouteHasAMethodAndATokenPath pins the routes, so another one is
-// a decision in review and not an accident.
+// TestEveryGuestRouteHasAMethodAndATokenPath pins the routes, so a new one is
+// a decision in review and not an accident. Every path carries the share token,
+// and no route names a guest or a reservation of somebody else: a write names
+// the wish or the comment, and the cookie says whose it is.
 func TestEveryGuestRouteHasAMethodAndATokenPath(t *testing.T) {
-	const want = "GET /api/v1/guest/lists/{token}"
-	if Pattern != want {
-		t.Errorf("Pattern = %q, want %q", Pattern, want)
+	want := map[string]string{
+		PatternList:      "GET /api/v1/guest/lists/{token}",
+		PatternReserve:   "PUT /api/v1/guest/lists/{token}/wishes/{id}/reservation",
+		PatternRelease:   "DELETE /api/v1/guest/lists/{token}/wishes/{id}/reservation",
+		PatternComment:   "POST /api/v1/guest/lists/{token}/wishes/{id}/comments",
+		PatternUncomment: "DELETE /api/v1/guest/lists/{token}/comments/{id}",
+	}
+	for got, pattern := range want {
+		if got != pattern {
+			t.Errorf("pattern = %q, want %q", got, pattern)
+		}
+		if !strings.Contains(got, "/lists/{token}") {
+			t.Errorf("%q has no share token in its path", got)
+		}
 	}
 	const wantPicture = "GET /api/v1/guest/lists/{token}/wishes/{id}/picture"
 	if PicturePattern != wantPicture {
