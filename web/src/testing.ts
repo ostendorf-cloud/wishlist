@@ -74,6 +74,7 @@ export function fakeApi(
     relocateWish: vi.fn().mockResolvedValue(aWish({ list_id: 2 })),
     previewLink: vi.fn().mockResolvedValue({
       fetched: false,
+      reason: 'nothing_found',
       title: '',
       description: '',
       image_url: '',

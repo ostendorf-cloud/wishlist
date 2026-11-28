@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { LinkPreview } from './api/types'
 import { centsToInput, fillFromPreview, formatDate, formatPrice, inputToCents } from './format'
-import { fieldError, messages } from './messages'
+import { fieldError, importReason, messages } from './messages'
 
 const aPreview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   fetched: true,
+  reason: '',
   title: 'Desk lamp',
   description: 'Warm light',
   image_url: 'https://shop.example/lamp.jpg',
@@ -152,5 +153,18 @@ describe('messages', () => {
     }
     expect(fieldError(undefined)).toBeUndefined()
     expect(fieldError('something new')).toBe(messages.errors.generic)
+  })
+
+  it('words every reason an import can find nothing', () => {
+    const reasons = ['unreachable', 'timeout', 'status', 'not_a_page', 'nothing_found', 'failed']
+    for (const reason of reasons) {
+      expect(importReason(reason)).toBe(messages.wishForm.importReasons[reason as 'failed'])
+    }
+    // Each reason has a text of its own.
+    expect(new Set(reasons.map(importReason)).size).toBe(reasons.length)
+  })
+
+  it('words a reason from a newer server like a failed import', () => {
+    expect(importReason('something_new')).toBe(messages.wishForm.importReasons.failed)
   })
 })

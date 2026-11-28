@@ -30,7 +30,7 @@ import {
   renameDetails,
   type Problem,
 } from '../format'
-import { fieldError, messages } from '../messages'
+import { fieldError, importReason, messages } from '../messages'
 
 // A new wish is added to listId, an existing one is edited by id.
 const props = defineProps<{ listId?: string; id?: string }>()
@@ -197,8 +197,8 @@ function errorOf(field: WishField): string | undefined {
 const importing = ref(false)
 
 // Asks the server to read the product page and fills the empty fields. The
-// form stays usable whatever happens: a page that gives nothing, or a failed
-// call, only says so. The picture address is kept in the form and saved with
+// form stays usable whatever happens: a page that gives nothing, with the
+// reason the server names, or a failed call, only says so. The picture address is kept in the form and saved with
 // the wish. It is not shown, because no view has an image slot yet and the
 // policy of the page allows no remote image.
 async function importFromLink(): Promise<void> {
@@ -215,6 +215,16 @@ async function importFromLink(): Promise<void> {
         kind: 'success',
         title: messages.wishForm.importDone,
         message: messages.wishForm.importDoneMessage,
+      })
+    } else if (!preview.fetched) {
+      // The server says why. The form is left as it was.
+      notify({
+        kind: 'info',
+        title:
+          preview.reason === 'nothing_found'
+            ? messages.wishForm.importNothing
+            : messages.wishForm.importFailed,
+        message: importReason(preview.reason),
       })
     } else {
       notify({

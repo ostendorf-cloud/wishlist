@@ -79,6 +79,15 @@ export interface WishRequest {
 }
 
 /**
+ * Why an import found nothing, as the server's closed set of keys (the
+ * preview.Reason constants). A blocked address and a refused connection are
+ * both unreachable: the server does not tell an internal host from a closed
+ * port.
+ */
+export type PreviewReason =
+  'unreachable' | 'timeout' | 'status' | 'not_a_page' | 'nothing_found' | 'failed'
+
+/**
  * What a product page said about itself. The texts are those of an untrusted
  * page: they go into form fields as plain text and nowhere else. image_url is
  * an address the server does not fetch. The form sends it on with the wish, and
@@ -86,6 +95,8 @@ export interface WishRequest {
  */
 export interface LinkPreview {
   fetched: boolean
+  /** Why nothing was found. Empty when fetched is true. */
+  reason: PreviewReason | ''
   title: string
   description: string
   image_url: string

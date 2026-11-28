@@ -6,6 +6,7 @@ import { screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import { messages } from '../messages'
 import { aList, aWish, apiError, fakeApi, renderApp } from '../testing'
 
 describe('the list form', () => {
@@ -172,6 +173,7 @@ describe('the wish form', () => {
       previewLink: () =>
         Promise.resolve({
           fetched: true,
+          reason: '',
           title: 'Desk lamp',
           description: 'Warm light',
           image_url: 'https://shop.example/lamp.jpg',
@@ -199,6 +201,7 @@ describe('the wish form', () => {
       previewLink: () =>
         Promise.resolve({
           fetched: true,
+          reason: '',
           title: 'Desk lamp',
           description: '',
           image_url: 'https://shop.example/lamp.jpg',
@@ -274,8 +277,41 @@ describe('the wish form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
 
     expect(await screen.findByText('Nothing found on that page')).toBeVisible()
+    expect(screen.getByText(messages.wishForm.importReasons.nothing_found)).toBeVisible()
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
   })
+
+  it.each(['unreachable', 'timeout', 'status', 'not_a_page', 'failed'] as const)(
+    'tells the owner why the import failed: %s',
+    async (reason) => {
+      const api = fakeApi({
+        previewLink: () =>
+          Promise.resolve({
+            fetched: false,
+            reason,
+            title: '',
+            description: '',
+            image_url: '',
+            shop: '',
+            price_cents: null,
+            currency: '',
+          }),
+      })
+      await renderApp(api, '/lists/1/wishes/new')
+
+      await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'Book')
+      await userEvent.type(
+        screen.getByRole('textbox', { name: /Link/ }),
+        'https://shop.example/p/1',
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+      // Every reason has its own text, and the notices of earlier tests stay
+      // on the page, so the text is what tells this notice from the others.
+      expect(await screen.findByText(messages.wishForm.importReasons[reason])).toBeVisible()
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Book')
+    },
+  )
 
   it('keeps the form usable when the call fails', async () => {
     const api = fakeApi({
