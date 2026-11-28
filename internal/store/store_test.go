@@ -162,9 +162,10 @@ func TestTheSchemaDeclaresItsConstraints(t *testing.T) {
 		"list_id bigint not null references lists (id) on delete cascade",
 		"wish_id bigint not null references wishes (id) on delete cascade",
 	} {
-		// wishes' reservations and comments both reference wishes.
+		// wishes' reservations and comments both reference wishes, and lists
+		// and owner_identities both reference owners by this spelling.
 		want := 1
-		if strings.HasPrefix(fk, "wish_id") {
+		if strings.HasPrefix(fk, "wish_id") || strings.HasPrefix(fk, "owner_id") {
 			want = 2
 		}
 		if got := strings.Count(schema, fk); got != want {

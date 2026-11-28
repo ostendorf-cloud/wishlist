@@ -21,6 +21,8 @@ type fakeBackend struct {
 	next  int64
 	byID  map[int64]*store.Account
 	byKey map[string]int64
+	// identities maps issuer and subject to an owner id.
+	identities map[string]int64
 
 	// now is the clock of the 24 hour cleanup. Nil is time.Now.
 	now     func() time.Time
@@ -29,7 +31,10 @@ type fakeBackend struct {
 	hasData map[int64]bool
 }
 
-var _ accounts.Backend = (*fakeBackend)(nil)
+var (
+	_ accounts.Backend         = (*fakeBackend)(nil)
+	_ accounts.IdentityBackend = (*fakeBackend)(nil)
+)
 
 func newFakeBackend() *fakeBackend {
 	return &fakeBackend{
@@ -77,6 +82,40 @@ func (f *fakeBackend) CreateAccount(_ context.Context, login, key, hash, secret 
 	f.byKey[key] = a.ID
 	f.created[a.ID] = f.clock()
 	return *a, nil
+}
+
+// IdentityOwner and LinkIdentity keep the rule of the SQL: the pair issuer and
+// subject is the key, and nothing else (an email address, a name) ever matches.
+func (f *fakeBackend) IdentityOwner(_ context.Context, issuer, subject string, create bool) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := issuer + "\x00" + subject
+	if id, ok := f.identities[key]; ok {
+		return id, nil
+	}
+	if !create {
+		return 0, store.ErrNotFound
+	}
+	f.next++
+	if f.identities == nil {
+		f.identities = map[string]int64{}
+	}
+	f.identities[key] = f.next
+	return f.next, nil
+}
+
+func (f *fakeBackend) LinkIdentity(_ context.Context, ownerID int64, issuer, subject string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := issuer + "\x00" + subject
+	if id, ok := f.identities[key]; ok {
+		return id == ownerID, nil
+	}
+	if f.identities == nil {
+		f.identities = map[string]int64{}
+	}
+	f.identities[key] = ownerID
+	return true, nil
 }
 
 func (f *fakeBackend) change(id int64, fn func(*store.Account) bool) error {
