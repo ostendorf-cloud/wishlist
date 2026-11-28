@@ -65,11 +65,11 @@ function priorityLabel(priority: number): string | null {
     </div>
 
     <!-- One text for every refusal: the page cannot tell an unknown link from a revoked one. -->
-    <GovueErrorState
+    <!-- An empty state, not an error state: a retry cannot make the link valid. -->
+    <GovueEmptyState
       v-else-if="problem?.notFound"
       :title="messages.guest.notFoundTitle"
-      :message="messages.guest.notFound"
-      :request-id="problem.requestId"
+      :description="messages.guest.notFound"
     />
 
     <GovueErrorState
