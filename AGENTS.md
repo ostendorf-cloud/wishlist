@@ -340,6 +340,8 @@ form fields as plain text.
   counted after decompression, 64 KiB of response headers. Content type must be HTML. The owner
   kept the 8 seconds and the 2 MiB on 2026-11-28: a slow or large shop page is a failed import,
   and the form stays usable by hand. Change them only with real shop captures at hand.
+- Amazon and Otto answer a plain server side fetch with a captcha page or a bot challenge script
+  (checked 2026-11-28), so the import cannot read them and no fixture exists for them.
 - Extraction order: JSON-LD `Product`, then Open Graph and meta tags, then the document title.
   A price is kept only together with a currency and comes from one source as a whole. A zero,
   negative, unreadable or too large price is dropped. A price without a currency is dropped
