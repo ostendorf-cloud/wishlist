@@ -1,15 +1,16 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import type { FieldErrorCode, ListField, PreviewReason, WishField } from './api/types'
+import type { FieldErrorCode, ListField, PreviewReason, WishField } from '../api/types'
 
 /**
- * Every string the owner sees, in one place, in English. Issue 10 moves this
- * module into the language layer and adds German: no view holds a literal text.
- * Functions are the strings with a number or a name in them.
+ * Every string the owner and a guest see, in English. It is the reference catalogue: de.ts
+ * is typed against its shape, so a key missing there fails the type check. A
+ * value with a name in it is a template: {n} and {title} are filled in by the
+ * language layer. No view holds a literal text.
  */
-export const messages = {
-  app: {
+export const en = {
+  shell: {
     name: 'Wishlist',
     home: 'Your lists',
     skip: 'Skip to content',
@@ -59,12 +60,29 @@ export const messages = {
   errors: {
     loadTitle: 'This could not be loaded',
     signedOutTitle: 'You are not signed in',
-    signedOut: 'Sign in to see your lists.',
     notFoundTitle: 'Not found',
-    notFound: 'This list or wish does not exist, or it is not yours.',
     generic: 'Something went wrong. Please try again.',
     saveFailed: 'The changes were not saved',
     actionFailed: 'That did not work',
+  },
+
+  // One text per code of an API error or of the client's own transport errors.
+  // The codes are the stable keys of web/src/api/codes.json, never a sentence
+  // of the server: a test fails when a code has no entry here or in de.ts.
+  apiErrors: {
+    invalid_argument: 'Some of your input is not valid. Check it and try again.',
+    unauthenticated: 'Sign in to see your lists.',
+    permission_denied: 'This page is out of date. Reload it and try again.',
+    not_found: 'This list or wish does not exist, or it is not yours.',
+    conflict: 'The data changed in the meantime. Reload the page and try again.',
+    too_many_requests: 'Too many requests. Wait a moment and try again.',
+    request_too_large: 'That request was too large.',
+    unsupported_media_type:
+      'The server could not read that request. Reload the page and try again.',
+    unavailable: 'The service is not available right now. Try again in a moment.',
+    internal: 'Something went wrong on the server. Please try again.',
+    network: 'The server could not be reached. Check your connection and try again.',
+    timeout: 'The server took too long to answer. Try again.',
   },
 
   dashboard: {
@@ -76,9 +94,10 @@ export const messages = {
     emptyText: 'Create a list for a birthday, a wedding or any other occasion.',
     archivedBadge: 'Archived',
     sharedBadge: 'Shared',
-    wishCount: (n: number) => (n === 1 ? '1 wish' : `${n} wishes`),
-    on: (date: string) => `On ${date}`,
-    openList: (title: string) => `Open ${title}`,
+    wishCountOne: '1 wish',
+    wishCountMany: '{n} wishes',
+    on: 'On {date}',
+    openList: 'Open {title}',
   },
 
   list: {
@@ -115,12 +134,12 @@ export const messages = {
   guest: {
     notFoundTitle: 'This list is not available',
     notFound: 'The link is not valid any more, or it never was.',
-    from: (name: string) => `A list by ${name}`,
+    from: 'A list by {name}',
     returning: 'Welcome back.',
     wishesHeading: 'Wishes',
     emptyTitle: 'No wishes yet',
     emptyText: 'The owner has not added a wish to this list yet.',
-    open: (n: number) => `${n} still open`,
+    open: '{n} still open',
     taken: 'All taken',
     mine: 'You took a part of this',
     closed: 'This list is closed: wishes cannot be taken any more.',
@@ -131,7 +150,7 @@ export const messages = {
     groupGift: 'Group gift',
     mostWanted: 'Most wanted',
     idea: 'Idea',
-    quantity: (n: number) => `Wanted: ${n}`,
+    quantity: 'Wanted: {n}',
     visit: 'Open the link',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -151,7 +170,7 @@ export const messages = {
     deleted: 'Wish deleted',
     // The accessible name of a button on a wish: its visible text first, so the
     // name contains what is on screen, then the wish it acts on.
-    forWish: (action: string, title: string) => `${action}: ${title}`,
+    forWish: '{action}: {title}',
   },
 
   listForm: {
@@ -234,24 +253,4 @@ export const messages = {
     too_long: 'This text is too long.',
     invalid: 'This value is not valid.',
   } satisfies Record<FieldErrorCode, string>,
-} as const
-
-/** The words for an error code the server or a client check put under a field. */
-export function fieldError(code: string | undefined): string | undefined {
-  if (!code) {
-    return undefined
-  }
-  return code in messages.fieldErrors
-    ? messages.fieldErrors[code as FieldErrorCode]
-    : messages.errors.generic
-}
-
-/**
- * The words for a reason an import found nothing. A reason this build does not
- * know, from a newer server, gets the text of a failed import.
- */
-export function importReason(reason: string): string {
-  return reason in messages.wishForm.importReasons
-    ? messages.wishForm.importReasons[reason as PreviewReason]
-    : messages.wishForm.importReasons.failed
 }

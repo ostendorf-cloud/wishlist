@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createApp } from 'vue'
-import { createGovueI18n, useTheme } from '@ostendorf-cloud/govue'
+import { useTheme } from '@ostendorf-cloud/govue'
 
 import App from './App.vue'
+import { createAppI18n } from './i18n'
 import { localeOfPath } from './legal/site'
 import { createAppRouter } from './router'
 import './styles.css'
@@ -14,10 +15,11 @@ import './styles.css'
 // switch lets the visitor override it.
 useTheme({ theme: 'wishlist' })
 
-// The language layer serves govue's own texts: the footer and the legal pages.
-// A legal page is a URL per language, so the path decides there. Any other
-// page follows the stored choice, then the browser, then German.
+// The language layer serves every text of the app and govue's own. A legal page
+// is a URL per language, so the path decides there. Any other page follows the
+// choice kept in the govue-language cookie, then the browser's languages
+// (Accept-Language), then German. The same for a guest and for the owner.
 createApp(App)
   .use(createAppRouter())
-  .use(createGovueI18n({ locale: localeOfPath(window.location.pathname) }))
+  .use(createAppI18n({ locale: localeOfPath(window.location.pathname) }))
   .mount('#app')

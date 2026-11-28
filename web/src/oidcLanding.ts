@@ -5,7 +5,7 @@ import { useToasts } from '@ostendorf-cloud/govue'
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { messages } from './messages'
+import { useText } from './i18n'
 
 /**
  * Where the server sends the browser after the identity provider
@@ -19,26 +19,27 @@ export function useOidcLanding(): void {
   const route = useRoute()
   const router = useRouter()
   const { notify } = useToasts()
+  const { t } = useText()
 
   onMounted(() => {
     const { error, oidc, ...rest } = route.query
     if (error === 'oidc') {
       notify({
         kind: 'error',
-        title: messages.auth.oidcFailed,
-        message: messages.auth.oidcFailedText,
+        title: t('auth.oidcFailed'),
+        message: t('auth.oidcFailedText'),
       })
     } else if (oidc === 'linked') {
       notify({
         kind: 'success',
-        title: messages.auth.oidcLinked,
-        message: messages.auth.oidcLinkedText,
+        title: t('auth.oidcLinked'),
+        message: t('auth.oidcLinkedText'),
       })
     } else if (oidc === 'link-failed') {
       notify({
         kind: 'error',
-        title: messages.auth.oidcLinkFailed,
-        message: messages.auth.oidcLinkFailedText,
+        title: t('auth.oidcLinkFailed'),
+        message: t('auth.oidcLinkFailedText'),
       })
     } else {
       return

@@ -21,14 +21,15 @@ import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
 import type { ListField } from '../api/types'
-import { describeError, type Problem } from '../format'
-import { fieldError, messages } from '../messages'
+import { describeError, fieldErrorKey, localizeError, type Problem } from '../format'
+import { useText } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
 
 const api = useOwnerApi()
 const router = useRouter()
 const { notify } = useToasts()
+const { t } = useText()
 
 const editing = computed(() => props.id !== undefined)
 const loading = ref(editing.value)
@@ -76,15 +77,20 @@ const form = useForm<Values>({
       event_date: values.event_date,
       reserve_open: values.reserve_open,
     }
-    if (props.id !== undefined) {
-      const saved = await api.updateList(Number(props.id), body)
-      notify({ kind: 'success', title: messages.listForm.saved })
-      await router.push({ name: 'list', params: { id: saved.id } })
-      return
+    try {
+      if (props.id !== undefined) {
+        const saved = await api.updateList(Number(props.id), body)
+        notify({ kind: 'success', title: t('listForm.saved') })
+        await router.push({ name: 'list', params: { id: saved.id } })
+        return
+      }
+      const created = await api.createList(body)
+      notify({ kind: 'success', title: t('listForm.created') })
+      await router.push({ name: 'list', params: { id: created.id } })
+    } catch (error) {
+      // useForm shows the message of what is thrown: give it our words, not the server's.
+      throw localizeError(error, t)
     }
-    const created = await api.createList(body)
-    notify({ kind: 'success', title: messages.listForm.created })
-    await router.push({ name: 'list', params: { id: created.id } })
   },
 })
 
@@ -113,7 +119,8 @@ async function load(): Promise<void> {
 onMounted(load)
 
 function errorOf(field: ListField): string | undefined {
-  return fieldError(form.errorOf(field))
+  const key = fieldErrorKey(form.errorOf(field))
+  return key === undefined ? undefined : t(key)
 }
 
 function cancel(): void {
@@ -124,41 +131,41 @@ function cancel(): void {
 </script>
 
 <template>
-  <GovuePage :title="editing ? messages.listForm.editTitle : messages.listForm.newTitle">
-    <div v-if="loading" role="status" :aria-label="messages.common.loading">
+  <GovuePage :title="editing ? t('listForm.editTitle') : t('listForm.newTitle')">
+    <div v-if="loading" role="status" :aria-label="t('common.loading')">
       <GovueSkeleton :lines="5" />
     </div>
 
     <GovueErrorState
       v-else-if="problem"
-      :title="problem.title"
-      :message="problem.message"
+      :title="t(problem.titleKey)"
+      :message="t(problem.messageKey)"
       :request-id="problem.requestId"
-      :retry-label="messages.common.retry"
+      :retry-label="t('common.retry')"
       @retry="load"
     />
 
     <GovueCard v-else>
       <form class="flex flex-col gap-4" novalidate @submit.prevent="form.handleSubmit()">
-        <GovueField :label="messages.fields.title" :error="errorOf('title')" required>
+        <GovueField :label="t('fields.title')" :error="errorOf('title')" required>
           <GovueInput v-model="form.values.title" @blur="form.blur('title')" />
         </GovueField>
 
-        <GovueField :label="messages.fields.occasion" :error="errorOf('occasion')">
+        <GovueField :label="t('fields.occasion')" :error="errorOf('occasion')">
           <GovueInput v-model="form.values.occasion" @blur="form.blur('occasion')" />
         </GovueField>
 
         <GovueField
-          :label="messages.fields.event_date"
-          :hint="messages.fields.eventDateHint"
+          :label="t('fields.event_date')"
+          :hint="t('fields.eventDateHint')"
           :error="errorOf('event_date')"
         >
           <GovueInput v-model="form.values.event_date" @blur="form.blur('event_date')" />
         </GovueField>
 
         <GovueField
-          :label="messages.fields.greeting"
-          :hint="messages.fields.greetingHint"
+          :label="t('fields.greeting')"
+          :hint="t('fields.greetingHint')"
           :error="errorOf('greeting')"
         >
           <GovueTextarea v-model="form.values.greeting" @blur="form.blur('greeting')" />
@@ -166,12 +173,12 @@ function cancel(): void {
 
         <GovueCheckbox
           v-model="form.values.reserve_open"
-          :label="messages.listForm.reserveOpen"
-          :hint="messages.listForm.reserveOpenHint"
+          :label="t('listForm.reserveOpen')"
+          :hint="t('listForm.reserveOpenHint')"
         />
 
         <p v-if="form.problem.value" role="alert" class="text-danger-text">
-          {{ messages.errors.saveFailed }}: {{ form.problem.value }}
+          {{ t('errors.saveFailed') }}: {{ form.problem.value }}
           <span v-if="form.requestId.value" class="text-text-muted">
             ({{ form.requestId.value }})
           </span>
@@ -182,11 +189,11 @@ function cancel(): void {
             type="submit"
             variant="primary"
             :loading="form.submitting.value"
-            :loading-label="messages.common.saving"
+            :loading-label="t('common.saving')"
           >
-            {{ messages.common.save }}
+            {{ t('common.save') }}
           </GovueButton>
-          <GovueButton @click="cancel">{{ messages.common.cancel }}</GovueButton>
+          <GovueButton @click="cancel">{{ t('common.cancel') }}</GovueButton>
         </div>
       </form>
     </GovueCard>

@@ -4,7 +4,8 @@
 import { ApiError, ErrorCode, isApiError } from '@ostendorf-cloud/govue'
 
 import type { LinkPreview } from './api/types'
-import { messages } from './messages'
+import { en } from './i18n/en'
+import type { MessageKey, Translate } from './i18n'
 
 /** Cents as a plain decimal for an input: 1990 becomes "19.90". */
 export function centsToInput(cents: number | null): string {
@@ -73,27 +74,59 @@ export function fillFromPreview(target: PreviewTarget, preview: LinkPreview): bo
   return filled
 }
 
-/** An amount for display, in the currency of the wish. */
-export function formatPrice(cents: number, currency: string): string {
+/** An amount for display, in the currency of the wish and the language of the page. */
+export function formatPrice(cents: number, currency: string, locale: string): string {
   try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).format(cents / 100)
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(cents / 100)
   } catch {
     return `${centsToInput(cents)} ${currency}`
   }
 }
 
-/** A YYYY-MM-DD date for display. */
-export function formatDate(day: string): string {
+/** A YYYY-MM-DD date for display, in the language of the page. */
+export function formatDate(day: string, locale: string): string {
   const parsed = new Date(`${day}T00:00:00Z`)
   if (Number.isNaN(parsed.getTime())) {
     return day
   }
-  return new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(parsed)
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(parsed)
 }
 
+/**
+ * The key of the text for an error code of the API or of the client. A code
+ * this build does not know, from a newer server, gets the generic text.
+ */
+export function errorKey(code: string): MessageKey {
+  return Object.hasOwn(en.apiErrors, code) ? (`apiErrors.${code}` as MessageKey) : 'errors.generic'
+}
+
+/** The key of the words for a code the server put under a field, or a client check did. */
+export function fieldErrorKey(code: string | undefined): MessageKey | undefined {
+  if (!code) {
+    return undefined
+  }
+  return Object.hasOwn(en.fieldErrors, code)
+    ? (`fieldErrors.${code}` as MessageKey)
+    : 'errors.generic'
+}
+
+/**
+ * The key of the words for a reason an import found nothing. A reason this
+ * build does not know gets the text of a failed import.
+ */
+export function importReasonKey(reason: string): MessageKey {
+  return Object.hasOwn(en.wishForm.importReasons, reason)
+    ? (`wishForm.importReasons.${reason}` as MessageKey)
+    : 'wishForm.importReasons.failed'
+}
+
+/**
+ * What a view shows for a failure. It holds keys, not texts, so the words
+ * follow the language when the visitor switches it while the problem is shown.
+ */
 export interface Problem {
-  title: string
-  message: string
+  titleKey: MessageKey
+  messageKey: MessageKey
   requestId: string
   signedOut: boolean
   notFound: boolean
@@ -105,28 +138,48 @@ export function describeError(error: unknown): Problem {
     const signedOut = error.code === ErrorCode.unauthenticated
     const notFound = error.code === ErrorCode.notFound
     return {
-      title: signedOut
-        ? messages.errors.signedOutTitle
+      titleKey: signedOut
+        ? 'errors.signedOutTitle'
         : notFound
-          ? messages.errors.notFoundTitle
-          : messages.errors.loadTitle,
-      message: signedOut
-        ? messages.errors.signedOut
-        : notFound
-          ? messages.errors.notFound
-          : messages.errors.generic,
+          ? 'errors.notFoundTitle'
+          : 'errors.loadTitle',
+      messageKey: errorKey(error.code),
       requestId: error.requestId,
       signedOut,
       notFound,
     }
   }
   return {
-    title: messages.errors.loadTitle,
-    message: messages.errors.generic,
+    titleKey: 'errors.loadTitle',
+    messageKey: 'errors.generic',
     requestId: '',
     signedOut: false,
     notFound: false,
   }
+}
+
+/**
+ * What useForm shows under a failed save. It takes the message of the error it
+ * is given, and the server's message is an English sentence for developers.
+ * This rebuilds the error with the words of the active language for its code,
+ * so the form never shows the server's sentence. The details, the status and
+ * the request id stay as they were.
+ */
+export function localizeError(error: unknown, t: Translate): ApiError {
+  if (isApiError(error)) {
+    return new ApiError({
+      code: error.code,
+      message: t(errorKey(error.code)),
+      status: error.status,
+      details: error.details,
+      requestId: error.requestId,
+      retryAfter: error.retryAfter,
+      cause: error,
+    })
+  }
+  // Not an API failure: a bug in the page. useForm would show its own English
+  // fallback for it, so it goes in as the generic error instead.
+  return new ApiError({ code: ErrorCode.internal, message: t('errors.generic'), cause: error })
 }
 
 /** The fields of a server refusal under their form names: price_cents is price. */

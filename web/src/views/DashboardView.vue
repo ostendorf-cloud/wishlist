@@ -18,11 +18,12 @@ import { useRouter } from 'vue-router'
 import { useOwnerApi } from '../api/owner'
 import type { List } from '../api/types'
 import { describeError, formatDate, type Problem } from '../format'
-import { messages } from '../messages'
+import { useText } from '../i18n'
 import { useOidcLanding } from '../oidcLanding'
 
 const api = useOwnerApi()
 const router = useRouter()
+const { t, locale } = useText()
 // The server lands a finished link here, see oidcLanding.ts.
 useOidcLanding()
 
@@ -49,63 +50,67 @@ watch(showArchived, load)
 function open(list: List): void {
   void router.push({ name: 'list', params: { id: list.id } })
 }
+
+function wishCount(n: number): string {
+  return n === 1 ? t('dashboard.wishCountOne') : t('dashboard.wishCountMany', { n })
+}
 </script>
 
 <template>
-  <GovuePage width="shell" :title="messages.dashboard.title" :lead="messages.dashboard.lead">
+  <GovuePage width="shell" :title="t('dashboard.title')" :lead="t('dashboard.lead')">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <GovueCheckbox v-model="showArchived" :label="messages.dashboard.showArchived" />
+      <GovueCheckbox v-model="showArchived" :label="t('dashboard.showArchived')" />
       <GovueButton variant="primary" @click="router.push({ name: 'list-new' })">
-        {{ messages.dashboard.newList }}
+        {{ t('dashboard.newList') }}
       </GovueButton>
     </div>
 
-    <div v-if="loading" role="status" :aria-label="messages.common.loading">
+    <div v-if="loading" role="status" :aria-label="t('common.loading')">
       <GovueSkeleton :lines="4" />
     </div>
 
     <GovueErrorState
       v-else-if="problem"
-      :title="problem.title"
-      :message="problem.message"
+      :title="t(problem.titleKey)"
+      :message="t(problem.messageKey)"
       :request-id="problem.requestId"
-      :retry-label="messages.common.retry"
+      :retry-label="t('common.retry')"
       @retry="load"
     />
 
     <GovueEmptyState
       v-else-if="lists.length === 0"
-      :title="messages.dashboard.emptyTitle"
-      :description="messages.dashboard.emptyText"
+      :title="t('dashboard.emptyTitle')"
+      :description="t('dashboard.emptyText')"
     >
       <template #action>
         <GovueButton variant="primary" @click="router.push({ name: 'list-new' })">
-          {{ messages.dashboard.newList }}
+          {{ t('dashboard.newList') }}
         </GovueButton>
       </template>
     </GovueEmptyState>
 
-    <ul v-else class="grid gap-4 sm:grid-cols-2" :aria-label="messages.dashboard.title">
+    <ul v-else class="grid gap-4 sm:grid-cols-2" :aria-label="t('dashboard.title')">
       <li v-for="list in lists" :key="list.id">
         <GovueCard as="article" :title="list.title">
           <div class="flex flex-col gap-2">
             <p v-if="list.occasion" class="text-text-muted">{{ list.occasion }}</p>
             <p v-if="list.event_date" class="text-text-muted">
-              {{ messages.dashboard.on(formatDate(list.event_date)) }}
+              {{ t('dashboard.on', { date: formatDate(list.event_date, locale) }) }}
             </p>
             <div class="flex flex-wrap gap-2">
-              <GovueBadge>{{ messages.dashboard.wishCount(list.wish_count) }}</GovueBadge>
+              <GovueBadge>{{ wishCount(list.wish_count) }}</GovueBadge>
               <GovueBadge v-if="list.archived" kind="warning">
-                {{ messages.dashboard.archivedBadge }}
+                {{ t('dashboard.archivedBadge') }}
               </GovueBadge>
               <GovueBadge v-if="list.shared" kind="info">
-                {{ messages.dashboard.sharedBadge }}
+                {{ t('dashboard.sharedBadge') }}
               </GovueBadge>
             </div>
           </div>
           <template #footer>
             <GovueButton variant="secondary" @click="open(list)">
-              {{ messages.dashboard.openList(list.title) }}
+              {{ t('dashboard.openList', { title: list.title }) }}
             </GovueButton>
           </template>
         </GovueCard>

@@ -25,12 +25,15 @@ import type { WishField, WishRequest } from '../api/types'
 import {
   centsToInput,
   describeError,
+  fieldErrorKey,
   fillFromPreview,
+  importReasonKey,
   inputToCents,
+  localizeError,
   renameDetails,
   type Problem,
 } from '../format'
-import { fieldError, importReason, messages } from '../messages'
+import { useText } from '../i18n'
 
 // A new wish is added to listId, an existing one is edited by id.
 const props = defineProps<{ listId?: string; id?: string }>()
@@ -38,6 +41,7 @@ const props = defineProps<{ listId?: string; id?: string }>()
 const api = useOwnerApi()
 const router = useRouter()
 const { notify } = useToasts()
+const { t } = useText()
 
 const editing = computed(() => props.id !== undefined)
 const loading = ref(editing.value)
@@ -60,11 +64,12 @@ interface Values {
   group_gift: boolean
 }
 
-const priorityOptions = [
-  { value: '0', label: messages.wishForm.priorityIdea },
-  { value: '1', label: messages.wishForm.priorityNormal },
-  { value: '2', label: messages.wishForm.priorityMost },
-]
+// A computed, so the labels follow the language when the visitor switches it.
+const priorityOptions = computed(() => [
+  { value: '0', label: t('wishForm.priorityIdea') },
+  { value: '1', label: t('wishForm.priorityNormal') },
+  { value: '2', label: t('wishForm.priorityMost') },
+])
 
 const maxPriceCents = 1_000_000_000
 
@@ -146,16 +151,17 @@ const form = useForm<Values>({
     try {
       if (props.id !== undefined) {
         const saved = await api.updateWish(Number(props.id), request(values))
-        notify({ kind: 'success', title: messages.wishForm.saved })
+        notify({ kind: 'success', title: t('wishForm.saved') })
         await router.push({ name: 'list', params: { id: saved.list_id } })
         return
       }
       const created = await api.createWish(Number(props.listId), request(values))
-      notify({ kind: 'success', title: messages.wishForm.created })
+      notify({ kind: 'success', title: t('wishForm.created') })
       await router.push({ name: 'list', params: { id: created.list_id } })
     } catch (error) {
-      // The server names the amount price_cents, the form calls it price.
-      throw renameDetails(error, { price_cents: 'price' })
+      // The server names the amount price_cents, the form calls it price. The
+      // message useForm shows is ours, in the active language, not the server's.
+      throw localizeError(renameDetails(error, { price_cents: 'price' }), t)
     }
   },
 })
@@ -191,7 +197,8 @@ async function load(): Promise<void> {
 onMounted(load)
 
 function errorOf(field: WishField): string | undefined {
-  return fieldError(form.errorOf(field))
+  const key = fieldErrorKey(form.errorOf(field))
+  return key === undefined ? undefined : t(key)
 }
 
 const importing = ref(false)
@@ -204,7 +211,7 @@ const importing = ref(false)
 async function importFromLink(): Promise<void> {
   const link = form.values.url.trim()
   if (!isWebLink(link) || link.length > 2000) {
-    notify({ kind: 'error', title: messages.wishForm.importNeedsLink })
+    notify({ kind: 'error', title: t('wishForm.importNeedsLink') })
     return
   }
   importing.value = true
@@ -213,8 +220,8 @@ async function importFromLink(): Promise<void> {
     if (preview.fetched && fillFromPreview(form.values, preview)) {
       notify({
         kind: 'success',
-        title: messages.wishForm.importDone,
-        message: messages.wishForm.importDoneMessage,
+        title: t('wishForm.importDone'),
+        message: t('wishForm.importDoneMessage'),
       })
     } else if (!preview.fetched) {
       // The server says why. The form is left as it was.
@@ -222,22 +229,22 @@ async function importFromLink(): Promise<void> {
         kind: 'info',
         title:
           preview.reason === 'nothing_found'
-            ? messages.wishForm.importNothing
-            : messages.wishForm.importFailed,
-        message: importReason(preview.reason),
+            ? t('wishForm.importNothing')
+            : t('wishForm.importFailed'),
+        message: t(importReasonKey(preview.reason)),
       })
     } else {
       notify({
         kind: 'info',
-        title: messages.wishForm.importNothingNew,
-        message: messages.wishForm.importNothingNewMessage,
+        title: t('wishForm.importNothingNew'),
+        message: t('wishForm.importNothingNewMessage'),
       })
     }
   } catch (error) {
     notify({
       kind: 'error',
-      title: messages.errors.actionFailed,
-      message: describeError(error).message,
+      title: t('errors.actionFailed'),
+      message: t(describeError(error).messageKey),
     })
   } finally {
     importing.value = false
@@ -252,56 +259,52 @@ function cancel(): void {
 </script>
 
 <template>
-  <GovuePage :title="editing ? messages.wishForm.editTitle : messages.wishForm.newTitle">
-    <div v-if="loading" role="status" :aria-label="messages.common.loading">
+  <GovuePage :title="editing ? t('wishForm.editTitle') : t('wishForm.newTitle')">
+    <div v-if="loading" role="status" :aria-label="t('common.loading')">
       <GovueSkeleton :lines="6" />
     </div>
 
     <GovueErrorState
       v-else-if="problem"
-      :title="problem.title"
-      :message="problem.message"
+      :title="t(problem.titleKey)"
+      :message="t(problem.messageKey)"
       :request-id="problem.requestId"
-      :retry-label="messages.common.retry"
+      :retry-label="t('common.retry')"
       @retry="load"
     />
 
     <GovueCard v-else>
       <form class="flex flex-col gap-4" novalidate @submit.prevent="form.handleSubmit()">
-        <GovueField :label="messages.fields.title" :error="errorOf('title')" required>
+        <GovueField :label="t('fields.title')" :error="errorOf('title')" required>
           <GovueInput v-model="form.values.title" @blur="form.blur('title')" />
         </GovueField>
 
-        <GovueField :label="messages.fields.description" :error="errorOf('description')">
+        <GovueField :label="t('fields.description')" :error="errorOf('description')">
           <GovueTextarea v-model="form.values.description" @blur="form.blur('description')" />
         </GovueField>
 
-        <GovueField
-          :label="messages.fields.url"
-          :hint="messages.fields.urlHint"
-          :error="errorOf('url')"
-        >
+        <GovueField :label="t('fields.url')" :hint="t('fields.urlHint')" :error="errorOf('url')">
           <GovueInput v-model="form.values.url" type="url" @blur="form.blur('url')" />
         </GovueField>
 
         <div>
           <GovueButton
             :loading="importing"
-            :loading-label="messages.wishForm.importing"
+            :loading-label="t('wishForm.importing')"
             @click="importFromLink"
           >
-            {{ messages.wishForm.importLink }}
+            {{ t('wishForm.importLink') }}
           </GovueButton>
         </div>
 
-        <GovueField :label="messages.fields.shop" :error="errorOf('shop')">
+        <GovueField :label="t('fields.shop')" :error="errorOf('shop')">
           <GovueInput v-model="form.values.shop" @blur="form.blur('shop')" />
         </GovueField>
 
         <div class="grid gap-4 sm:grid-cols-2">
           <GovueField
-            :label="messages.fields.price"
-            :hint="messages.fields.priceHint"
+            :label="t('fields.price')"
+            :hint="t('fields.priceHint')"
             :error="errorOf('price')"
           >
             <GovueInput
@@ -312,18 +315,18 @@ function cancel(): void {
           </GovueField>
 
           <GovueField
-            :label="messages.fields.currency"
-            :hint="messages.fields.currencyHint"
+            :label="t('fields.currency')"
+            :hint="t('fields.currencyHint')"
             :error="errorOf('currency')"
           >
             <GovueInput v-model="form.values.currency" @blur="form.blur('currency')" />
           </GovueField>
 
-          <GovueField :label="messages.fields.priority" :error="errorOf('priority')">
+          <GovueField :label="t('fields.priority')" :error="errorOf('priority')">
             <GovueSelect v-model="form.values.priority" :options="priorityOptions" />
           </GovueField>
 
-          <GovueField :label="messages.fields.quantity" :error="errorOf('quantity')">
+          <GovueField :label="t('fields.quantity')" :error="errorOf('quantity')">
             <GovueInput
               v-model="form.values.quantity"
               inputmode="numeric"
@@ -334,12 +337,12 @@ function cancel(): void {
 
         <GovueCheckbox
           v-model="form.values.group_gift"
-          :label="messages.wishForm.groupGift"
-          :hint="messages.wishForm.groupGiftHint"
+          :label="t('wishForm.groupGift')"
+          :hint="t('wishForm.groupGiftHint')"
         />
 
         <p v-if="form.problem.value" role="alert" class="text-danger-text">
-          {{ messages.errors.saveFailed }}: {{ form.problem.value }}
+          {{ t('errors.saveFailed') }}: {{ form.problem.value }}
           <span v-if="form.requestId.value" class="text-text-muted">
             ({{ form.requestId.value }})
           </span>
@@ -350,11 +353,11 @@ function cancel(): void {
             type="submit"
             variant="primary"
             :loading="form.submitting.value"
-            :loading-label="messages.common.saving"
+            :loading-label="t('common.saving')"
           >
-            {{ messages.common.save }}
+            {{ t('common.save') }}
           </GovueButton>
-          <GovueButton @click="cancel">{{ messages.common.cancel }}</GovueButton>
+          <GovueButton @click="cancel">{{ t('common.cancel') }}</GovueButton>
         </div>
       </form>
     </GovueCard>

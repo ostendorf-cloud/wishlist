@@ -6,7 +6,7 @@ import { screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { messages } from '../messages'
+import { en } from '../i18n/en'
 import { aList, aWish, apiError, fakeApi, renderApp } from '../testing'
 
 describe('the list form', () => {
@@ -277,7 +277,7 @@ describe('the wish form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
 
     expect(await screen.findByText('Nothing found on that page')).toBeVisible()
-    expect(screen.getByText(messages.wishForm.importReasons.nothing_found)).toBeVisible()
+    expect(screen.getByText(en.wishForm.importReasons.nothing_found)).toBeVisible()
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
   })
 
@@ -311,7 +311,7 @@ describe('the wish form', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
 
-    const notices = await screen.findAllByText(messages.wishForm.importNothingNew)
+    const notices = await screen.findAllByText(en.wishForm.importNothingNew)
     expect(notices.length).toBeGreaterThan(0)
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue(typed)
   })
@@ -343,7 +343,7 @@ describe('the wish form', () => {
 
       // Every reason has its own text, and the notices of earlier tests stay
       // on the page, so the text is what tells this notice from the others.
-      expect(await screen.findByText(messages.wishForm.importReasons[reason])).toBeVisible()
+      expect(await screen.findByText(en.wishForm.importReasons[reason])).toBeVisible()
       expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Book')
     },
   )

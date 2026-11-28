@@ -2,31 +2,59 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { GovueFooter, GovueHeader, GovueSkipLink, GovueToastHost } from '@ostendorf-cloud/govue'
+import {
+  GovueFooter,
+  GovueHeader,
+  GovueLanguageSwitch,
+  GovueSkipLink,
+  GovueToastHost,
+  localizedPath,
+  type LocaleCode,
+} from '@ostendorf-cloud/govue'
 import { computed } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import SignOutButton from './components/SignOutButton.vue'
-import { messages } from './messages'
+import { useText } from './i18n'
+import { localeOfPath } from './legal/site'
+
+const { t } = useText()
+const route = useRoute()
+const router = useRouter()
 
 // A guest reads a shared list without an account. The owner's way out and the
 // link to the owner's dashboard have no place there, even when the visitor
-// happens to be signed in as an owner in the same browser.
-const route = useRoute()
+// happens to be signed in as an owner in the same browser. The language switch
+// stays: a guest chooses a language like everyone else.
 const onGuestPage = computed(() => route.name === 'guest-list')
+
+// A legal page is one URL per language, so there the switch is a pair of links
+// to the same page in the other language. Everywhere else it is a select that
+// changes the language in place. The header shows it to everyone, signed in or
+// not: the language never depends on an account.
+const onLegalPage = computed(() => localeOfPath(route.path) !== undefined)
+const linkFor = computed(() =>
+  onLegalPage.value ? (code: string) => localizedPath(route.path, code as LocaleCode) : undefined,
+)
+
+function navigate(href: string): boolean {
+  void router.push(href)
+  return true
+}
 </script>
 
 <template>
-  <GovueSkipLink>{{ messages.app.skip }}</GovueSkipLink>
+  <GovueSkipLink>{{ t('shell.skip') }}</GovueSkipLink>
   <GovueHeader theme-switch>
     <template #brand>
-      <span v-if="onGuestPage" class="text-text">{{ messages.app.name }}</span>
+      <span v-if="onGuestPage" class="text-text">{{ t('shell.name') }}</span>
       <RouterLink v-else :to="{ name: 'dashboard' }" class="text-text">{{
-        messages.app.name
+        t('shell.name')
       }}</RouterLink>
     </template>
-    <template v-if="!onGuestPage" #actions>
-      <SignOutButton />
+    <template #actions>
+      <GovueLanguageSwitch :link-for="linkFor" :navigate="navigate" />
+      <SignOutButton v-if="!onGuestPage" />
     </template>
   </GovueHeader>
   <RouterView />

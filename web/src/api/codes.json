@@ -1,0 +1,16 @@
+{
+  "errors": [
+    "conflict",
+    "internal",
+    "invalid_argument",
+    "not_found",
+    "permission_denied",
+    "request_too_large",
+    "too_many_requests",
+    "unauthenticated",
+    "unavailable",
+    "unsupported_media_type"
+  ],
+  "fields": ["invalid", "required", "too_long"],
+  "previews": ["failed", "not_a_page", "nothing_found", "status", "timeout", "unreachable"]
+}
