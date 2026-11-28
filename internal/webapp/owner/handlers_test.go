@@ -311,7 +311,8 @@ func routeCalls(w *world, listID, wishID int64) []call {
 func TestEveryRouteRefusesWithoutAnOwner(t *testing.T) {
 	w := newWorld(t)
 	calls := append(routeCalls(w, w.aliceList, w.aliceWish1),
-		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`})
+		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`},
+		call{method: "POST", path: "/link-preview", body: `{"url":"https://shop.example/p/1"}`})
 	if len(calls) != len(w.routes(t)) {
 		t.Fatalf("%d calls for %d routes: a route has no test", len(calls), len(w.routes(t)))
 	}
@@ -519,6 +520,12 @@ func TestWishFieldsAreValidated(t *testing.T) {
 		{"ftp url", `{"title":"x","url":"ftp://a.example.invalid/f"}`, "url", "invalid"},
 		{"relative url", `{"title":"x","url":"/shop"}`, "url", "invalid"},
 		{"credentials in url", `{"title":"x","url":"https://user:pw@a.example.invalid/"}`, "url", "invalid"},
+		{"image url too long", `{"title":"x","image_url":"https://a.example.invalid/` + long + `"}`, "image_url", "too_long"},
+		{"javascript image", `{"title":"x","image_url":"javascript:alert(1)"}`, "image_url", "invalid"},
+		{"data image", `{"title":"x","image_url":"data:image/png;base64,AAAA"}`, "image_url", "invalid"},
+		{"ftp image", `{"title":"x","image_url":"ftp://a.example.invalid/a.png"}`, "image_url", "invalid"},
+		{"relative image", `{"title":"x","image_url":"/a.png"}`, "image_url", "invalid"},
+		{"credentials in image", `{"title":"x","image_url":"https://user:pw@a.example.invalid/a.png"}`, "image_url", "invalid"},
 		{"negative price", `{"title":"x","price_cents":-1}`, "price_cents", "invalid"},
 		{"huge price", `{"title":"x","price_cents":99999999999999}`, "price_cents", "invalid"},
 		{"currency", `{"title":"x","currency":"EU1"}`, "currency", "invalid"},
@@ -549,6 +556,48 @@ func TestWishFieldsAreValidated(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The picture address of a shop page is kept with the wish and sent back. The
+// edit replaces it like every other field, and an empty value clears it.
+func TestAWishCarriesThePictureAddress(t *testing.T) {
+	w := newWorld(t)
+	id := func(n int64) string { return strconv.FormatInt(n, 10) }
+	const picture = "https://shop.example/img/lamp.jpg"
+
+	rec := w.do(t, call{
+		method: "POST", path: "/lists/" + id(w.aliceList) + "/wishes", owner: alice,
+		body: `{"title":"Lamp","image_url":" ` + picture + ` "}`,
+	})
+	if rec.Code != 201 {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	created := decodeBody[dto.Wish](t, rec)
+	if created.ImageURL != picture {
+		t.Fatalf("created image_url = %q, want %q", created.ImageURL, picture)
+	}
+
+	rec = w.do(t, call{method: "GET", path: "/wishes/" + id(created.ID), owner: alice})
+	if got := decodeBody[dto.Wish](t, rec); got.ImageURL != picture {
+		t.Errorf("read image_url = %q, want %q", got.ImageURL, picture)
+	}
+
+	const other = "http://cdn.shop.example/lamp.png"
+	rec = w.do(t, call{
+		method: "PUT", path: "/wishes/" + id(created.ID), owner: alice,
+		body: `{"title":"Lamp","image_url":"` + other + `"}`,
+	})
+	if got := decodeBody[dto.Wish](t, rec); rec.Code != 200 || got.ImageURL != other {
+		t.Errorf("update = %d image_url %q, want %q", rec.Code, got.ImageURL, other)
+	}
+
+	rec = w.do(t, call{
+		method: "PUT", path: "/wishes/" + id(created.ID), owner: alice,
+		body: `{"title":"Lamp"}`,
+	})
+	if got := decodeBody[dto.Wish](t, rec); rec.Code != 200 || got.ImageURL != "" {
+		t.Errorf("update without it = %d image_url %q, want it cleared", rec.Code, got.ImageURL)
+	}
 }
 
 func TestAStoreFailureIsAnInternalErrorWithoutDetail(t *testing.T) {

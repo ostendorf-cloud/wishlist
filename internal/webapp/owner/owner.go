@@ -25,6 +25,7 @@ import (
 	"reflect"
 
 	"github.com/ostendorf-cloud/govue/api"
+	"github.com/ostendorf-cloud/govue/ratelimit"
 
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 )
@@ -61,14 +62,19 @@ var _ Store = (*store.OwnerStore)(nil)
 
 // API is the owner API.
 type API struct {
-	store  Store
-	owner  Resolver
-	logger *slog.Logger
+	store     Store
+	owner     Resolver
+	logger    *slog.Logger
+	previewer Previewer
+	previews  slots
+	// previewRate is the owner's budget of fetches over time, next to the
+	// slots that bound the fetches in flight.
+	previewRate *ratelimit.Limiter
 }
 
 // New builds the API. Both the store and the resolver are required: without a
 // resolver nobody could be told apart from anybody else.
-func New(s Store, resolve Resolver, logger *slog.Logger) (*API, error) {
+func New(s Store, resolve Resolver, logger *slog.Logger, opts ...Option) (*API, error) {
 	if s == nil {
 		return nil, errors.New("owner api: store is required")
 	}
@@ -78,7 +84,14 @@ func New(s Store, resolve Resolver, logger *slog.Logger) (*API, error) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &API{store: s, owner: resolve, logger: logger}, nil
+	a := &API{
+		store: s, owner: resolve, logger: logger,
+		previewRate: ratelimit.New(previewBurst, previewPer, previewRateKeys),
+	}
+	for _, opt := range opts {
+		opt(a)
+	}
+	return a, nil
 }
 
 // Route is one endpoint. Response is the type the handler returns, which is
@@ -109,6 +122,7 @@ func (a *API) Routes() []Route {
 		action(a, http.MethodDelete, "/wishes/{id}", a.deleteWish),
 		action(a, http.MethodPost, "/wishes/{id}/move", a.moveWish),
 		endpoint(a, http.MethodPut, "/wishes/{id}/list", http.StatusOK, a.relocateWish),
+		endpoint(a, http.MethodPost, "/link-preview", http.StatusOK, a.linkPreview),
 	}
 }
 

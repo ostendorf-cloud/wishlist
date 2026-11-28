@@ -442,6 +442,42 @@ func TestGroupGiftsAcceptSeveralPledges(t *testing.T) {
 	}
 }
 
+// The shop's picture address is part of the wish input: a create stores it, an
+// update replaces it, and an update without it clears it. An uploaded picture
+// key is not touched by either.
+func TestAWishKeepsTheShopPictureAddress(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	o := f.owners()
+
+	created, err := o.CreateWish(ctx, f.owner.ID, f.list.ID, WishInput{
+		Title: "Lamp", Quantity: 1, Priority: 1, ImageURL: "https://shop.example/lamp.jpg",
+	})
+	if err != nil {
+		t.Fatalf("CreateWish() error = %v", err)
+	}
+	if created.ImageURL != "https://shop.example/lamp.jpg" {
+		t.Errorf("created ImageURL = %q", created.ImageURL)
+	}
+
+	in := WishInput{Title: "Lamp", Quantity: 1, Priority: 1, ImageURL: "https://shop.example/other.jpg"}
+	if err := o.UpdateWish(ctx, f.owner.ID, created.ID, in); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+	if got, err := o.Wish(ctx, f.owner.ID, created.ID); err != nil || got.ImageURL != in.ImageURL || got.ImageKey != "" {
+		t.Errorf("after update = %+v, %v, want the new address", got, err)
+	}
+
+	in.ImageURL = ""
+	if err := o.UpdateWish(ctx, f.owner.ID, created.ID, in); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+	if got, err := o.Wish(ctx, f.owner.ID, created.ID); err != nil || got.ImageURL != "" {
+		t.Errorf("after clearing = %+v, %v, want no address", got, err)
+	}
+}
+
 func TestCommentsReachTheRightSide(t *testing.T) {
 	c := newCore(t)
 	f := seed(t, c)

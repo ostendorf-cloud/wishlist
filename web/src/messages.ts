@@ -1,7 +1,7 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import type { FieldErrorCode, ListField, WishField } from './api/types'
+import type { FieldErrorCode, ListField, PreviewReason, WishField } from './api/types'
 
 /**
  * Every string the owner sees, in one place, in English. Issue 10 moves this
@@ -137,6 +137,32 @@ export const messages = {
     priorityIdea: 'An idea',
     priorityNormal: 'Normal',
     priorityMost: 'Most wanted',
+    importLink: 'Fill in from the link',
+    importing: 'Reading the page',
+    importNeedsLink: 'Enter a web address starting with http:// or https:// first.',
+    importDone: 'Filled in from the page',
+    importDoneMessage: 'Empty fields were filled in. Check them before you save.',
+    importNothing: 'Nothing found on that page',
+    // The page had data, but no empty field got a value from it: a preview that
+    // holds only the hidden picture address, or one whose fields were all filled.
+    importNothingNew: 'Nothing new to fill in',
+    importNothingNewMessage:
+      'No empty field got a value from that page. Fields that already hold text were left as they are.',
+    importFailed: 'Could not read that page',
+    // One text per reason of the server's closed set. nothing_found is the
+    // page that was read and held nothing usable: it keeps importNothing as
+    // its title.
+    importReasons: {
+      unreachable:
+        'The server could not reach that address. Check the link, or fill in the wish by hand.',
+      timeout: 'The shop took too long to answer. Try again, or fill in the wish by hand.',
+      status:
+        'The shop did not give out that page, maybe because it blocks automatic requests. Fill in the wish by hand.',
+      not_a_page: 'That address is not a web page. Check the link, or fill in the wish by hand.',
+      nothing_found:
+        'The page has no title, price or picture the import could use. Fill in the wish by hand.',
+      failed: 'The import did not work. Fill in the wish by hand.',
+    } satisfies Record<PreviewReason, string>,
   },
 
   fields: {
@@ -182,4 +208,14 @@ export function fieldError(code: string | undefined): string | undefined {
   return code in messages.fieldErrors
     ? messages.fieldErrors[code as FieldErrorCode]
     : messages.errors.generic
+}
+
+/**
+ * The words for a reason an import found nothing. A reason this build does not
+ * know, from a newer server, gets the text of a failed import.
+ */
+export function importReason(reason: string): string {
+  return reason in messages.wishForm.importReasons
+    ? messages.wishForm.importReasons[reason as PreviewReason]
+    : messages.wishForm.importReasons.failed
 }

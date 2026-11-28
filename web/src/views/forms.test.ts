@@ -6,6 +6,7 @@ import { screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import { messages } from '../messages'
 import { aList, aWish, apiError, fakeApi, renderApp } from '../testing'
 
 describe('the list form', () => {
@@ -106,6 +107,7 @@ describe('the wish form', () => {
         shop: '',
         price_cents: 1990,
         currency: 'EUR',
+        image_url: '',
         priority: 1,
         quantity: 1,
         group_gift: false,
@@ -164,6 +166,201 @@ describe('the wish form', () => {
       ),
     )
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/lists/1'))
+  })
+
+  it('fills the empty fields from the link and keeps what was typed', async () => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          reason: '',
+          title: 'Desk lamp',
+          description: 'Warm light',
+          image_url: 'https://shop.example/lamp.jpg',
+          shop: 'Shop',
+          price_cents: 4999,
+          currency: 'CHF',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'My lamp')
+    await userEvent.type(screen.getByRole('textbox', { name: /Link/ }), 'https://shop.example/p/1')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Shop/ })).toHaveValue('Shop'))
+    expect(api.previewLink).toHaveBeenCalledWith('https://shop.example/p/1')
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('My lamp')
+    expect(screen.getByRole('textbox', { name: /Price/ })).toHaveValue('49.99')
+    expect(screen.getByRole('textbox', { name: /Currency/ })).toHaveValue('CHF')
+    expect(api.createWish).not.toHaveBeenCalled()
+  })
+
+  it('saves the picture address of the import with the wish', async () => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          reason: '',
+          title: 'Desk lamp',
+          description: '',
+          image_url: 'https://shop.example/lamp.jpg',
+          shop: '',
+          price_cents: null,
+          currency: '',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Desk lamp'),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(api.createWish).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          title: 'Desk lamp',
+          image_url: 'https://shop.example/lamp.jpg',
+        }),
+      ),
+    )
+  })
+
+  it('sends the stored picture address back when a wish is edited', async () => {
+    const api = fakeApi({
+      wish: () =>
+        Promise.resolve(aWish({ id: 10, title: 'Lamp', image_url: 'https://shop.example/l.jpg' })),
+    })
+    await renderApp(api, '/wishes/10/edit')
+
+    const title = await screen.findByRole('textbox', { name: /Title/ })
+    await waitFor(() => expect(title).toHaveValue('Lamp'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(api.updateWish).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ image_url: 'https://shop.example/l.jpg' }),
+      ),
+    )
+  })
+
+  it('does not call the server for a link that is not http or https', async () => {
+    const api = fakeApi()
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'javascript:alert(1)',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText(/Enter a web address/)).toBeVisible()
+    expect(api.previewLink).not.toHaveBeenCalled()
+  })
+
+  it('says nothing was found and leaves the form as it was', async () => {
+    const api = fakeApi()
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText('Nothing found on that page')).toBeVisible()
+    expect(screen.getByText(messages.wishForm.importReasons.nothing_found)).toBeVisible()
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
+  })
+
+  // A page that had data is not "nothing found". The notices of earlier tests stay
+  // on the page, so these look for the text of the notice, which only this case shows.
+  it.each([
+    ['only a picture address', 'https://shop.example/lamp.jpg', '', ''],
+    ['only fields that are already filled', '', 'Desk lamp', 'My own title'],
+  ])('says there is nothing new when the page gave %s', async (_name, image, title, typed) => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          reason: '',
+          title,
+          description: '',
+          image_url: image,
+          shop: '',
+          price_cents: null,
+          currency: '',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    if (typed !== '') {
+      await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), typed)
+    }
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    const notices = await screen.findAllByText(messages.wishForm.importNothingNew)
+    expect(notices.length).toBeGreaterThan(0)
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue(typed)
+  })
+
+  it.each(['unreachable', 'timeout', 'status', 'not_a_page', 'failed'] as const)(
+    'tells the owner why the import failed: %s',
+    async (reason) => {
+      const api = fakeApi({
+        previewLink: () =>
+          Promise.resolve({
+            fetched: false,
+            reason,
+            title: '',
+            description: '',
+            image_url: '',
+            shop: '',
+            price_cents: null,
+            currency: '',
+          }),
+      })
+      await renderApp(api, '/lists/1/wishes/new')
+
+      await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'Book')
+      await userEvent.type(
+        screen.getByRole('textbox', { name: /Link/ }),
+        'https://shop.example/p/1',
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+      // Every reason has its own text, and the notices of earlier tests stay
+      // on the page, so the text is what tells this notice from the others.
+      expect(await screen.findByText(messages.wishForm.importReasons[reason])).toBeVisible()
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Book')
+    },
+  )
+
+  it('keeps the form usable when the call fails', async () => {
+    const api = fakeApi({
+      previewLink: () => Promise.reject(apiError(ErrorCode.tooManyRequests, 429)),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'Book')
+    await userEvent.type(screen.getByRole('textbox', { name: /Link/ }), 'https://shop.example/p/1')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText('That did not work')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.createWish).toHaveBeenCalled())
   })
 
   it('says so when the wish to edit is not there', async () => {

@@ -51,6 +51,9 @@ type Config struct {
 	// Owner says who is signed in. It reads what Auth.SessionMiddleware put
 	// in the request context.
 	Owner owner.Resolver
+	// Previewer reads a product page for the link import. Nil turns the
+	// import off: the endpoint then finds nothing and fetches nothing.
+	Previewer owner.Previewer
 	// CSRFExpected derives the token a request must carry from its session.
 	// It returns false for a request without a session, which carries no
 	// authority to borrow, and then only the origin check applies.
@@ -111,7 +114,11 @@ func Handler(cfg Config) (http.Handler, error) {
 		expected = func(*http.Request) (string, bool) { return "", false }
 	}
 
-	ownerAPI, err := owner.New(cfg.Store, cfg.Owner, logger)
+	var ownerOpts []owner.Option
+	if cfg.Previewer != nil {
+		ownerOpts = append(ownerOpts, owner.WithPreviewer(cfg.Previewer))
+	}
+	ownerAPI, err := owner.New(cfg.Store, cfg.Owner, logger, ownerOpts...)
 	if err != nil {
 		return nil, err
 	}

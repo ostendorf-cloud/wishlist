@@ -51,6 +51,7 @@ const wishBody: WishRequest = {
   shop: '',
   price_cents: 1990,
   currency: 'EUR',
+  image_url: '',
   priority: 1,
   quantity: 1,
   group_gift: false,
@@ -74,6 +75,7 @@ describe('owner api', () => {
     await api.deleteWish(4)
     await api.moveWish(4, 'up')
     await api.relocateWish(4, 7)
+    await api.previewLink('https://shop.example/p/1')
 
     expect(seen.map((s) => [s.method, s.url, s.body])).toEqual([
       ['GET', '/api/v1/owner/lists', undefined],
@@ -91,6 +93,7 @@ describe('owner api', () => {
       ['DELETE', '/api/v1/owner/wishes/4', undefined],
       ['POST', '/api/v1/owner/wishes/4/move', { direction: 'up' }],
       ['PUT', '/api/v1/owner/wishes/4/list', { list_id: 7 }],
+      ['POST', '/api/v1/owner/link-preview', { url: 'https://shop.example/p/1' }],
     ])
   })
 

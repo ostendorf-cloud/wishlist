@@ -42,6 +42,7 @@ export function aWish(overrides: Partial<Wish> = {}): Wish {
     shop: '',
     price_cents: null,
     currency: 'EUR',
+    image_url: '',
     priority: 1,
     quantity: 1,
     group_gift: false,
@@ -71,6 +72,16 @@ export function fakeApi(
     deleteWish: vi.fn().mockResolvedValue(undefined),
     moveWish: vi.fn().mockResolvedValue(undefined),
     relocateWish: vi.fn().mockResolvedValue(aWish({ list_id: 2 })),
+    previewLink: vi.fn().mockResolvedValue({
+      fetched: false,
+      reason: 'nothing_found',
+      title: '',
+      description: '',
+      image_url: '',
+      shop: '',
+      price_cents: null,
+      currency: '',
+    }),
   }
   // An override is a spy too, so a test can assert on the call it replaced.
   const target: Record<string, unknown> = api

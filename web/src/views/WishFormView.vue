@@ -22,8 +22,15 @@ import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
 import type { WishField, WishRequest } from '../api/types'
-import { centsToInput, describeError, inputToCents, renameDetails, type Problem } from '../format'
-import { fieldError, messages } from '../messages'
+import {
+  centsToInput,
+  describeError,
+  fillFromPreview,
+  inputToCents,
+  renameDetails,
+  type Problem,
+} from '../format'
+import { fieldError, importReason, messages } from '../messages'
 
 // A new wish is added to listId, an existing one is edited by id.
 const props = defineProps<{ listId?: string; id?: string }>()
@@ -45,6 +52,9 @@ interface Values {
   shop: string
   price: string
   currency: string
+  // No input: the address comes from the import or from the stored wish, and
+  // goes back with the save so an edit does not drop it.
+  image_url: string
   priority: string
   quantity: string
   group_gift: boolean
@@ -111,6 +121,7 @@ function request(values: Values): WishRequest {
     shop: values.shop,
     price_cents: inputToCents(values.price) ?? null,
     currency: values.currency,
+    image_url: values.image_url,
     priority: Number(values.priority),
     quantity: Number(values.quantity),
     group_gift: values.group_gift,
@@ -125,6 +136,7 @@ const form = useForm<Values>({
     shop: '',
     price: '',
     currency: 'EUR',
+    image_url: '',
     priority: '1',
     quantity: '1',
     group_gift: false,
@@ -164,6 +176,7 @@ async function load(): Promise<void> {
       shop: wish.shop,
       price: centsToInput(wish.price_cents),
       currency: wish.currency,
+      image_url: wish.image_url,
       priority: String(wish.priority),
       quantity: String(wish.quantity),
       group_gift: wish.group_gift,
@@ -179,6 +192,56 @@ onMounted(load)
 
 function errorOf(field: WishField): string | undefined {
   return fieldError(form.errorOf(field))
+}
+
+const importing = ref(false)
+
+// Asks the server to read the product page and fills the empty fields. The
+// form stays usable whatever happens: a page that gives nothing, with the
+// reason the server names, or a failed call, only says so. The picture address is kept in the form and saved with
+// the wish. It is not shown, because no view has an image slot yet and the
+// policy of the page allows no remote image.
+async function importFromLink(): Promise<void> {
+  const link = form.values.url.trim()
+  if (!isWebLink(link) || link.length > 2000) {
+    notify({ kind: 'error', title: messages.wishForm.importNeedsLink })
+    return
+  }
+  importing.value = true
+  try {
+    const preview = await api.previewLink(link)
+    if (preview.fetched && fillFromPreview(form.values, preview)) {
+      notify({
+        kind: 'success',
+        title: messages.wishForm.importDone,
+        message: messages.wishForm.importDoneMessage,
+      })
+    } else if (!preview.fetched) {
+      // The server says why. The form is left as it was.
+      notify({
+        kind: 'info',
+        title:
+          preview.reason === 'nothing_found'
+            ? messages.wishForm.importNothing
+            : messages.wishForm.importFailed,
+        message: importReason(preview.reason),
+      })
+    } else {
+      notify({
+        kind: 'info',
+        title: messages.wishForm.importNothingNew,
+        message: messages.wishForm.importNothingNewMessage,
+      })
+    }
+  } catch (error) {
+    notify({
+      kind: 'error',
+      title: messages.errors.actionFailed,
+      message: describeError(error).message,
+    })
+  } finally {
+    importing.value = false
+  }
 }
 
 function cancel(): void {
@@ -220,6 +283,16 @@ function cancel(): void {
         >
           <GovueInput v-model="form.values.url" type="url" @blur="form.blur('url')" />
         </GovueField>
+
+        <div>
+          <GovueButton
+            :loading="importing"
+            :loading-label="messages.wishForm.importing"
+            @click="importFromLink"
+          >
+            {{ messages.wishForm.importLink }}
+          </GovueButton>
+        </div>
 
         <GovueField :label="messages.fields.shop" :error="errorOf('shop')">
           <GovueInput v-model="form.values.shop" @blur="form.blur('shop')" />

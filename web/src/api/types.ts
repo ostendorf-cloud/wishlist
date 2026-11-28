@@ -35,6 +35,8 @@ export interface Wish {
   shop: string
   price_cents: number | null
   currency: string
+  /** The shop's picture address, or empty. Text of an untrusted page, never rendered as HTML. */
+  image_url: string
   /** 0 an idea, 1 normal, 2 the most wanted. */
   priority: number
   quantity: number
@@ -69,9 +71,38 @@ export interface WishRequest {
   shop: string
   price_cents: number | null
   currency: string
+  /** An http or https address, or empty. An edit replaces it, so send the one loaded. */
+  image_url: string
   priority: number
   quantity: number
   group_gift: boolean
+}
+
+/**
+ * Why an import found nothing, as the server's closed set of keys (the
+ * preview.Reason constants). A blocked address and a refused connection are
+ * both unreachable: the server does not tell an internal host from a closed
+ * port.
+ */
+export type PreviewReason =
+  'unreachable' | 'timeout' | 'status' | 'not_a_page' | 'nothing_found' | 'failed'
+
+/**
+ * What a product page said about itself. The texts are those of an untrusted
+ * page: they go into form fields as plain text and nowhere else. image_url is
+ * an address the server does not fetch. The form sends it on with the wish, and
+ * no view shows it yet.
+ */
+export interface LinkPreview {
+  fetched: boolean
+  /** Why nothing was found. Empty when fetched is true. */
+  reason: PreviewReason | ''
+  title: string
+  description: string
+  image_url: string
+  shop: string
+  price_cents: number | null
+  currency: string
 }
 
 export type Direction = 'up' | 'down'

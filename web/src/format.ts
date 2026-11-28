@@ -3,6 +3,7 @@
 
 import { ApiError, ErrorCode, isApiError } from '@ostendorf-cloud/govue'
 
+import type { LinkPreview } from './api/types'
 import { messages } from './messages'
 
 /** Cents as a plain decimal for an input: 1990 becomes "19.90". */
@@ -27,6 +28,49 @@ export function inputToCents(raw: string): number | null | undefined {
   }
   const [whole, fraction = ''] = text.split('.')
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+}
+
+/** The form fields a link preview can fill. */
+export interface PreviewTarget {
+  title: string
+  description: string
+  shop: string
+  price: string
+  currency: string
+  /** The shop's picture address. It has no input: the form carries it to the save. */
+  image_url: string
+}
+
+/**
+ * Puts what a product page said into the fields that are still empty and
+ * returns whether it changed any. What the owner typed is never overwritten.
+ * The price comes with its currency, so a price that is filled in replaces the
+ * currency's default too. Everything goes in as plain text. The picture
+ * address is carried along but is not shown, so it does not count as a change
+ * the owner would see.
+ */
+export function fillFromPreview(target: PreviewTarget, preview: LinkPreview): boolean {
+  let filled = false
+  const fill = (field: 'title' | 'description' | 'shop', value: string): void => {
+    if (target[field].trim() === '' && value.trim() !== '') {
+      target[field] = value
+      filled = true
+    }
+  }
+  fill('title', preview.title)
+  fill('description', preview.description)
+  fill('shop', preview.shop)
+  if (target.image_url.trim() === '') {
+    target.image_url = preview.image_url
+  }
+  if (target.price.trim() === '' && preview.price_cents !== null) {
+    target.price = centsToInput(preview.price_cents)
+    if (preview.currency !== '') {
+      target.currency = preview.currency
+    }
+    filled = true
+  }
+  return filled
 }
 
 /** An amount for display, in the currency of the wish. */
