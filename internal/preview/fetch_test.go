@@ -363,8 +363,46 @@ func TestFetchHonoursACancelledContext(t *testing.T) {
 	}
 }
 
-// New is the production constructor. Its guard has to refuse the one server
-// these tests can start, which sits on loopback.
+// New is the production constructor. The address check has to refuse on the
+// ports the port rule allows, so these links name port 80 or 443. The dialer's
+// Control hook runs before the connection is made, so nothing is sent and no
+// server is needed. A regression in CheckAddr turns a refusal into a real
+// connect attempt, which fails with a different error.
+func TestNewRefusesBlockedAddressesOnWebPorts(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, link string }{
+		{"loopback http", "http://127.0.0.1/"},
+		{"loopback https", "https://127.0.0.1/"},
+		{"loopback name", "http://localhost/"},
+		{"loopback name https", "https://localhost/"},
+		{"loopback v6", "http://[::1]/"},
+		{"mapped loopback", "http://[::ffff:127.0.0.1]/"},
+		{"mapped loopback hex", "http://[::ffff:7f00:1]/"},
+		{"mapped loopback https", "https://[::ffff:127.0.0.1]/"},
+		{"unspecified", "http://0.0.0.0/"},
+		{"metadata", "http://169.254.169.254/latest/meta-data/"},
+		{"metadata https", "https://169.254.169.254/"},
+		{"mapped metadata", "http://[::ffff:169.254.169.254]/"},
+		{"private", "http://10.0.0.5/"},
+		{"unique local", "http://[fd00::1]/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := New(Config{}).Fetch(ctx, tt.link)
+			if !errors.Is(err, ErrBlocked) {
+				t.Errorf("Fetch(%s) = %v, want ErrBlocked", tt.link, err)
+			}
+		})
+	}
+}
+
+// The httptest server listens on a port that is neither 80 nor 443, so the
+// port rule refuses these links before the address check runs. They pin the
+// port rule only: TestNewRefusesBlockedAddressesOnWebPorts pins the address
+// check.
 func TestNewRefusesLoopbackAtConnectTime(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int32
