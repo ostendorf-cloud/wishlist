@@ -143,7 +143,11 @@ export const messages = {
     importDone: 'Filled in from the page',
     importDoneMessage: 'Empty fields were filled in. Check them before you save.',
     importNothing: 'Nothing found on that page',
-    importNothingMessage: 'Fill in the wish by hand.',
+    // The page had data, but no empty field got a value from it: a preview that
+    // holds only the hidden picture address, or one whose fields were all filled.
+    importNothingNew: 'Nothing new to fill in',
+    importNothingNewMessage:
+      'No empty field got a value from that page. Fields that already hold text were left as they are.',
     importFailed: 'Could not read that page',
     // One text per reason of the server's closed set. nothing_found is the
     // page that was read and held nothing usable: it keeps importNothing as

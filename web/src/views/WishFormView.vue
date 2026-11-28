@@ -229,8 +229,8 @@ async function importFromLink(): Promise<void> {
     } else {
       notify({
         kind: 'info',
-        title: messages.wishForm.importNothing,
-        message: messages.wishForm.importNothingMessage,
+        title: messages.wishForm.importNothingNew,
+        message: messages.wishForm.importNothingNewMessage,
       })
     }
   } catch (error) {

@@ -281,6 +281,41 @@ describe('the wish form', () => {
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
   })
 
+  // A page that had data is not "nothing found". The notices of earlier tests stay
+  // on the page, so these look for the text of the notice, which only this case shows.
+  it.each([
+    ['only a picture address', 'https://shop.example/lamp.jpg', '', ''],
+    ['only fields that are already filled', '', 'Desk lamp', 'My own title'],
+  ])('says there is nothing new when the page gave %s', async (_name, image, title, typed) => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          reason: '',
+          title,
+          description: '',
+          image_url: image,
+          shop: '',
+          price_cents: null,
+          currency: '',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    if (typed !== '') {
+      await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), typed)
+    }
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    const notices = await screen.findAllByText(messages.wishForm.importNothingNew)
+    expect(notices.length).toBeGreaterThan(0)
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue(typed)
+  })
+
   it.each(['unreachable', 'timeout', 'status', 'not_a_page', 'failed'] as const)(
     'tells the owner why the import failed: %s',
     async (reason) => {
