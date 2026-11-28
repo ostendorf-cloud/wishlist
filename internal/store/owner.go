@@ -295,6 +295,38 @@ func (s *OwnerStore) SetWishArchived(ctx context.Context, ownerID, wishID int64,
 	return nil
 }
 
+// SetWishPicture points the wish at an uploaded picture and returns the key it
+// had before, so the caller can delete that object. An empty key clears the
+// picture. A new key also clears the shop's picture address: an upload
+// replaces it ("never both" in the schema). The previous key is read under a
+// row lock, so two uploads at once each get the other's key back and no object
+// is left behind.
+func (s *OwnerStore) SetWishPicture(ctx context.Context, ownerID, wishID int64, key string) (string, error) {
+	var previous string
+	err := runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			select image_key from wishes
+			where id = $1 and list_id in (select id from lists where owner_id = $2)
+			for update`, wishID, ownerID).Scan(&previous)
+		if err != nil {
+			return notFound(err)
+		}
+		if _, err := tx.Exec(ctx, `
+			update wishes
+			set image_key = $2,
+			    image_url = case when $2 <> '' then '' else image_url end,
+			    updated_at = now()
+			where id = $1`, wishID, key); err != nil {
+			return fmt.Errorf("update: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("set wish picture: %w", err)
+	}
+	return previous, nil
+}
+
 // DeleteWish removes a wish and returns its picture's object key.
 func (s *OwnerStore) DeleteWish(ctx context.Context, ownerID, wishID int64) (string, error) {
 	var key string

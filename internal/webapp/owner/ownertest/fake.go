@@ -25,6 +25,9 @@ type Fake struct {
 	wishes []store.Wish
 	// Err, when set, is returned by every call: it drives the 500 path.
 	Err error
+	// SetPictureErr, when set, is returned by SetWishPicture alone: it drives
+	// the path where the object is stored and the row is not.
+	SetPictureErr error
 }
 
 // New returns an empty fake.
@@ -166,9 +169,15 @@ func (f *Fake) DeleteList(_ context.Context, ownerID, listID int64) ([]string, e
 	if _, err := f.list(ownerID, listID); err != nil {
 		return nil, err
 	}
+	var keys []string
+	for _, w := range f.wishes {
+		if w.ListID == listID && w.ImageKey != "" {
+			keys = append(keys, w.ImageKey)
+		}
+	}
 	f.lists = slices.DeleteFunc(f.lists, func(l store.List) bool { return l.ID == listID })
 	f.wishes = slices.DeleteFunc(f.wishes, func(w store.Wish) bool { return w.ListID == listID })
-	return nil, nil
+	return keys, nil
 }
 
 // Wishes implements owner.Store.
@@ -277,11 +286,36 @@ func (f *Fake) DeleteWish(_ context.Context, ownerID, wishID int64) (string, err
 	if f.Err != nil {
 		return "", f.Err
 	}
-	if _, err := f.wish(ownerID, wishID); err != nil {
+	w, err := f.wish(ownerID, wishID)
+	if err != nil {
 		return "", err
 	}
+	key := w.ImageKey
 	f.wishes = slices.DeleteFunc(f.wishes, func(w store.Wish) bool { return w.ID == wishID })
-	return "", nil
+	return key, nil
+}
+
+// SetWishPicture implements owner.Store.
+func (f *Fake) SetWishPicture(_ context.Context, ownerID, wishID int64, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.SetPictureErr != nil {
+		return "", f.SetPictureErr
+	}
+	if f.Err != nil {
+		return "", f.Err
+	}
+	w, err := f.wish(ownerID, wishID)
+	if err != nil {
+		return "", err
+	}
+	previous := w.ImageKey
+	w.ImageKey = key
+	if key != "" {
+		w.ImageURL = ""
+	}
+	w.UpdatedAt = time.Now().UTC()
+	return previous, nil
 }
 
 // MoveWish implements owner.Store.

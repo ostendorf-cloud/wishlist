@@ -48,14 +48,18 @@ type Wish struct {
 	Currency    string `json:"currency"`
 	// ImageURL is the address of the shop's picture, or empty. It is text of
 	// an untrusted page: never fetched by the server, never rendered as HTML.
-	ImageURL  string    `json:"image_url"`
-	Priority  int       `json:"priority"`
-	Quantity  int       `json:"quantity"`
-	GroupGift bool      `json:"group_gift"`
-	Position  int       `json:"position"`
-	Archived  bool      `json:"archived"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ImageURL string `json:"image_url"`
+	// HasPicture is true when an uploaded picture is kept for the wish. The
+	// object key stays on the server: the picture is read from
+	// GET /wishes/{id}/picture, which answers the bytes.
+	HasPicture bool      `json:"has_picture"`
+	Priority   int       `json:"priority"`
+	Quantity   int       `json:"quantity"`
+	GroupGift  bool      `json:"group_gift"`
+	Position   int       `json:"position"`
+	Archived   bool      `json:"archived"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // ListOverview answers GET /lists.

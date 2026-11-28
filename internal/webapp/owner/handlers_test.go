@@ -17,6 +17,8 @@ import (
 
 	"github.com/ostendorf-cloud/govue/api"
 
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
+	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
 	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
@@ -37,6 +39,7 @@ func fakeResolver(r *http.Request) (int64, bool) {
 type world struct {
 	h                      http.Handler
 	fake                   *ownertest.Fake
+	pictures               *picturetest.Memory
 	aliceList, aliceOther  int64
 	aliceWish1, aliceWish2 int64
 	aliceArchived          int64
@@ -52,15 +55,18 @@ const (
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	fake := ownertest.New()
-	a, err := New(fake, fakeResolver, nil)
+	pictures := &picturetest.Memory{}
+	a, err := New(fake, fakeResolver, nil, WithPictures(pictures))
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	a.Register(mux, func(h http.Handler) http.Handler { return h })
+	// The route the bytes come back on, mounted the way the wiring does.
+	picture.Register(mux, func(h http.Handler) http.Handler { return h }, PicturePattern, pictures, a.PictureKey, nil)
 
 	ctx := context.Background()
-	w := &world{h: mux, fake: fake}
+	w := &world{h: mux, fake: fake, pictures: pictures}
 	l, _ := fake.CreateList(ctx, alice, store.ListInput{Title: "Birthday", ReserveOpen: false})
 	w.aliceList = l.ID
 	l, _ = fake.CreateList(ctx, alice, store.ListInput{Title: "Christmas", ReserveOpen: true})
@@ -305,6 +311,8 @@ func routeCalls(w *world, listID, wishID int64) []call {
 		{method: "PUT", path: "/wishes/" + x, body: `{"title":"x"}`},
 		{method: "PUT", path: "/wishes/" + x + "/archived", body: `{"archived":true}`},
 		{method: "DELETE", path: "/wishes/" + x},
+		{method: "PUT", path: "/wishes/" + x + "/picture", body: string(picturetest.PNG(2, 2)), contentType: "image/png"},
+		{method: "DELETE", path: "/wishes/" + x + "/picture"},
 		{method: "POST", path: "/wishes/" + x + "/move", body: `{"direction":"up"}`},
 		{method: "PUT", path: "/wishes/" + x + "/list", body: `{"list_id":` + strconv.FormatInt(w.aliceOther, 10) + `}`},
 	}

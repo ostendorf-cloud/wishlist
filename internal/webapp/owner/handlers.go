@@ -136,10 +136,7 @@ func (a *API) deleteList(r *http.Request, owner int64) error {
 	if err != nil {
 		return fail(err)
 	}
-	// Pictures are out of scope here: the keys are counted, not dropped
-	// silently. The image milestone deletes the objects.
-	a.logger.DebugContext(r.Context(), "list deleted, picture objects left to the image milestone",
-		"pictures", len(keys))
+	a.dropObjects(r.Context(), keys, "the list was deleted")
 	return nil
 }
 
@@ -256,8 +253,9 @@ func (a *API) deleteWish(r *http.Request, owner int64) error {
 	if err != nil {
 		return fail(err)
 	}
-	a.logger.DebugContext(r.Context(), "wish deleted, picture object left to the image milestone",
-		"has_picture", key != "")
+	if key != "" {
+		a.dropObjects(r.Context(), []string{key}, "the wish was deleted")
+	}
 	return nil
 }
 

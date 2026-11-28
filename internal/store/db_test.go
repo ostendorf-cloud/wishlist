@@ -478,6 +478,100 @@ func TestAWishKeepsTheShopPictureAddress(t *testing.T) {
 	}
 }
 
+// An uploaded picture is a key on the wish. Setting one returns the key it
+// replaces, drops the shop's address and survives an edit of the wish.
+func TestSetWishPicture(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	o := f.owners()
+
+	in := WishInput{Title: "Lamp", Quantity: 1, Priority: 1, ImageURL: "https://shop.example/lamp.jpg"}
+	if err := o.UpdateWish(ctx, f.owner.ID, f.wish.ID, in); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+
+	previous, err := o.SetWishPicture(ctx, f.owner.ID, f.wish.ID, "pictures/one")
+	if err != nil || previous != "" {
+		t.Fatalf("first SetWishPicture() = %q, %v, want no previous key", previous, err)
+	}
+	got, err := o.Wish(ctx, f.owner.ID, f.wish.ID)
+	if err != nil || got.ImageKey != "pictures/one" || got.ImageURL != "" {
+		t.Fatalf("after upload = %+v, %v, want the key and no address", got, err)
+	}
+
+	previous, err = o.SetWishPicture(ctx, f.owner.ID, f.wish.ID, "pictures/two")
+	if err != nil || previous != "pictures/one" {
+		t.Fatalf("second SetWishPicture() = %q, %v, want the first key", previous, err)
+	}
+
+	// An edit of the form leaves the uploaded key alone.
+	in.ImageURL = ""
+	if err := o.UpdateWish(ctx, f.owner.ID, f.wish.ID, in); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+	if got, err := o.Wish(ctx, f.owner.ID, f.wish.ID); err != nil || got.ImageKey != "pictures/two" {
+		t.Fatalf("after an edit = %+v, %v, want the key kept", got, err)
+	}
+
+	previous, err = o.SetWishPicture(ctx, f.owner.ID, f.wish.ID, "")
+	if err != nil || previous != "pictures/two" {
+		t.Fatalf("clearing = %q, %v, want the second key", previous, err)
+	}
+	if got, err := o.Wish(ctx, f.owner.ID, f.wish.ID); err != nil || got.ImageKey != "" {
+		t.Fatalf("after clearing = %+v, %v, want no key", got, err)
+	}
+}
+
+// The key of a wish of somebody else is not read and not written.
+func TestSetWishPictureIsScopedToTheOwner(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	o := f.owners()
+
+	other, err := o.UpsertOwner(ctx, "subject-2", "mallory", "", "")
+	if err != nil {
+		t.Fatalf("UpsertOwner() error = %v", err)
+	}
+	if _, err := o.SetWishPicture(ctx, other.ID, f.wish.ID, "pictures/stolen"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetWishPicture() as somebody else = %v, want ErrNotFound", err)
+	}
+	if _, err := o.SetWishPicture(ctx, f.owner.ID, 99999, "pictures/none"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetWishPicture() of a missing wish = %v, want ErrNotFound", err)
+	}
+	if got, err := o.Wish(ctx, f.owner.ID, f.wish.ID); err != nil || got.ImageKey != "" {
+		t.Fatalf("wish = %+v, %v, want it untouched", got, err)
+	}
+}
+
+// Deleting a wish or a list hands back the keys, so the caller can delete the
+// objects.
+func TestDeletesReturnThePictureKeys(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	o := f.owners()
+
+	second, err := o.CreateWish(ctx, f.owner.ID, f.list.ID, WishInput{Title: "Lamp", Quantity: 1, Priority: 1})
+	if err != nil {
+		t.Fatalf("CreateWish() error = %v", err)
+	}
+	for id, key := range map[int64]string{f.wish.ID: "pictures/a", second.ID: "pictures/b"} {
+		if _, err := o.SetWishPicture(ctx, f.owner.ID, id, key); err != nil {
+			t.Fatalf("SetWishPicture() error = %v", err)
+		}
+	}
+	key, err := o.DeleteWish(ctx, f.owner.ID, f.wish.ID)
+	if err != nil || key != "pictures/a" {
+		t.Fatalf("DeleteWish() = %q, %v, want pictures/a", key, err)
+	}
+	keys, err := o.DeleteList(ctx, f.owner.ID, f.list.ID)
+	if err != nil || len(keys) != 1 || keys[0] != "pictures/b" {
+		t.Fatalf("DeleteList() = %v, %v, want pictures/b", keys, err)
+	}
+}
+
 func TestCommentsReachTheRightSide(t *testing.T) {
 	c := newCore(t)
 	f := seed(t, c)
