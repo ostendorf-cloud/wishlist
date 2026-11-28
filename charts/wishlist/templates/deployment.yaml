@@ -46,6 +46,21 @@ spec:
   {{- if and (has $sslMode (list "disable" "allow" "prefer")) $sslRoot }}
   {{ fail (printf "database.sslRootCert.secretName cannot be set when database.sslMode is %s: that mode never verifies the server certificate, so the root would be ignored." $sslMode) }}
   {{- end }}
+  {{/*
+  OIDC is all or nothing, like the service's own config: a partial setting
+  would start the pod with a login that cannot work, or silently without the
+  one that was asked for. The callback URL is built from SITE_URL, and the
+  binary's default would point the provider at the wrong host.
+  */}}
+  {{- $oidc := .Values.auth.oidc }}
+  {{- $oidcSecret := $oidc.existingSecret.name }}
+  {{- $oidcSet := compact (list $oidc.issuer $oidc.clientId $oidcSecret) }}
+  {{- if and $oidcSet (ne (len $oidcSet) 3) }}
+  {{ fail "auth.oidc.issuer, auth.oidc.clientId and auth.oidc.existingSecret.name must be set together: set all three to turn the OIDC sign in on, or none to leave it off." }}
+  {{- end }}
+  {{- if and $oidcSet (not .Values.config.siteUrl) }}
+  {{ fail "config.siteUrl is required when auth.oidc is set: the callback URL registered at the provider is built from it." }}
+  {{- end }}
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
@@ -117,6 +132,15 @@ spec:
             - name: UMAMI_WEBSITE_ID
               value: {{ . | quote }}
             {{- end }}
+            {{- if $oidcSet }}
+            - name: OIDC_ISSUER
+              value: {{ $oidc.issuer | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ $oidc.clientId | quote }}
+            # A file, like the database password.
+            - name: OIDC_CLIENT_SECRET_FILE
+              value: /etc/wishlist/oidc/{{ required "auth.oidc.existingSecret.secretKey is required" $oidc.existingSecret.secretKey }}
+            {{- end }}
             # The password is a file, never an environment value: it would show
             # up in "kubectl describe" and in the process environment.
             - name: DB_PASSWORD_FILE
@@ -128,6 +152,11 @@ spec:
             {{- if .Values.database.sslRootCert.secretName }}
             - name: database-ca
               mountPath: /etc/wishlist/database-ca
+              readOnly: true
+            {{- end }}
+            {{- if $oidcSet }}
+            - name: oidc
+              mountPath: /etc/wishlist/oidc
               readOnly: true
             {{- end }}
           ports:
@@ -180,6 +209,15 @@ spec:
             items:
               - key: {{ required "database.sslRootCert.key is required" $.Values.database.sslRootCert.key }}
                 path: {{ $.Values.database.sslRootCert.key }}
+        {{- end }}
+        {{- if $oidcSet }}
+        - name: oidc
+          secret:
+            secretName: {{ $oidcSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ $oidc.existingSecret.secretKey }}
+                path: {{ $oidc.existingSecret.secretKey }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

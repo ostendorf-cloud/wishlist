@@ -1,0 +1,97 @@
+suite: OIDC sign in
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: is off by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_ISSUER
+          any: true
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OIDC_CLIENT_SECRET_FILE")]
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "oidc")]
+
+  - it: wires the provider and hands the client secret over as a file
+    set:
+      config:
+        siteUrl: https://wishes.example.com
+      auth:
+        oidc:
+          issuer: https://idp.example.com/realms/apps
+          clientId: wishlist
+          existingSecret:
+            name: wishlist-oidc
+            secretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_ISSUER
+            value: https://idp.example.com/realms/apps
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_ID
+            value: wishlist
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_SECRET_FILE
+            value: /etc/wishlist/oidc/secret
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OIDC_CLIENT_SECRET")]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: oidc
+            mountPath: /etc/wishlist/oidc
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: oidc
+            secret:
+              secretName: wishlist-oidc
+              defaultMode: 288
+              items:
+                - key: secret
+                  path: secret
+
+  - it: fails the render when only some of the three settings are set
+    set:
+      config:
+        siteUrl: https://wishes.example.com
+      auth:
+        oidc:
+          issuer: https://idp.example.com/realms/apps
+          clientId: wishlist
+    asserts:
+      - failedTemplate:
+          errorPattern: must be set together
+
+  - it: fails the render for a secret without an issuer
+    set:
+      config:
+        siteUrl: https://wishes.example.com
+      auth:
+        oidc:
+          existingSecret:
+            name: wishlist-oidc
+    asserts:
+      - failedTemplate:
+          errorPattern: must be set together
+
+  - it: fails the render without the site url, which the callback URL is built from
+    set:
+      auth:
+        oidc:
+          issuer: https://idp.example.com/realms/apps
+          clientId: wishlist
+          existingSecret:
+            name: wishlist-oidc
+    asserts:
+      - failedTemplate:
+          errorPattern: config.siteUrl is required

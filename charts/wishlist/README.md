@@ -112,6 +112,25 @@ nothing. Open it only while somebody has to register. An account that never conf
 secret is deleted at the next signup that comes 24 hours or more after its creation, unless it
 already owns a list.
 
+### OIDC sign in
+
+OIDC is a second way in beside the own account. It is off by default. It turns on when
+`auth.oidc.issuer`, `auth.oidc.clientId` and `auth.oidc.existingSecret.name` are all set.
+One or two of them fail the render, and so does a missing `config.siteUrl`, because the
+callback URL is built from it.
+
+The client secret is read from a Secret in the release's namespace. It is mounted as a file and
+passed as `OIDC_CLIENT_SECRET_FILE`, never as an environment value.
+
+Register these two URLs at the provider, with `<siteUrl>` as set in `config.siteUrl`:
+
+- Redirect URL: `<siteUrl>/api/v1/account/oidc/callback`
+- Post logout redirect URL: `<siteUrl>/login`
+
+A new owner is created from an unknown OIDC identity only while `auth.registrationOpen` is
+`true`. An owner who signed in with the own account links an identity from the list page, so a
+known identity signs in as that owner afterwards.
+
 ### Replicas
 
 `replicaCount` is at most `1`: the sessions live in the memory of the process.
@@ -129,6 +148,10 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `replicaCount` | Pod replicas. At most `1`: sessions live in the memory of the process, a higher value fails the render. Scaling out needs a shared session store in the service first. | `1` |
 | `auth.registrationOpen` | Anybody can create an owner account. `true` opens registration (`REGISTRATION_OPEN`). Closed by default, like the binary. Only docker-compose sets it open, for local development. Accounts whose TOTP secret is not confirmed are deleted at the next signup after 24 hours | `false` |
 | `auth.trustedProxies` | Proxy addresses or CIDR ranges whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). Required when `ingress.enabled` or `httpRoute.enabled` is true: the render fails with it empty. Without the ingress range no page view is counted either | `[]` |
+| `auth.oidc.issuer` | OIDC issuer URL (`OIDC_ISSUER`). Set together with the next two, or none. Needs `config.siteUrl` | `""` |
+| `auth.oidc.clientId` | OIDC client id (`OIDC_CLIENT_ID`). Not a secret | `""` |
+| `auth.oidc.existingSecret.name` | Secret holding the client secret. Mounted as a file, read through `OIDC_CLIENT_SECRET_FILE` | `""` |
+| `auth.oidc.existingSecret.secretKey` | Key of the client secret in that Secret | `client-secret` |
 | `service.port` | Public Service and container port, the only one the `Ingress`/`HTTPRoute` ever route to | `8080` |
 | `service.adminPort` | govue's admin listener: health, readiness and metrics, in-cluster only | `8081` |
 | `ingress.enabled` | Create an `Ingress`. Mutually exclusive with `httpRoute.enabled`; see "External routing" above. | `false` |
@@ -141,7 +164,7 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `resources` | Pod resource requests/limits | see `values.yaml` |
 | `config.umami.url` | `UMAMI_URL`: Umami base URL; counting is on only with the website id too. Not a secret | `""` |
 | `config.umami.websiteId` | `UMAMI_WEBSITE_ID`: Umami website id, a UUID. Not a secret | `""` |
-| `config.siteUrl` | `SITE_URL`: public origin; its host is sent to Umami. Empty keeps `https://my-wishes.de` | `""` |
+| `config.siteUrl` | `SITE_URL`: public origin; its host is sent to Umami and the OIDC callback URL is built from it. Empty keeps `https://my-wishes.de`, and is refused when OIDC is set | `""` |
 
 ## Upgrading
 

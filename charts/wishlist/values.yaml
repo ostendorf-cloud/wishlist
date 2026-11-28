@@ -24,6 +24,23 @@ auth:
   # bucket. Set the ingress controller's or gateway's pod range. Without it no
   # page view is counted either, because the proxy is a private address.
   trustedProxies: []
+  # OIDC sign in as a second way in beside the own account. Off unless issuer,
+  # clientId and existingSecret.name are all set: one or two of them fail the
+  # render. It needs config.siteUrl too, because the callback URL is built from
+  # it. Register these at the provider: the redirect URL
+  # <siteUrl>/api/v1/account/oidc/callback and the post logout redirect URL
+  # <siteUrl>/login.
+  oidc:
+    # The issuer URL the discovery document lives under, without the
+    # /.well-known/openid-configuration suffix.
+    issuer: ""
+    clientId: ""
+    existingSecret:
+      # A Secret in this release's namespace holding the client secret.
+      # Mounted as a file and read through OIDC_CLIENT_SECRET_FILE, never
+      # exposed as an environment variable.
+      name: ""
+      secretKey: client-secret
 
 config:
   # Public origin of the site (SITE_URL). Its bare host is what page view
