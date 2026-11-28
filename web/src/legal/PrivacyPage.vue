@@ -7,7 +7,8 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // The privacy text of this site. It states what the code does today and
 // nothing else: the access log of the server (internal/webapp/webapp.go,
 // middleware.AccessLog with the client address, no user agent), the two
-// browser storage entries of govue (useTheme and the language layer), no
+// storage of govue (useTheme in local storage, the language layer in the
+// cookie govue-language, chosen in web/src/i18n/index.ts), no
 // resource from another host, the page view counting of govue's analytics
 // package (internal/webapp, see AGENTS.md "Page view counting"), worded as
 // ostendorf.tech words it, plus the operator's facts the code cannot show
@@ -71,8 +72,9 @@ const { locale } = useLanguage()
       <p>
         Wenn Sie /imprint oder /privacy aufrufen, leitet der Server Sie auf die deutsche oder die
         englische Seite weiter. Dafür liest er die Kopfzeile Accept-Language Ihres Browsers und,
-        falls vorhanden, ein Cookie mit dem Namen govue-language. Diese Website setzt dieses Cookie
-        nicht selbst. Der Server speichert dabei nichts.
+        falls vorhanden, ein Cookie mit dem Namen govue-language. Dieses Cookie entsteht nur, wenn
+        Sie selbst die Sprache umschalten (siehe „Speicher in Ihrem Browser“). Der Server speichert
+        dabei nichts.
       </p>
 
       <h2 class="text-xl font-semibold">Hosting</h2>
@@ -131,13 +133,25 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Speicher in Ihrem Browser</h2>
       <p>
-        Diese Website lädt keine Inhalte von anderen Websites nach. Sie setzt Cookies nur, wenn Sie
-        sich anmelden oder den Link zu einer geteilten Liste öffnen: das Cookie __Host-session und,
-        nur während einer Anmeldung über einen externen Identitätsanbieter, kurzzeitig das Cookie
-        __Host-login sowie, beim Öffnen einer geteilten Liste, das Cookie __Host-guest (siehe
-        unten). Wenn Sie den Farbmodus oder die Sprache umschalten, speichert die Seite diese
-        Auswahl im lokalen Speicher Ihres Browsers, damit sie beim nächsten Besuch erhalten bleibt.
-        Der Server liest diese Einträge nicht.
+        Diese Website lädt keine Inhalte von anderen Websites nach. Sie setzt höchstens vier
+        Cookies: govue-language, nur wenn Sie die Sprache umschalten, __Host-session, nur wenn Sie
+        sich anmelden, __Host-login, nur kurzzeitig während einer Anmeldung über einen externen
+        Identitätsanbieter, und __Host-guest, nur wenn Sie den Link zu einer geteilten Liste öffnen
+        (siehe unten).
+      </p>
+      <p>
+        Das Cookie govue-language enthält nur den Code der gewählten Sprache (de oder en). Es dient
+        allein dazu, Ihre Wahl beim nächsten Besuch zu erhalten. Es ist für Skripte der Seite
+        lesbar, gilt nur für diese Domain, hat SameSite Lax, wird über HTTPS nur mit dem Attribut
+        Secure gesetzt und läuft nach einem Jahr ab. Ihr Browser sendet es mit jeder Anfrage an
+        diese Website. Der Server wertet es nur aus, wenn Sie /imprint oder /privacy aufrufen, damit
+        die Weiterleitung in Ihrer Sprache erfolgt. Die Seite selbst wählt ihre Sprache in der
+        Reihenfolge Ihrer Auswahl, der Sprache Ihres Browsers und Deutsch.
+      </p>
+      <p>
+        Wenn Sie den Farbmodus umschalten, speichert die Seite diese Auswahl im lokalen Speicher
+        Ihres Browsers, damit sie beim nächsten Besuch erhalten bleibt. Der Server liest diesen
+        Eintrag nicht.
       </p>
 
       <h2 class="text-xl font-semibold">Konto und Anmeldung</h2>
@@ -361,8 +375,8 @@ const { locale } = useLanguage()
       <p>
         When you open /imprint or /privacy, the server redirects you to the German or the English
         page. For that it reads the Accept-Language header of your browser and, if present, a cookie
-        named govue-language. This website does not set that cookie itself. The server stores
-        nothing in doing so.
+        named govue-language. That cookie exists only when you switch the language yourself (see
+        "Storage in your browser"). The server stores nothing in doing so.
       </p>
 
       <h2 class="text-xl font-semibold">Hosting</h2>
@@ -421,12 +435,23 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Storage in your browser</h2>
       <p>
-        This website loads no content from other websites. It sets cookies only when you sign in or
-        open the link to a shared list: the cookie __Host-session and, only during a sign in through
-        an external identity provider, briefly the cookie __Host-login, and, when you open a shared
-        list, the cookie __Host-guest (see below). When you switch the color mode or the language,
-        the page keeps that choice in the local storage of your browser, so it is still there on
-        your next visit. The server does not read these entries.
+        This website loads no content from other websites. It sets at most four cookies:
+        govue-language, only when you switch the language, __Host-session, only when you sign in,
+        __Host-login, only briefly during a sign in through an external identity provider, and
+        __Host-guest, only when you open the link to a shared list (see below).
+      </p>
+      <p>
+        The cookie govue-language holds only the code of the chosen language (de or en). Its sole
+        purpose is to keep your choice for your next visit. Scripts of the page can read it, it
+        applies to this domain only, it has SameSite Lax, it is set with the Secure attribute over
+        HTTPS, and it expires after one year. Your browser sends it with every request to this
+        website. The server evaluates it only when you open /imprint or /privacy, so that the
+        redirect goes to your language. The page itself picks its language in the order of your
+        choice, your browser's language and German.
+      </p>
+      <p>
+        When you switch the color mode, the page keeps that choice in the local storage of your
+        browser, so it is still there on your next visit. The server does not read this entry.
       </p>
 
       <h2 class="text-xl font-semibold">Account and sign in</h2>
