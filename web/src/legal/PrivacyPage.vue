@@ -349,7 +349,7 @@ const { locale } = useLanguage()
         Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Die Besitzerin
         oder der Besitzer der Liste kann Ihren Kommentar lesen, mit dem Namen, den Sie angegeben
         haben, und dem Zeitpunkt, aber ohne den Schlüssel und ohne zu erfahren, ob Sie einen Wunsch
-        reserviert haben. Der Die Besitzerin oder der Besitzer kann darauf antworten. Die Antwort
+        reserviert haben. Die Besitzerin oder der Besitzer kann darauf antworten. Die Antwort
         wird mit Bezug auf Ihren Kommentar gespeichert und nur dem Gast angezeigt, der den Kommentar
         geschrieben hat, nicht den anderen Gästen. Das Formular weist vor dem Absenden darauf hin.
         Geben Sie keine Angaben ein, die Sie nicht teilen möchten. Sie können Ihren Kommentar mit
