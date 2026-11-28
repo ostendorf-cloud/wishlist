@@ -331,7 +331,6 @@ function forWish(action: MessageKey, wish: Wish): string {
 
       <GovueCheckbox v-model="showArchived" :label="t('list.showArchived')" />
 
-
       <GovueEmptyState
         v-if="wishes.length === 0"
         :title="t('list.emptyTitle')"

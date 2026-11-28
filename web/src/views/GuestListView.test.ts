@@ -119,8 +119,7 @@ describe('the words of the guest page', () => {
 
   it('follow a language switch on the list', async () => {
     const guestApi = fakeGuestApi({
-      list: () =>
-        Promise.resolve(aGuestList({ returning: true, reserve_open: false, wishes: [] })),
+      list: () => Promise.resolve(aGuestList({ returning: true, reserve_open: false, wishes: [] })),
     })
     await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
 
