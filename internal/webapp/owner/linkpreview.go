@@ -89,7 +89,7 @@ func (s *slots) acquire(owner int64) (release func(), ok bool) {
 
 // linkPreview answers what a product page says about itself.
 //
-// The link is validated before anything else, so a bad link is a 422 that
+// The link is validated before anything else, so a bad link is a 400 that
 // never depends on the network. A failure after that is a 200 with nothing
 // found and a coarse reason, one of the preview.Reason keys, so the owner
 // knows what to try. A blocked address, a refused connection and a name that
