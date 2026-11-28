@@ -24,13 +24,14 @@ import { useRouter } from 'vue-router'
 import { useOwnerApi } from '../api/owner'
 import type { Direction, List, Wish } from '../api/types'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
-import { messages } from '../messages'
+import { useText, type MessageKey } from '../i18n'
 
 const props = defineProps<{ id: string }>()
 
 const api = useOwnerApi()
 const router = useRouter()
 const { notify } = useToasts()
+const { t, locale } = useText()
 
 const listId = computed(() => Number(props.id))
 const list = ref<List | null>(null)
@@ -56,19 +57,24 @@ async function load(): Promise<void> {
 onMounted(load)
 watch([showArchived, listId], load)
 
-/** Runs one action, tells the owner how it went and reloads. */
-async function act(action: () => Promise<unknown>, done: string): Promise<boolean> {
+/** Tells the owner that an action failed, in the words of the error's code. */
+function notifyFailure(error: unknown): void {
+  notify({
+    kind: 'error',
+    title: t('errors.actionFailed'),
+    message: t(describeError(error).messageKey),
+  })
+}
+
+/** Runs one action, tells the owner how it went and reports success. */
+async function act(action: () => Promise<unknown>, done: MessageKey): Promise<boolean> {
   try {
     await action()
   } catch (error) {
-    notify({
-      kind: 'error',
-      title: messages.errors.actionFailed,
-      message: describeError(error).message,
-    })
+    notifyFailure(error)
     return false
   }
-  notify({ kind: 'success', title: done })
+  notify({ kind: 'success', title: t(done) })
   return true
 }
 
@@ -80,7 +86,7 @@ async function toggleListArchive(): Promise<void> {
   if (
     await act(
       () => api.archiveList(listId.value, archived),
-      archived ? messages.list.archived : messages.list.unarchived,
+      archived ? 'list.archived' : 'list.unarchived',
     )
   ) {
     await load()
@@ -106,14 +112,10 @@ async function shareList(): Promise<void> {
     list.value = await api.shareList(listId.value)
     notify({
       kind: 'success',
-      title: rotating ? messages.list.shareRotated : messages.list.shareCreated,
+      title: t(rotating ? 'list.shareRotated' : 'list.shareCreated'),
     })
   } catch (error) {
-    notify({
-      kind: 'error',
-      title: messages.errors.actionFailed,
-      message: describeError(error).message,
-    })
+    notifyFailure(error)
   } finally {
     working.value = false
   }
@@ -121,7 +123,7 @@ async function shareList(): Promise<void> {
 
 async function unshareList(): Promise<void> {
   working.value = true
-  const ok = await act(() => api.unshareList(listId.value), messages.list.shareRevoked)
+  const ok = await act(() => api.unshareList(listId.value), 'list.shareRevoked')
   working.value = false
   if (ok) {
     await load()
@@ -131,15 +133,15 @@ async function unshareList(): Promise<void> {
 async function copyShareUrl(): Promise<void> {
   try {
     await navigator.clipboard.writeText(shareUrl.value)
-    notify({ kind: 'success', title: messages.list.shareCopied })
+    notify({ kind: 'success', title: t('list.shareCopied') })
   } catch {
-    notify({ kind: 'error', title: messages.list.shareCopyFailed })
+    notify({ kind: 'error', title: t('list.shareCopyFailed') })
   }
 }
 
 async function deleteList(): Promise<void> {
   working.value = true
-  const ok = await act(() => api.deleteList(listId.value), messages.list.deleted)
+  const ok = await act(() => api.deleteList(listId.value), 'list.deleted')
   working.value = false
   confirmingList.value = false
   if (ok) {
@@ -163,7 +165,7 @@ async function deleteWish(): Promise<void> {
     return
   }
   working.value = true
-  const ok = await act(() => api.deleteWish(wish.id), messages.wish.deleted)
+  const ok = await act(() => api.deleteWish(wish.id), 'wish.deleted')
   working.value = false
   wishToDelete.value = null
   if (ok) {
@@ -176,7 +178,7 @@ async function toggleWishArchive(wish: Wish): Promise<void> {
   if (
     await act(
       () => api.archiveWish(wish.id, archived),
-      archived ? messages.wish.archived : messages.wish.unarchived,
+      archived ? 'wish.archived' : 'wish.unarchived',
     )
   ) {
     await load()
@@ -188,11 +190,7 @@ async function move(wish: Wish, direction: Direction): Promise<void> {
     await api.moveWish(wish.id, direction)
     await load()
   } catch (error) {
-    notify({
-      kind: 'error',
-      title: messages.errors.actionFailed,
-      message: describeError(error).message,
-    })
+    notifyFailure(error)
   }
 }
 
@@ -222,11 +220,7 @@ async function openMove(wish: Wish): Promise<void> {
   try {
     otherLists.value = (await api.lists()).lists.filter((other) => other.id !== listId.value)
   } catch (error) {
-    notify({
-      kind: 'error',
-      title: messages.errors.actionFailed,
-      message: describeError(error).message,
-    })
+    notifyFailure(error)
     return
   }
   target.value = otherLists.value[0] ? String(otherLists.value[0].id) : ''
@@ -239,7 +233,7 @@ async function confirmMove(): Promise<void> {
     return
   }
   working.value = true
-  const ok = await act(() => api.relocateWish(wish.id, Number(target.value)), messages.wish.moved)
+  const ok = await act(() => api.relocateWish(wish.id, Number(target.value)), 'wish.moved')
   working.value = false
   wishToMove.value = null
   if (ok) {
@@ -248,46 +242,50 @@ async function confirmMove(): Promise<void> {
 }
 
 function shopAndPrice(wish: Wish): string {
-  const price = wish.price_cents === null ? '' : formatPrice(wish.price_cents, wish.currency)
+  const price =
+    wish.price_cents === null ? '' : formatPrice(wish.price_cents, wish.currency, locale.value)
   return [wish.shop, price].filter(Boolean).join(' · ')
 }
 
 function priorityLabel(priority: number): string | null {
   if (priority === 2) {
-    return messages.wish.mostWanted
+    return t('wish.mostWanted')
   }
-  return priority === 0 ? messages.wish.idea : null
+  return priority === 0 ? t('wish.idea') : null
+}
+
+/** The accessible name of a button on a wish: its visible text, then the wish. */
+function forWish(action: MessageKey, wish: Wish): string {
+  return t('wish.forWish', { action: t(action), title: wish.title })
 }
 </script>
 
 <template>
   <GovuePage
     width="shell"
-    :title="list?.title ?? messages.common.loading"
+    :title="list?.title ?? t('common.loading')"
     :lead="list?.occasion || undefined"
   >
-    <div v-if="loading && !list" role="status" :aria-label="messages.common.loading">
+    <div v-if="loading && !list" role="status" :aria-label="t('common.loading')">
       <GovueSkeleton :lines="4" />
     </div>
 
     <GovueErrorState
       v-else-if="problem"
-      :title="problem.title"
-      :message="problem.message"
+      :title="t(problem.titleKey)"
+      :message="t(problem.messageKey)"
       :request-id="problem.requestId"
-      :retry-label="problem.notFound ? messages.common.back : messages.common.retry"
+      :retry-label="problem.notFound ? t('common.back') : t('common.retry')"
       @retry="problem.notFound ? router.push({ name: 'dashboard' }) : load()"
     />
 
     <template v-else-if="list">
       <div class="flex flex-wrap items-center gap-2">
-        <GovueBadge v-if="list.archived" kind="warning">{{
-          messages.list.archivedBadge
-        }}</GovueBadge>
+        <GovueBadge v-if="list.archived" kind="warning">{{ t('list.archivedBadge') }}</GovueBadge>
         <GovueBadge v-if="list.event_date">
-          {{ messages.dashboard.on(formatDate(list.event_date)) }}
+          {{ t('dashboard.on', { date: formatDate(list.event_date, locale) }) }}
         </GovueBadge>
-        <GovueBadge v-if="!list.reserve_open">{{ messages.list.guestsClosed }}</GovueBadge>
+        <GovueBadge v-if="!list.reserve_open">{{ t('list.guestsClosed') }}</GovueBadge>
       </div>
       <p v-if="list.greeting" class="text-text-muted">{{ list.greeting }}</p>
 
@@ -296,59 +294,59 @@ function priorityLabel(priority: number): string | null {
           variant="primary"
           @click="router.push({ name: 'wish-new', params: { listId: list.id } })"
         >
-          {{ messages.list.addWish }}
+          {{ t('list.addWish') }}
         </GovueButton>
         <GovueButton @click="router.push({ name: 'list-edit', params: { id: list.id } })">
-          {{ messages.list.editList }}
+          {{ t('list.editList') }}
         </GovueButton>
         <GovueButton @click="toggleListArchive">
-          {{ list.archived ? messages.list.unarchiveList : messages.list.archiveList }}
+          {{ list.archived ? t('list.unarchiveList') : t('list.archiveList') }}
         </GovueButton>
         <GovueButton variant="danger" @click="confirmingList = true">
-          {{ messages.list.deleteList }}
+          {{ t('list.deleteList') }}
         </GovueButton>
       </div>
 
-      <section class="flex flex-col gap-2" :aria-label="messages.list.shareHeading">
-        <h2 class="text-lg font-semibold">{{ messages.list.shareHeading }}</h2>
-        <p class="text-text-muted">{{ messages.list.shareText }}</p>
-        <GovueField v-if="shareUrl" :label="messages.list.shareLinkLabel">
+      <section class="flex flex-col gap-2" :aria-label="t('list.shareHeading')">
+        <h2 class="text-lg font-semibold">{{ t('list.shareHeading') }}</h2>
+        <p class="text-text-muted">{{ t('list.shareText') }}</p>
+        <GovueField v-if="shareUrl" :label="t('list.shareLinkLabel')">
           <GovueInput :model-value="shareUrl" readonly />
         </GovueField>
         <div class="flex flex-wrap gap-2">
           <GovueButton v-if="!list.shared" :loading="working" @click="shareList">
-            {{ messages.list.shareCreate }}
+            {{ t('list.shareCreate') }}
           </GovueButton>
           <template v-else>
-            <GovueButton @click="copyShareUrl">{{ messages.list.shareCopy }}</GovueButton>
+            <GovueButton @click="copyShareUrl">{{ t('list.shareCopy') }}</GovueButton>
             <GovueButton :loading="working" @click="shareList">
-              {{ messages.list.shareNew }}
+              {{ t('list.shareNew') }}
             </GovueButton>
             <GovueButton variant="danger" :loading="working" @click="unshareList">
-              {{ messages.list.shareRevoke }}
+              {{ t('list.shareRevoke') }}
             </GovueButton>
           </template>
         </div>
       </section>
 
-      <GovueCheckbox v-model="showArchived" :label="messages.list.showArchived" />
+      <GovueCheckbox v-model="showArchived" :label="t('list.showArchived')" />
 
       <GovueEmptyState
         v-if="wishes.length === 0"
-        :title="messages.list.emptyTitle"
-        :description="messages.list.emptyText"
+        :title="t('list.emptyTitle')"
+        :description="t('list.emptyText')"
       >
         <template #action>
           <GovueButton
             variant="primary"
             @click="router.push({ name: 'wish-new', params: { listId: list.id } })"
           >
-            {{ messages.list.addWish }}
+            {{ t('list.addWish') }}
           </GovueButton>
         </template>
       </GovueEmptyState>
 
-      <ul v-else class="flex flex-col gap-4" :aria-label="messages.list.wishesHeading">
+      <ul v-else class="flex flex-col gap-4" :aria-label="t('list.wishesHeading')">
         <li v-for="(wish, index) in wishes" :key="wish.id">
           <GovueCard as="article" :title="wish.title">
             <div class="flex flex-col gap-2">
@@ -361,65 +359,57 @@ function priorityLabel(priority: number): string | null {
                 rel="noopener noreferrer"
                 class="text-accent-text underline"
               >
-                {{ messages.wish.visit }}
+                {{ t('wish.visit') }}
               </a>
               <div class="flex flex-wrap gap-2">
                 <GovueBadge v-if="priorityLabel(wish.priority)" kind="info">
                   {{ priorityLabel(wish.priority) }}
                 </GovueBadge>
                 <GovueBadge v-if="wish.quantity > 1">{{
-                  messages.wish.quantity(wish.quantity)
+                  t('wish.quantity', { n: wish.quantity })
                 }}</GovueBadge>
-                <GovueBadge v-if="wish.group_gift">{{ messages.wish.groupGift }}</GovueBadge>
+                <GovueBadge v-if="wish.group_gift">{{ t('wish.groupGift') }}</GovueBadge>
                 <GovueBadge v-if="wish.archived" kind="warning">
-                  {{ messages.wish.archivedBadge }}
+                  {{ t('wish.archivedBadge') }}
                 </GovueBadge>
               </div>
             </div>
             <template #footer>
               <GovueButton
-                :aria-label="messages.wish.forWish(messages.wish.moveUp, wish.title)"
+                :aria-label="forWish('wish.moveUp', wish)"
                 :disabled="!canMove(index, 'up')"
                 @click="move(wish, 'up')"
               >
-                {{ messages.wish.moveUp }}
+                {{ t('wish.moveUp') }}
               </GovueButton>
               <GovueButton
-                :aria-label="messages.wish.forWish(messages.wish.moveDown, wish.title)"
+                :aria-label="forWish('wish.moveDown', wish)"
                 :disabled="!canMove(index, 'down')"
                 @click="move(wish, 'down')"
               >
-                {{ messages.wish.moveDown }}
+                {{ t('wish.moveDown') }}
               </GovueButton>
               <GovueButton
-                :aria-label="messages.wish.forWish(messages.common.edit, wish.title)"
+                :aria-label="forWish('common.edit', wish)"
                 @click="router.push({ name: 'wish-edit', params: { id: wish.id } })"
               >
-                {{ messages.common.edit }}
+                {{ t('common.edit') }}
+              </GovueButton>
+              <GovueButton :aria-label="forWish('wish.moveToList', wish)" @click="openMove(wish)">
+                {{ t('wish.moveToList') }}
               </GovueButton>
               <GovueButton
-                :aria-label="messages.wish.forWish(messages.wish.moveToList, wish.title)"
-                @click="openMove(wish)"
-              >
-                {{ messages.wish.moveToList }}
-              </GovueButton>
-              <GovueButton
-                :aria-label="
-                  messages.wish.forWish(
-                    wish.archived ? messages.wish.unarchive : messages.wish.archive,
-                    wish.title,
-                  )
-                "
+                :aria-label="forWish(wish.archived ? 'wish.unarchive' : 'wish.archive', wish)"
                 @click="toggleWishArchive(wish)"
               >
-                {{ wish.archived ? messages.wish.unarchive : messages.wish.archive }}
+                {{ wish.archived ? t('wish.unarchive') : t('wish.archive') }}
               </GovueButton>
               <GovueButton
                 variant="danger"
-                :aria-label="messages.wish.forWish(messages.common.delete, wish.title)"
+                :aria-label="forWish('common.delete', wish)"
                 @click="wishToDelete = wish"
               >
-                {{ messages.common.delete }}
+                {{ t('common.delete') }}
               </GovueButton>
             </template>
           </GovueCard>
@@ -429,44 +419,44 @@ function priorityLabel(priority: number): string | null {
 
     <GovueConfirmDialog
       v-model:open="confirmingList"
-      :title="messages.list.deleteTitle"
-      :message="messages.list.deleteText"
+      :title="t('list.deleteTitle')"
+      :message="t('list.deleteText')"
       :subject="list?.title ?? ''"
-      :confirm-label="messages.common.delete"
-      :cancel-label="messages.common.cancel"
+      :confirm-label="t('common.delete')"
+      :cancel-label="t('common.cancel')"
       :loading="working"
       @confirm="deleteList"
     />
 
     <GovueConfirmDialog
       v-model:open="confirmingWish"
-      :title="messages.wish.deleteTitle"
-      :message="messages.wish.deleteText"
+      :title="t('wish.deleteTitle')"
+      :message="t('wish.deleteText')"
       :subject="wishToDelete?.title ?? ''"
-      :confirm-label="messages.common.delete"
-      :cancel-label="messages.common.cancel"
+      :confirm-label="t('common.delete')"
+      :cancel-label="t('common.cancel')"
       :loading="working"
       @confirm="deleteWish"
     />
 
     <GovueDialog
       v-model:open="moveOpen"
-      :title="messages.wish.moveTitle"
-      :description="otherLists.length === 0 ? messages.wish.moveNoLists : messages.wish.moveText"
+      :title="t('wish.moveTitle')"
+      :description="otherLists.length === 0 ? t('wish.moveNoLists') : t('wish.moveText')"
       size="sm"
     >
-      <GovueField v-if="otherLists.length > 0" :label="messages.wish.moveTarget">
+      <GovueField v-if="otherLists.length > 0" :label="t('wish.moveTarget')">
         <GovueSelect v-model="target" :options="targetOptions" />
       </GovueField>
       <template #actions>
-        <GovueButton @click="moveOpen = false">{{ messages.common.cancel }}</GovueButton>
+        <GovueButton @click="moveOpen = false">{{ t('common.cancel') }}</GovueButton>
         <GovueButton
           variant="primary"
           :disabled="otherLists.length === 0"
           :loading="working"
           @click="confirmMove"
         >
-          {{ messages.wish.moveConfirm }}
+          {{ t('wish.moveConfirm') }}
         </GovueButton>
       </template>
     </GovueDialog>

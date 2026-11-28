@@ -130,6 +130,32 @@ describe('legal pages', () => {
   })
 
   it.each([
+    ['/de/privacy', /Cookie govue-language enthält nur den Code der gewählten Sprache/],
+    ['/en/privacy', /cookie govue-language holds only the code of the chosen language/],
+  ])('names the language cookie and what it holds on %s', async (path, sentence) => {
+    await renderApp(fakeApi(), path)
+    const text = (await screen.findByRole('main')).textContent ?? ''
+
+    expect(text).toMatch(sentence)
+    expect(text).not.toMatch(/does not set that cookie itself|setzt dieses Cookie\s+nicht selbst/)
+    expect(text).not.toMatch(/single cookie|einziges Cookie/)
+  })
+
+  it.each([
+    ['/de/privacy', /höchstens vier\s+Cookies/],
+    ['/en/privacy', /at most four cookies/],
+  ])('counts all four cookies in the storage section on %s', async (path, count) => {
+    await renderApp(fakeApi(), path)
+    const text = (await screen.findByRole('main')).textContent ?? ''
+
+    expect(text).toMatch(count)
+    for (const name of ['govue-language', '__Host-session', '__Host-login', '__Host-guest']) {
+      expect(text).toContain(name)
+    }
+    expect(text).not.toMatch(/höchstens drei|at most three/)
+  })
+
+  it.each([
     ['/de/privacy', /bei der nächsten Anfrage entfernt/, /mindestens einmal pro Minute/],
     ['/en/privacy', /removed at the next request/, /at least once per minute/],
   ])('says the limiter tidies up on a request only, on %s', async (path, yes, no) => {

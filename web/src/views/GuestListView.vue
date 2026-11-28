@@ -15,11 +15,12 @@ import { onMounted, ref, watch } from 'vue'
 import { useGuestApi } from '../api/guest'
 import type { GuestList, GuestWish } from '../api/types'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
-import { messages } from '../messages'
+import { useText } from '../i18n'
 
 const props = defineProps<{ token: string }>()
 
 const api = useGuestApi()
+const { t, locale } = useText()
 
 const list = ref<GuestList | null>(null)
 const loading = ref(true)
@@ -32,6 +33,7 @@ async function load(): Promise<void> {
   try {
     list.value = await api.list(props.token)
   } catch (error) {
+    // A problem holds keys, so the words follow the language switch.
     problem.value = describeError(error)
   } finally {
     loading.value = false
@@ -42,25 +44,26 @@ onMounted(load)
 watch(() => props.token, load)
 
 function shopAndPrice(wish: GuestWish): string {
-  const price = wish.price_cents === null ? '' : formatPrice(wish.price_cents, wish.currency)
+  const price =
+    wish.price_cents === null ? '' : formatPrice(wish.price_cents, wish.currency, locale.value)
   return [wish.shop, price].filter(Boolean).join(' · ')
 }
 
 function priorityLabel(priority: number): string | null {
   if (priority === 2) {
-    return messages.wish.mostWanted
+    return t('wish.mostWanted')
   }
-  return priority === 0 ? messages.wish.idea : null
+  return priority === 0 ? t('wish.idea') : null
 }
 </script>
 
 <template>
   <GovuePage
     width="shell"
-    :title="list?.title ?? messages.common.loading"
+    :title="list?.title ?? t('common.loading')"
     :lead="list?.occasion || undefined"
   >
-    <div v-if="loading" role="status" :aria-label="messages.common.loading">
+    <div v-if="loading" role="status" :aria-label="t('common.loading')">
       <GovueSkeleton :lines="4" />
     </div>
 
@@ -68,37 +71,39 @@ function priorityLabel(priority: number): string | null {
     <!-- An empty state, not an error state: a retry cannot make the link valid. -->
     <GovueEmptyState
       v-else-if="problem?.notFound"
-      :title="messages.guest.notFoundTitle"
-      :description="messages.guest.notFound"
+      :title="t('guest.notFoundTitle')"
+      :description="t('guest.notFound')"
     />
 
     <GovueErrorState
       v-else-if="problem"
-      :title="problem.title"
-      :message="problem.message"
+      :title="t(problem.titleKey)"
+      :message="t(problem.messageKey)"
       :request-id="problem.requestId"
-      :retry-label="messages.common.retry"
+      :retry-label="t('common.retry')"
       @retry="load()"
     />
 
     <template v-else-if="list">
       <div class="flex flex-wrap items-center gap-2">
-        <GovueBadge v-if="list.owner_name">{{ messages.guest.from(list.owner_name) }}</GovueBadge>
+        <GovueBadge v-if="list.owner_name">{{
+          t('guest.from', { name: list.owner_name })
+        }}</GovueBadge>
         <GovueBadge v-if="list.event_date">
-          {{ messages.dashboard.on(formatDate(list.event_date)) }}
+          {{ t('dashboard.on', { date: formatDate(list.event_date, locale) }) }}
         </GovueBadge>
-        <GovueBadge v-if="!list.reserve_open">{{ messages.guest.closed }}</GovueBadge>
+        <GovueBadge v-if="!list.reserve_open">{{ t('guest.closed') }}</GovueBadge>
       </div>
-      <p v-if="list.returning" class="text-text-muted">{{ messages.guest.returning }}</p>
+      <p v-if="list.returning" class="text-text-muted">{{ t('guest.returning') }}</p>
       <p v-if="list.greeting" class="text-text-muted">{{ list.greeting }}</p>
 
       <GovueEmptyState
         v-if="list.wishes.length === 0"
-        :title="messages.guest.emptyTitle"
-        :description="messages.guest.emptyText"
+        :title="t('guest.emptyTitle')"
+        :description="t('guest.emptyText')"
       />
 
-      <ul v-else class="flex flex-col gap-4" :aria-label="messages.guest.wishesHeading">
+      <ul v-else class="flex flex-col gap-4" :aria-label="t('guest.wishesHeading')">
         <li v-for="wish in list.wishes" :key="wish.id">
           <GovueCard as="article" :title="wish.title">
             <div class="flex flex-col gap-2">
@@ -111,23 +116,23 @@ function priorityLabel(priority: number): string | null {
                 rel="noopener noreferrer"
                 class="text-accent-text underline"
               >
-                {{ messages.wish.visit }}
+                {{ t('wish.visit') }}
               </a>
               <div class="flex flex-wrap gap-2">
                 <GovueBadge v-if="priorityLabel(wish.priority)" kind="info">
                   {{ priorityLabel(wish.priority) }}
                 </GovueBadge>
                 <GovueBadge v-if="wish.quantity > 1">{{
-                  messages.wish.quantity(wish.quantity)
+                  t('wish.quantity', { n: wish.quantity })
                 }}</GovueBadge>
-                <GovueBadge v-if="wish.group_gift">{{ messages.wish.groupGift }}</GovueBadge>
+                <GovueBadge v-if="wish.group_gift">{{ t('wish.groupGift') }}</GovueBadge>
                 <GovueBadge v-if="wish.open === 0" kind="success">{{
-                  messages.guest.taken
+                  t('guest.taken')
                 }}</GovueBadge>
                 <GovueBadge v-else-if="wish.quantity > 1">{{
-                  messages.guest.open(wish.open)
+                  t('guest.open', { n: wish.open })
                 }}</GovueBadge>
-                <GovueBadge v-if="wish.mine" kind="info">{{ messages.guest.mine }}</GovueBadge>
+                <GovueBadge v-if="wish.mine" kind="info">{{ t('guest.mine') }}</GovueBadge>
               </div>
             </div>
           </GovueCard>

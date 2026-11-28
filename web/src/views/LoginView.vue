@@ -6,12 +6,13 @@ import { GovueButton, GovueLoginForm, GovuePage } from '@ostendorf-cloud/govue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { oidcLoginPath, useAuth } from '../api/auth'
-import { messages } from '../messages'
+import { useText } from '../i18n'
 import { leaveTo } from '../navigate'
 import { useOidcLanding } from '../oidcLanding'
 
 const auth = useAuth()
 const router = useRouter()
+const { t } = useText()
 useOidcLanding()
 
 // The cookie is set by the server. The page asks who it is now, which also
@@ -25,15 +26,15 @@ async function signedIn(): Promise<void> {
 </script>
 
 <template>
-  <GovuePage width="reading" :title="messages.auth.loginTitle" :lead="messages.auth.loginLead">
+  <GovuePage width="reading" :title="t('auth.loginTitle')" :lead="t('auth.loginLead')">
     <GovueLoginForm :client="auth.client" @success="signedIn" />
     <!-- A page navigation: the server answers 303 to the provider, which sends
          the browser back to the callback and on to the dashboard. -->
     <GovueButton v-if="auth.state.oidcEnabled" class="mt-4" block @click="leaveTo(oidcLoginPath)">
-      {{ messages.auth.oidcSignIn }}
+      {{ t('auth.oidcSignIn') }}
     </GovueButton>
     <p v-if="auth.state.registrationOpen" class="mt-4 text-sm">
-      <RouterLink :to="{ name: 'signup' }">{{ messages.auth.signupLink }}</RouterLink>
+      <RouterLink :to="{ name: 'signup' }">{{ t('auth.signupLink') }}</RouterLink>
     </p>
   </GovuePage>
 </template>

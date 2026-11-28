@@ -8,11 +8,12 @@
  * browser, so a legal page has the header and the footer of every page.
  */
 
-import { createGovueI18n, useTheme } from '@ostendorf-cloud/govue'
+import { useTheme } from '@ostendorf-cloud/govue'
 import { localizedFiles, render, type PrerenderFile } from '@ostendorf-cloud/govue/server'
 import { createMemoryHistory } from 'vue-router'
 
 import App from './App.vue'
+import { createAppI18n } from './i18n'
 import { legalRouteTable, ORIGIN } from './legal/site'
 import { createAppRouter } from './router'
 
@@ -52,7 +53,7 @@ function build(template: string): Promise<PrerenderFile[]> {
         setup: async (app) => {
           const router = createAppRouter(createMemoryHistory())
           app.use(router)
-          app.use(createGovueI18n({ locale: variant.locale }))
+          app.use(createAppI18n({ locale: variant.locale, storage: { kind: 'none' } }))
           await router.push(variant.path)
           await router.isReady()
         },

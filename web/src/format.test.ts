@@ -1,11 +1,22 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
+import { ApiError, ErrorCode } from '@ostendorf-cloud/govue'
 import { describe, expect, it } from 'vitest'
 
 import type { LinkPreview } from './api/types'
-import { centsToInput, fillFromPreview, formatDate, formatPrice, inputToCents } from './format'
-import { fieldError, importReason, messages } from './messages'
+import {
+  centsToInput,
+  describeError,
+  describeSaveError,
+  errorKey,
+  fieldErrorKey,
+  fillFromPreview,
+  formatDate,
+  formatPrice,
+  importReasonKey,
+  inputToCents,
+} from './format'
 
 const aPreview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   fetched: true,
@@ -138,33 +149,78 @@ describe('amounts', () => {
     expect(centsToInput(null)).toBe('')
   })
 
-  it('formats a price and a date for display', () => {
-    expect(formatPrice(1990, 'EUR')).toBe('€19.90')
-    expect(formatPrice(1990, 'nope')).toBe('19.90 nope')
-    expect(formatDate('2030-05-01')).toBe('May 1, 2030')
-    expect(formatDate('garbage')).toBe('garbage')
+  it('formats a price and a date in the language of the page', () => {
+    expect(formatPrice(1990, 'EUR', 'en')).toBe('€19.90')
+    expect(formatPrice(1990, 'EUR', 'de').replace(/\s/g, ' ')).toBe('19,90 €')
+    expect(formatPrice(1990, 'nope', 'en')).toBe('19.90 nope')
+    expect(formatDate('2030-05-01', 'en')).toBe('May 1, 2030')
+    expect(formatDate('2030-05-01', 'de')).toBe('1. Mai 2030')
+    expect(formatDate('garbage', 'de')).toBe('garbage')
   })
 })
 
-describe('messages', () => {
-  it('words every field error code the server can send', () => {
-    for (const code of ['required', 'too_long', 'invalid']) {
-      expect(fieldError(code)).toBe(messages.fieldErrors[code as 'required'])
-    }
-    expect(fieldError(undefined)).toBeUndefined()
-    expect(fieldError('something new')).toBe(messages.errors.generic)
+describe('keys for codes', () => {
+  it('maps every error code to its own key and an unknown one to the generic text', () => {
+    expect(errorKey('not_found')).toBe('apiErrors.not_found')
+    expect(errorKey('network')).toBe('apiErrors.network')
+    expect(errorKey('something_new')).toBe('errors.generic')
+    // A name on the prototype is not a code.
+    expect(errorKey('constructor')).toBe('errors.generic')
   })
 
-  it('words every reason an import can find nothing', () => {
-    const reasons = ['unreachable', 'timeout', 'status', 'not_a_page', 'nothing_found', 'failed']
-    for (const reason of reasons) {
-      expect(importReason(reason)).toBe(messages.wishForm.importReasons[reason as 'failed'])
-    }
-    // Each reason has a text of its own.
-    expect(new Set(reasons.map(importReason)).size).toBe(reasons.length)
+  it('maps every field error code to its key', () => {
+    expect(fieldErrorKey('too_long')).toBe('fieldErrors.too_long')
+    expect(fieldErrorKey(undefined)).toBeUndefined()
+    expect(fieldErrorKey('')).toBeUndefined()
+    expect(fieldErrorKey('something new')).toBe('errors.generic')
   })
 
-  it('words a reason from a newer server like a failed import', () => {
-    expect(importReason('something_new')).toBe(messages.wishForm.importReasons.failed)
+  it('maps a reason from a newer server like a failed import', () => {
+    expect(importReasonKey('nothing_found')).toBe('wishForm.importReasons.nothing_found')
+    expect(importReasonKey('something_new')).toBe('wishForm.importReasons.failed')
+    expect(importReasonKey('toString')).toBe('wishForm.importReasons.failed')
+  })
+})
+
+describe('describing a failure', () => {
+  const apiError = (code: string) =>
+    new ApiError({ code, message: 'a sentence for developers', status: 400 })
+
+  it('holds keys so the words follow the language', () => {
+    expect(describeError(apiError('unauthenticated'))).toMatchObject({
+      titleKey: 'errors.signedOutTitle',
+      messageKey: 'apiErrors.unauthenticated',
+      signedOut: true,
+    })
+    expect(describeError(apiError('not_found'))).toMatchObject({
+      titleKey: 'errors.notFoundTitle',
+      notFound: true,
+    })
+    expect(describeError(new Error('boom'))).toMatchObject({
+      titleKey: 'errors.loadTitle',
+      messageKey: 'errors.generic',
+    })
+  })
+
+  it('keeps the key of the words for a failed save and the rest of the error', () => {
+    const original = new ApiError({
+      code: ErrorCode.invalidArgument,
+      message: 'title is required',
+      status: 400,
+      details: { title: 'required' },
+      requestId: 'req-1',
+    })
+    const failure = describeSaveError(original)
+    expect(failure.messageKey).toBe('apiErrors.invalid_argument')
+    expect(failure.error.message).not.toContain('title is required')
+    expect(failure.error.details).toEqual({ title: 'required' })
+    expect(failure.error.requestId).toBe('req-1')
+    expect(failure.error.status).toBe(400)
+  })
+
+  it('turns anything else into the generic error', () => {
+    const failure = describeSaveError(new TypeError('x is undefined'))
+    expect(failure.messageKey).toBe('errors.generic')
+    expect(failure.error.code).toBe(ErrorCode.internal)
   })
 })

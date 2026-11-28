@@ -12,10 +12,11 @@ import { ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { useAuth } from '../api/auth'
-import { messages } from '../messages'
+import { useText } from '../i18n'
 
 const auth = useAuth()
 const router = useRouter()
+const { t } = useText()
 
 // The secret is shown once. It lives here until the code confirmed it and is
 // dropped after that.
@@ -34,19 +35,19 @@ async function confirmed(): Promise<void> {
   <GovuePage
     v-if="!auth.state.registrationOpen && !signup"
     width="reading"
-    :title="messages.auth.signupClosedTitle"
-    :lead="messages.auth.signupClosed"
+    :title="t('auth.signupClosedTitle')"
+    :lead="t('auth.signupClosed')"
   >
     <p class="text-sm">
-      <RouterLink :to="{ name: 'login' }">{{ messages.auth.loginLink }}</RouterLink>
+      <RouterLink :to="{ name: 'login' }">{{ t('auth.loginLink') }}</RouterLink>
     </p>
   </GovuePage>
 
   <GovuePage
     v-else-if="signup"
     width="reading"
-    :title="messages.auth.enrolTitle"
-    :lead="messages.auth.enrolLead"
+    :title="t('auth.enrolTitle')"
+    :lead="t('auth.enrolLead')"
   >
     <GovueTotpEnrolment
       :client="auth.client"
@@ -56,18 +57,13 @@ async function confirmed(): Promise<void> {
     />
   </GovuePage>
 
-  <GovuePage
-    v-else
-    width="reading"
-    :title="messages.auth.signupTitle"
-    :lead="messages.auth.signupLead"
-  >
+  <GovuePage v-else width="reading" :title="t('auth.signupTitle')" :lead="t('auth.signupLead')">
     <GovueSignupForm
       :client="auth.client"
       @signed-up="(result: SignupResult) => (signup = result)"
     />
     <p class="mt-4 text-sm">
-      <RouterLink :to="{ name: 'login' }">{{ messages.auth.loginLink }}</RouterLink>
+      <RouterLink :to="{ name: 'login' }">{{ t('auth.loginLink') }}</RouterLink>
     </p>
   </GovuePage>
 </template>

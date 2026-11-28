@@ -2,12 +2,64 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ErrorCode } from '@ostendorf-cloud/govue'
-import { screen, waitFor } from '@testing-library/vue'
+import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { messages } from '../messages'
+import { de } from '../i18n/de'
+import { en } from '../i18n/en'
 import { aList, aWish, apiError, fakeApi, renderApp } from '../testing'
+
+/** Switches the language of the page with the switch in the header. */
+async function switchLanguageTo(code: string): Promise<void> {
+  await userEvent.selectOptions(
+    within(screen.getByRole('banner')).getByRole('combobox', { name: /Language|Sprache/ }),
+    code,
+  )
+}
+
+// The page has more than one alert (the toast region): the form's is in the main area.
+const saveAlertNow = (): HTMLElement => within(screen.getByRole('main')).getByRole('alert')
+const saveAlert = (): Promise<HTMLElement> => within(screen.getByRole('main')).findByRole('alert')
+
+describe('the words of a failed save', () => {
+  it('follow a language switch on the list form', async () => {
+    const api = fakeApi({
+      createList: () => Promise.reject(apiError(ErrorCode.permissionDenied, 403)),
+    })
+    await renderApp(api, '/lists/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const alert = await saveAlert()
+    expect(alert).toHaveTextContent(en.errors.saveFailed)
+    expect(alert).toHaveTextContent(en.apiErrors.permission_denied)
+
+    await switchLanguageTo('de')
+
+    await waitFor(() => expect(saveAlertNow()).toHaveTextContent(de.apiErrors.permission_denied))
+    expect(saveAlertNow()).toHaveTextContent(de.errors.saveFailed)
+    expect(saveAlertNow()).not.toHaveTextContent(en.apiErrors.permission_denied)
+  })
+
+  it('follow a language switch on the wish form', async () => {
+    const api = fakeApi({
+      createWish: () => Promise.reject(apiError(ErrorCode.unavailable, 503)),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'Book')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await saveAlert()).toHaveTextContent(en.apiErrors.unavailable)
+
+    await switchLanguageTo('de')
+
+    await waitFor(() => expect(saveAlertNow()).toHaveTextContent(de.apiErrors.unavailable))
+    expect(saveAlertNow()).not.toHaveTextContent(en.apiErrors.unavailable)
+  })
+})
 
 describe('the list form', () => {
   it('refuses an empty title without calling the API', async () => {
@@ -277,7 +329,7 @@ describe('the wish form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
 
     expect(await screen.findByText('Nothing found on that page')).toBeVisible()
-    expect(screen.getByText(messages.wishForm.importReasons.nothing_found)).toBeVisible()
+    expect(screen.getByText(en.wishForm.importReasons.nothing_found)).toBeVisible()
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
   })
 
@@ -311,7 +363,7 @@ describe('the wish form', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
 
-    const notices = await screen.findAllByText(messages.wishForm.importNothingNew)
+    const notices = await screen.findAllByText(en.wishForm.importNothingNew)
     expect(notices.length).toBeGreaterThan(0)
     expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue(typed)
   })
@@ -343,7 +395,7 @@ describe('the wish form', () => {
 
       // Every reason has its own text, and the notices of earlier tests stay
       // on the page, so the text is what tells this notice from the others.
-      expect(await screen.findByText(messages.wishForm.importReasons[reason])).toBeVisible()
+      expect(await screen.findByText(en.wishForm.importReasons[reason])).toBeVisible()
       expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Book')
     },
   )

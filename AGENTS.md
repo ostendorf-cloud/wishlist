@@ -324,8 +324,41 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 `TRUSTED_PROXIES` names the proxy in front. Behind an ingress without it everyone shares one
 bucket, so set it before the first deployment.
 
-Left out on purpose: the guest view of a picture, reserving, comments, translations. Share
-tokens and guest access: `internal/guest/AGENTS.md`.
+Left out on purpose: the guest view of a picture, reserving, comments. Share tokens and guest
+access: `internal/guest/AGENTS.md`.
+
+## Language negotiation
+
+The SPA owns the language, the API has none. The order is the visitor's explicit choice, then the
+`Accept-Language` header, then German. The choice is the language switch in the header, kept in
+the cookie `govue-language` for a year. The header is read through `navigator.languages`. The
+switch and the order are govue's (`createGovueI18n` in `web/src/i18n/index.ts`, nothing is built
+here). A legal page takes its language from its path (`/de/...`, `/en/...`) and the switch links
+the other path there, because the server redirects by path.
+
+- The API sends no sentence meant for a reader. Every error carries a stable `code`, every field
+  error one of `required`, `too_long`, `invalid`, and a failed link import one reason key. The SPA
+  words each code in `web/src/i18n/de.ts` and `en.ts` and falls back to the generic text for a
+  code it does not know. The server's message is never shown.
+- `web/src/api/codes.json` lists every code the API can send. `internal/webapp/owner/codes_test.go`
+  keeps it equal to govue's `api.Code*`, `knownCodes` and the reasons of `internal/preview`.
+  `web/src/i18n/catalogues.test.ts` fails when a code has no text in either catalogue, when the
+  catalogues differ in keys or placeholders, or when a text is empty. A new code is added in the
+  Go constant, `codes.json` and both catalogues.
+- No component holds a visible string. It reads the catalogue through `useText()`. A problem
+  object holds keys, not text, so a language switch rewords it. A failed save is the same:
+  `describeSaveError` returns the key, the form view stores it and translates it in the
+  template. useForm's own `problem` string is never shown, because it would freeze the language
+  of the moment of the failure.
+- A guest has no account and sees the same shell and the same switch, also on the guest list page
+  (`web/src/views/GuestListView.vue`), whose empty and refusal states are keys too. The cookie
+  `govue-language` is set only on an explicit choice, so a visitor who never switches gets no
+  language cookie. The guest cookie `__Host-guest` is a separate one, see `internal/guest/AGENTS.md`.
+- Why: one place decides the language, so the server cannot answer in one language and the page
+  in another, and an error text never goes stale when the visitor switches.
+- Formatting follows the language: dates and prices through `Intl` in `web/src/format.ts`.
+- The cookie is on the privacy page (`web/src/legal/PrivacyPage.vue`). A change to it changes that
+  text in the same pull request.
 
 ## Link import
 
@@ -372,7 +405,7 @@ form fields as plain text.
   the network. A timeout can only come from a public host, because the guard refuses an internal
   address at dial time. Add a reason only if it separates no internal from external answer. A
   page cut at the 2 MiB cap is not a reason: it is read as far as it goes. The SPA words each
-  key in `web/src/messages.ts` and shows `failed` for a key it does not know. A bad link is
+  key in `web/src/i18n` and shows `failed` for a key it does not know. A bad link is
   refused first with a field error on `url`. The log names the host and the same reason key,
   never the path, the query or the body.
 - At most 2 fetches in flight per owner and 8 in the process, then 429 with `Retry-After`. A
@@ -549,7 +582,6 @@ on top of it. Left out, tracked as later milestones:
 
 - the HTTP API for reserving and comments (share tokens and the guest read are built, see
   `internal/guest/AGENTS.md`)
-- two languages
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the
 queries themselves, not of an authorization check, and it stays honest only because it has
@@ -564,4 +596,4 @@ Apache-2.0, like the other `ostendorf-cloud` repositories. See `LICENSE`.
 
 ## Deviations
 
-- All visible SPA strings are English in `web/src/messages.ts` until issue 10.
+- None.

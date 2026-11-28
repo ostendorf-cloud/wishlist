@@ -4,7 +4,7 @@
 // Helpers for tests only. Nothing in the app imports this file.
 
 import { render } from '@testing-library/vue'
-import { ApiError, createGovueI18n, ErrorCode } from '@ostendorf-cloud/govue'
+import { ApiError, ErrorCode, type LanguageStorageOption } from '@ostendorf-cloud/govue'
 import { reactive } from 'vue'
 import { vi, type Mock } from 'vitest'
 
@@ -13,6 +13,7 @@ import { guestApiKey, type GuestApi } from './api/guest'
 import { ownerApiKey, type OwnerApi } from './api/owner'
 import type { GuestList, GuestWish, List, Wish } from './api/types'
 import App from './App.vue'
+import { createAppI18n } from './i18n'
 import { localeOfPath } from './legal/site'
 import { createTestRouter } from './router'
 
@@ -187,20 +188,32 @@ export function fakeAuth(
   }
 }
 
-/** Renders the whole app at a route with a fake API, signed in unless told otherwise. */
+/**
+ * Renders the whole app at a route with a fake API, signed in unless told
+ * otherwise, in English unless told otherwise.
+ */
 export async function renderApp(
   api: OwnerApi,
   route = '/',
   auth = fakeAuth(),
-  guestApi: GuestApi = fakeGuestApi(),
+  {
+    guestApi = fakeGuestApi(),
+    locale = 'en',
+    storage,
+  }: {
+    guestApi?: GuestApi
+    /** A language to start in, or null to let the language layer decide as in production. */
+    locale?: string | null
+    storage?: LanguageStorageOption
+  } = {},
 ) {
   const router = createTestRouter(auth)
   await router.push(route)
   // The language layer as main.ts installs it, without a stored choice: a legal
-  // path names its language, any other page is English here.
-  const language = createGovueI18n({
-    locale: localeOfPath(route) ?? 'en',
-    storage: { kind: 'none' },
+  // path names its language, any other page is English unless the test says so.
+  const language = createAppI18n({
+    locale: localeOfPath(route) ?? locale ?? undefined,
+    storage: storage ?? { kind: 'none' },
   })
   const result = render(App, {
     global: {

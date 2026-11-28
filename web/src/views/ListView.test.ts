@@ -5,6 +5,7 @@ import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import { de } from '../i18n/de'
 import { aList, aWish, fakeApi, notFound, renderApp } from '../testing'
 
 const two = () =>
@@ -89,6 +90,22 @@ describe('ListView', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Revoke link' }))
     await waitFor(() => expect(api.unshareList).toHaveBeenCalledWith(1))
+  })
+
+  it('words the guest link in the language of the page', async () => {
+    const shared = aList({ shared: true, share_token: 'b'.repeat(32) })
+    const api = fakeApi({ list: () => Promise.resolve({ list: shared, wishes: [aWish()] }) })
+    await renderApp(api, '/lists/1', undefined, { locale: 'de' })
+
+    expect(await screen.findByRole('textbox', { name: de.list.shareLinkLabel })).toBeVisible()
+    expect(screen.getByRole('heading', { name: de.list.shareHeading })).toBeVisible()
+    expect(screen.getByText(de.list.shareText)).toBeVisible()
+    expect(screen.getByRole('button', { name: de.list.shareCopy })).toBeVisible()
+    expect(screen.getByRole('button', { name: de.list.shareNew })).toBeVisible()
+
+    await userEvent.click(screen.getByRole('button', { name: de.list.shareRevoke }))
+    await waitFor(() => expect(api.unshareList).toHaveBeenCalledWith(1))
+    expect(await screen.findByText(de.list.shareRevoked)).toBeVisible()
   })
 
   it('asks for archived wishes only when the filter is on', async () => {

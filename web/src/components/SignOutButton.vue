@@ -6,12 +6,13 @@ import { GovueButton, useToasts } from '@ostendorf-cloud/govue'
 import { useRouter } from 'vue-router'
 
 import { useAuth } from '../api/auth'
-import { messages } from '../messages'
+import { useText } from '../i18n'
 import { isWebAddress, leaveTo } from '../navigate'
 
 const auth = useAuth()
 const router = useRouter()
 const { notify } = useToasts()
+const { t } = useText()
 
 async function signOut(): Promise<void> {
   let providerPage = ''
@@ -21,8 +22,8 @@ async function signOut(): Promise<void> {
     // The server may still hold the session: say so instead of pretending.
     notify({
       kind: 'error',
-      title: messages.auth.signOutFailed,
-      message: messages.auth.signOutFailedText,
+      title: t('auth.signOutFailed'),
+      message: t('auth.signOutFailedText'),
     })
     return
   }
@@ -37,6 +38,6 @@ async function signOut(): Promise<void> {
 
 <template>
   <GovueButton v-if="auth.state.signedIn" variant="quiet" @click="signOut">
-    {{ messages.auth.signOut }}
+    {{ t('auth.signOut') }}
   </GovueButton>
 </template>
