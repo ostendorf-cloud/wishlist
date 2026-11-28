@@ -155,8 +155,10 @@ export const en = {
     noComments: 'No comments yet.',
     commentBody: 'Your comment',
     commentAuthor: 'Your name',
-    commentAuthorHint: 'Other guests see it. Leave it empty to stay anonymous.',
-    commentNote: 'The owner of the list does not see comments.',
+    commentAuthorHint: 'The owner and other guests see it. Leave it empty to stay anonymous.',
+    commentWarning: 'Warning: the owner of the list can read this comment.',
+    commentNote: 'Other guests can read it too. Only you see the answer of the owner.',
+    fromOwner: 'The owner',
     commentSend: 'Post comment',
     commentDelete: 'Delete comment',
     commentDeleteFor: 'Delete the comment of {name}',
@@ -202,6 +204,20 @@ export const en = {
     // The alternative text of a wish's picture. The owner wrote the title, and the
     // picture itself has no description.
     pictureAlt: 'Picture of {title}',
+    comments: 'Comments',
+    commentsHide: 'Hide comments',
+    commentsHeading: 'Comments on this wish',
+    commentsNote:
+      'You read what guests wrote and the name they chose. You never see who took which wish. Guests know that you can read their comments.',
+    commentsEmpty: 'No comments on this wish yet.',
+    commentsFailed: 'The comments could not be loaded',
+    commentFrom: 'From {name}',
+    commentAnonymous: 'A guest',
+    yourAnswer: 'You answered',
+    replyLabel: 'Your answer',
+    replyHint: 'Only the guest who wrote this comment sees your answer.',
+    replySend: 'Send answer',
+    replySent: 'Answer sent',
   },
 
   listForm: {

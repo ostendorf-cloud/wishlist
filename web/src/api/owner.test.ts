@@ -124,6 +124,8 @@ describe('owner api', () => {
     await api.deleteWish(4)
     await api.moveWish(4, 'up')
     await api.relocateWish(4, 7)
+    await api.comments(4)
+    await api.reply(9, 'Thank you')
     await api.previewLink('https://shop.example/p/1')
     await api.deletePicture(4)
 
@@ -145,6 +147,8 @@ describe('owner api', () => {
       ['DELETE', '/api/v1/owner/wishes/4', undefined],
       ['POST', '/api/v1/owner/wishes/4/move', { direction: 'up' }],
       ['PUT', '/api/v1/owner/wishes/4/list', { list_id: 7 }],
+      ['GET', '/api/v1/owner/wishes/4/comments', undefined],
+      ['POST', '/api/v1/owner/comments/9/reply', { body: 'Thank you' }],
       ['POST', '/api/v1/owner/link-preview', { url: 'https://shop.example/p/1' }],
       ['DELETE', '/api/v1/owner/wishes/4/picture', undefined],
     ])

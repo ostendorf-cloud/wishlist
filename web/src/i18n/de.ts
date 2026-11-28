@@ -154,8 +154,13 @@ export const de: Catalogue = {
     noComments: 'Noch keine Kommentare.',
     commentBody: 'Dein Kommentar',
     commentAuthor: 'Dein Name',
-    commentAuthorHint: 'Andere Gäste sehen ihn. Lass das Feld leer, um anonym zu bleiben.',
-    commentNote: 'Die Besitzerin oder der Besitzer der Liste sieht keine Kommentare.',
+    commentAuthorHint:
+      'Die Besitzerin oder der Besitzer und andere Gäste sehen ihn. Lass das Feld leer, um anonym zu bleiben.',
+    commentWarning:
+      'Achtung: Die Besitzerin oder der Besitzer der Liste kann diesen Kommentar lesen.',
+    commentNote:
+      'Andere Gäste können ihn auch lesen. Nur du siehst die Antwort der Besitzerin oder des Besitzers.',
+    fromOwner: 'Die Besitzerin oder der Besitzer',
     commentSend: 'Kommentar senden',
     commentDelete: 'Kommentar löschen',
     commentDeleteFor: 'Kommentar von {name} löschen',
@@ -197,6 +202,20 @@ export const de: Catalogue = {
     deleted: 'Wunsch gelöscht',
     forWish: '{action}: {title}',
     pictureAlt: 'Bild zu {title}',
+    comments: 'Kommentare',
+    commentsHide: 'Kommentare ausblenden',
+    commentsHeading: 'Kommentare zu diesem Wunsch',
+    commentsNote:
+      'Du liest, was Gäste geschrieben haben, und den Namen, den sie gewählt haben. Du siehst nie, wer welchen Wunsch übernommen hat. Die Gäste wissen, dass du ihre Kommentare lesen kannst.',
+    commentsEmpty: 'Zu diesem Wunsch gibt es noch keine Kommentare.',
+    commentsFailed: 'Die Kommentare konnten nicht geladen werden',
+    commentFrom: 'Von {name}',
+    commentAnonymous: 'Ein Gast',
+    yourAnswer: 'Du hast geantwortet',
+    replyLabel: 'Deine Antwort',
+    replyHint: 'Nur der Gast, der diesen Kommentar geschrieben hat, sieht deine Antwort.',
+    replySend: 'Antwort senden',
+    replySent: 'Antwort gesendet',
   },
 
   listForm: {

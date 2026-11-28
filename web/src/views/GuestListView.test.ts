@@ -332,10 +332,50 @@ describe('what a guest does on a wish', () => {
     expect(await screen.findByText(en.fieldErrors.required)).toBeVisible()
   })
 
-  it('tells the guest that the owner does not see comments', async () => {
+  it('warns the guest, next to the comment field, that the owner can read the comment', async () => {
     await open(fakeGuestApi())
 
+    const warning = screen.getByText(en.guest.commentWarning)
+    expect(warning).toBeVisible()
     expect(screen.getByText(en.guest.commentNote)).toBeVisible()
+    // The warning sits in the same form as the field, before it.
+    const field = screen.getByRole('textbox', { name: en.guest.commentBody })
+    expect(warning.closest('form')).toBe(field.closest('form'))
+    expect(warning.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The old promise is gone.
+    expect(screen.queryByText(/does not see comments/)).toBeNull()
+  })
+
+  it('warns in German too', async () => {
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), {
+      guestApi: fakeGuestApi(),
+      locale: 'de',
+    })
+
+    expect(await screen.findByText(de.guest.commentWarning)).toBeVisible()
+  })
+
+  it('shows the answer of the owner with its own mark and no delete', async () => {
+    const guestApi = fakeGuestApi({
+      list: () =>
+        Promise.resolve(
+          aGuestList({
+            wishes: [
+              aGuestWish({
+                comments: [
+                  aGuestComment({ id: 2, author: '', body: 'Which colour?', mine: true }),
+                  aGuestComment({ id: 3, author: 'Alice', body: 'Blue', from_owner: true }),
+                ],
+              }),
+            ],
+          }),
+        ),
+    })
+    await open(guestApi)
+
+    expect(screen.getByText('Blue')).toBeVisible()
+    expect(screen.getByText(en.guest.fromOwner)).toBeVisible()
+    expect(screen.getAllByRole('button', { name: /Delete the comment/ })).toHaveLength(1)
   })
 })
 

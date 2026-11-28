@@ -144,8 +144,13 @@ function day(createdAt: string): string {
       <ul v-else class="flex flex-col gap-3">
         <li v-for="comment in wish.comments" :key="comment.id" class="flex flex-col gap-1">
           <div class="flex flex-wrap items-center gap-2 text-text-muted">
-            <span class="font-medium text-text">{{ writer(comment.author) }}</span>
-            <GovueBadge v-if="comment.mine" kind="info">{{ t('guest.you') }}</GovueBadge>
+            <span v-if="!comment.from_owner" class="font-medium text-text">{{
+              writer(comment.author)
+            }}</span>
+            <GovueBadge v-if="comment.from_owner" kind="success">
+              {{ t('guest.fromOwner') }}
+            </GovueBadge>
+            <GovueBadge v-else-if="comment.mine" kind="info">{{ t('guest.you') }}</GovueBadge>
             <span>{{ day(comment.created_at) }}</span>
           </div>
           <p class="whitespace-pre-line">{{ comment.body }}</p>
@@ -163,6 +168,10 @@ function day(createdAt: string): string {
       </ul>
 
       <form class="flex flex-col gap-3" @submit.prevent="send">
+        <div role="note" class="rounded-md border border-warning-text bg-warning-subtle p-3">
+          <p class="font-semibold text-warning-text">{{ t('guest.commentWarning') }}</p>
+          <p class="text-text-muted">{{ t('guest.commentNote') }}</p>
+        </div>
         <GovueField :label="t('guest.commentBody')" :error="fieldError('body')">
           <GovueTextarea v-model="body" :rows="3" :maxlength="2000" />
         </GovueField>
@@ -173,7 +182,6 @@ function day(createdAt: string): string {
         >
           <GovueInput v-model="author" autocomplete="nickname" />
         </GovueField>
-        <p class="text-text-muted">{{ t('guest.commentNote') }}</p>
         <div>
           <GovueButton type="submit" :loading="busy">{{ t('guest.commentSend') }}</GovueButton>
         </div>

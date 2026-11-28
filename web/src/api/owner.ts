@@ -6,7 +6,9 @@ import { inject, type InjectionKey } from 'vue'
 
 import { sharedAuth, type Auth } from './auth'
 import type {
+  CommentList,
   Direction,
+  OwnerComment,
   List,
   ListDetail,
   ListOverview,
@@ -35,6 +37,10 @@ export interface OwnerApi {
   deleteWish(id: number): Promise<void>
   moveWish(id: number, direction: Direction): Promise<void>
   relocateWish(id: number, listId: number): Promise<Wish>
+  /** The comments the guests left on a wish and the owner's answers, oldest first. */
+  comments(wishId: number): Promise<CommentList>
+  /** Answers a guest's comment. Only that guest sees the answer. */
+  reply(commentId: number, body: string): Promise<OwnerComment>
   /**
    * Reads a product page on the server. A page it cannot read is fetched: false with a coarse
    * reason, not an error.
@@ -72,6 +78,8 @@ export function createOwnerApi(client: ApiClient, upload: Auth['upload']): Owner
     deleteWish: (id) => client.del(`${base}/wishes/${id}`),
     moveWish: (id, direction) => client.post(`${base}/wishes/${id}/move`, { direction }),
     relocateWish: (id, listId) => client.put(`${base}/wishes/${id}/list`, { list_id: listId }),
+    comments: (wishId) => client.get(`${base}/wishes/${wishId}/comments`),
+    reply: (commentId, body) => client.post(`${base}/comments/${commentId}/reply`, { body }),
     previewLink: (url) => client.post(`${base}/link-preview`, { url }),
     uploadPicture: (id, file) => upload(`${base}/wishes/${id}/picture`, file),
     deletePicture: (id) => client.del(`${base}/wishes/${id}/picture`),
