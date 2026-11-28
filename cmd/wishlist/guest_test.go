@@ -66,7 +66,7 @@ var (
 	requestID = regexp.MustCompile(`"request_id":"[^"]*"`)
 )
 
-func guestRig(t *testing.T) (rig, *ownertest.Fake) {
+func guestRig(t *testing.T) rig {
 	t.Helper()
 	c := &clock{t: time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)}
 	fake := ownertest.New()
@@ -83,12 +83,12 @@ func guestRig(t *testing.T) (rig, *ownertest.Fake) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rig{h: h, clock: c, owner: fake}, fake
+	return rig{h: h, clock: c, owner: fake}
 }
 
 func TestAGuestReadsASharedListWithoutALoginAndIsRecognisedAgain(t *testing.T) {
 	t.Parallel()
-	r, _ := guestRig(t)
+	r := guestRig(t)
 	owner1 := newBrowser(t, r.h)
 	r.register(t, owner1, testLogin)
 	csrf := owner1.token()
@@ -144,7 +144,7 @@ func TestAGuestReadsASharedListWithoutALoginAndIsRecognisedAgain(t *testing.T) {
 
 func TestUnknownRevokedAndMalformedTokensAreOneAnswerThroughTheWholeHandler(t *testing.T) {
 	t.Parallel()
-	r, _ := guestRig(t)
+	r := guestRig(t)
 	o := newBrowser(t, r.h)
 	r.register(t, o, testLogin)
 	csrf := o.token()
