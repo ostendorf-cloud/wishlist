@@ -21,7 +21,8 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // memory by web/src/api/auth.ts, and the rate limiters of internal/auth and
 // internal/webapp, and the guest cookie __Host-guest of internal/guest
 // (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
-// value reaches the store). The sign in through an identity provider (internal/auth/oidc.go,
+// value reaches the store), and the guest delivery of an uploaded wish
+// picture (internal/guest/picture.go: no cookie, no write). The sign in through an identity provider (internal/auth/oidc.go,
 // internal/auth/AGENTS.md): the cookie __Host-login (govue session.Codec, 10
 // minutes), the table owner_identities (issuer, subject, migration 0003), the
 // scopes of govue's oidc.DefaultScopes, the provider's username or email and
@@ -273,9 +274,10 @@ const { locale } = useLanguage()
       <p>
         Ist das Hochladen von Bildern eingerichtet, können Sie zu einem Wunsch ein Bild von Ihrem
         Gerät hochladen (PNG, JPEG, GIF oder WebP, höchstens 5 MiB). Der Server prüft die Bytes,
-        speichert das Bild in einem Objektspeicher und liefert es nur Ihnen über diese Website aus.
-        Der Dateiname wird nicht gespeichert. Das Bild bleibt unverändert, Angaben im Bild selbst,
-        etwa Aufnahmeort oder Kameradaten, bleiben also erhalten. Die Adresse eines Bildes aus einem
+        speichert das Bild in einem Objektspeicher und liefert es über diese Website aus, an Sie und
+        an die Gäste einer geteilten Liste, zu der der Wunsch gehört (siehe unten). Der Dateiname
+        wird nicht gespeichert. Das Bild bleibt unverändert, Angaben im Bild selbst, etwa
+        Aufnahmeort oder Kameradaten, bleiben also erhalten. Die Adresse eines Bildes aus einem
         früheren Import wird beim Hochladen entfernt. Das Bild bleibt, bis Sie es ersetzen oder
         entfernen oder den Wunsch oder die Liste löschen.
       </p>
@@ -306,6 +308,11 @@ const { locale } = useLanguage()
         des Eigentümers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür nicht nötig, und
         eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um dem Eigentümer einer Liste
         diese Liste unter seinem eigenen Link nicht zu zeigen.
+      </p>
+      <p>
+        Hat der Eigentümer zu einem Wunsch ein Bild hochgeladen, liefert der Server dieses Bild an
+        jeden aus, der den Link der Liste kennt. Der Abruf eines Bildes setzt kein Cookie und
+        schreibt nichts in die Datenbank.
       </p>
       <p>
         Damit der Server Sie bei einem späteren Besuch wiedererkennt, setzt er beim Öffnen einer
@@ -563,10 +570,11 @@ const { locale } = useLanguage()
       <p>
         If picture upload is set up, you can upload a picture from your device for a wish (PNG,
         JPEG, GIF or WebP, 5 MiB at most). The server checks the bytes, stores the picture in an
-        object store and delivers it only to you, through this website. The file name is not stored.
-        The picture is kept unchanged, so details inside it, such as the place or the camera data,
-        stay. The address of a picture from an earlier import is removed when you upload. The
-        picture stays until you replace or remove it or delete the wish or the list.
+        object store and delivers it through this website, to you and to the guests of a shared list
+        that holds the wish (see below). The file name is not stored. The picture is kept unchanged,
+        so details inside it, such as the place or the camera data, stay. The address of a picture
+        from an earlier import is removed when you upload. The picture stays until you replace or
+        remove it or delete the wish or the list.
       </p>
       <p>
         If the fetch fails, the server writes one line to its log with the host name from the link
@@ -591,6 +599,11 @@ const { locale } = useLanguage()
         shows the list with its wishes: title, occasion, date, greeting, the name of the owner and
         the details of the wishes. No sign in is needed for it, and a signed in session is read on
         that page only to keep the owner of a list from seeing that list under their own link.
+      </p>
+      <p>
+        If the owner has uploaded a picture for a wish, the server delivers that picture to anyone
+        who knows the link of the list. Fetching a picture sets no cookie and writes nothing to the
+        database.
       </p>
       <p>
         So that the server can recognise you on a later visit, it sets the cookie __Host-guest when
