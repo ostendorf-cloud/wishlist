@@ -46,6 +46,7 @@ export function aWish(overrides: Partial<Wish> = {}): Wish {
     price_cents: null,
     currency: 'EUR',
     image_url: '',
+    has_picture: false,
     priority: 1,
     quantity: 1,
     group_gift: false,
@@ -77,6 +78,8 @@ export function fakeApi(
     deleteWish: vi.fn().mockResolvedValue(undefined),
     moveWish: vi.fn().mockResolvedValue(undefined),
     relocateWish: vi.fn().mockResolvedValue(aWish({ list_id: 2 })),
+    uploadPicture: vi.fn().mockResolvedValue(aWish({ has_picture: true })),
+    deletePicture: vi.fn().mockResolvedValue(undefined),
     previewLink: vi.fn().mockResolvedValue({
       fetched: false,
       reason: 'nothing_found',
@@ -122,6 +125,7 @@ export function aGuestWish(overrides: Partial<GuestWish> = {}): GuestWish {
     priority: 1,
     quantity: 1,
     group_gift: false,
+    has_picture: false,
     open: 1,
     mine: false,
     ...overrides,
@@ -161,6 +165,7 @@ export function fakeAuth(
   client: { get: Mock; post: Mock; put: Mock; patch: Mock; del: Mock }
   refresh: Mock
   signOut: Mock
+  upload: Mock
 } {
   const state = reactive<AuthState>({
     loaded: true,
@@ -181,6 +186,7 @@ export function fakeAuth(
       del: vi.fn(),
     },
     refresh: vi.fn().mockResolvedValue(undefined),
+    upload: vi.fn(),
     signOut: vi.fn().mockImplementation(() => {
       state.signedIn = false
       return Promise.resolve('')

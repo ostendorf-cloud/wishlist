@@ -4,7 +4,7 @@
 import type { ApiClient } from '@ostendorf-cloud/govue'
 import { inject, type InjectionKey } from 'vue'
 
-import { sharedAuth } from './auth'
+import { sharedAuth, type Auth } from './auth'
 import type {
   Direction,
   List,
@@ -40,13 +40,21 @@ export interface OwnerApi {
    * reason, not an error.
    */
   previewLink(url: string): Promise<LinkPreview>
+  /**
+   * Stores a file as the wish's picture and answers the wish. The server finds
+   * the type from the bytes, and it refuses a file that is not an image or is
+   * over 5 MiB. A server without an object store answers 404.
+   */
+  uploadPicture(id: number, file: Blob): Promise<Wish>
+  /** Removes the wish's picture. A wish without one answers the same. */
+  deletePicture(id: number): Promise<void>
 }
 
 export const ownerApiKey: InjectionKey<OwnerApi> = Symbol('owner-api')
 
 const base = '/owner'
 
-export function createOwnerApi(client: ApiClient): OwnerApi {
+export function createOwnerApi(client: ApiClient, upload: Auth['upload']): OwnerApi {
   const query = (archived?: boolean) => (archived ? { archived: true } : undefined)
   return {
     lists: (options) => client.get(`${base}/lists`, { query: query(options?.archived) }),
@@ -65,12 +73,15 @@ export function createOwnerApi(client: ApiClient): OwnerApi {
     moveWish: (id, direction) => client.post(`${base}/wishes/${id}/move`, { direction }),
     relocateWish: (id, listId) => client.put(`${base}/wishes/${id}/list`, { list_id: listId }),
     previewLink: (url) => client.post(`${base}/link-preview`, { url }),
+    uploadPicture: (id, file) => upload(`${base}/wishes/${id}/picture`, file),
+    deletePicture: (id) => client.del(`${base}/wishes/${id}/picture`),
   }
 }
 
 /** The client of the running app: same origin, the session cookie, the session's token. */
 export function createDefaultOwnerApi(): OwnerApi {
-  return createOwnerApi(sharedAuth().client)
+  const auth = sharedAuth()
+  return createOwnerApi(auth.client, auth.upload)
 }
 
 let shared: OwnerApi | undefined

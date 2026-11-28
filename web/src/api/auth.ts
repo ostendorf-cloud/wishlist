@@ -52,6 +52,52 @@ export interface Auth {
    * to end the provider's own session, or '' when there is nothing more to do.
    */
   signOut(): Promise<string>
+  /**
+   * PUTs a file as the raw body of the request, which the JSON client cannot
+   * do. The session cookie, the CSRF token and the error mapping are the
+   * client's: a refusal is thrown as the same ApiError.
+   */
+  upload: <T>(path: string, file: Blob) => Promise<T>
+}
+
+/** An upload may carry 5 MiB over a slow line, so it gets more time than a JSON call. */
+const uploadTimeoutMs = 60_000
+
+/**
+ * A client for raw bodies. govue's client always JSON encodes a body, so the
+ * file travels as a claim ticket: the client is handed a random string, and
+ * this fetch swaps the string for the file just before the request leaves.
+ */
+function createUploader(
+  base: { csrfToken: () => string | undefined; onUnauthenticated: () => void },
+  doFetch: typeof globalThis.fetch,
+): <T>(path: string, file: Blob) => Promise<T> {
+  const waiting = new Map<string, Blob>()
+  const client = createClient({
+    baseUrl: '/api/v1',
+    timeoutMs: uploadTimeoutMs,
+    ...base,
+    fetch: (input, init) => {
+      const ticket = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null
+      const file = typeof ticket === 'string' ? waiting.get(ticket) : undefined
+      if (!file) {
+        return Promise.reject(new TypeError('an upload has no file'))
+      }
+      waiting.delete(ticket as string)
+      const headers = { ...(init?.headers as Record<string, string>) }
+      headers['Content-Type'] = file.type || 'application/octet-stream'
+      return doFetch(input, { ...init, headers, body: file })
+    },
+  })
+  return async <T>(path: string, file: Blob): Promise<T> => {
+    const ticket = crypto.randomUUID()
+    waiting.set(ticket, file)
+    try {
+      return await client.put<T>(path, ticket)
+    } finally {
+      waiting.delete(ticket)
+    }
+  }
 }
 
 export const authKey: InjectionKey<Auth> = Symbol('auth')
@@ -82,9 +128,15 @@ export function createAuth(options: { fetch?: typeof globalThis.fetch } = {}): A
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
 
+  const upload = createUploader(
+    { csrfToken: () => token, onUnauthenticated: forget },
+    options.fetch ?? globalThis.fetch.bind(globalThis),
+  )
+
   return {
     state,
     client,
+    upload,
     async refresh() {
       try {
         const info = await client.get<SessionInfo>('/account/session')

@@ -22,7 +22,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
+import { ownerPictureUrl } from '../api/pictures'
 import type { Direction, List, Wish } from '../api/types'
+import WishPicture from '../components/WishPicture.vue'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
 import { useText, type MessageKey } from '../i18n'
 
@@ -350,6 +352,11 @@ function forWish(action: MessageKey, wish: Wish): string {
         <li v-for="(wish, index) in wishes" :key="wish.id">
           <GovueCard as="article" :title="wish.title">
             <div class="flex flex-col gap-2">
+              <WishPicture
+                v-if="wish.has_picture"
+                :src="ownerPictureUrl(wish.id)"
+                :title="wish.title"
+              />
               <p v-if="wish.description" class="text-text-muted">{{ wish.description }}</p>
               <p v-if="shopAndPrice(wish)" class="text-text-muted">{{ shopAndPrice(wish) }}</p>
               <a

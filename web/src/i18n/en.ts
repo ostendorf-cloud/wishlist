@@ -171,6 +171,9 @@ export const en = {
     // The accessible name of a button on a wish: its visible text first, so the
     // name contains what is on screen, then the wish it acts on.
     forWish: '{action}: {title}',
+    // The alternative text of a wish's picture. The owner wrote the title, and the
+    // picture itself has no description.
+    pictureAlt: 'Picture of {title}',
   },
 
   listForm: {
@@ -204,6 +207,19 @@ export const en = {
     importNothingNewMessage:
       'No empty field got a value from that page. Fields that already hold text were left as they are.',
     importFailed: 'Could not read that page',
+    picture: 'Picture',
+    pictureHint:
+      'PNG, JPEG, GIF or WebP, up to 5 MB. The picture is stored on this site. You and the guests of a shared list can see it.',
+    pictureAfterSave: 'Save the wish first. Then you can add a picture.',
+    pictureWorking: 'Working on the picture',
+    pictureRemove: 'Remove the picture',
+    pictureSaved: 'Picture saved',
+    pictureRemoved: 'Picture removed',
+    pictureTooLarge: 'That picture is too large. The limit is 5 MB.',
+    pictureInvalid: 'That file is not a supported picture. Use PNG, JPEG, GIF or WebP.',
+    pictureEmpty: 'That file is empty.',
+    pictureUnavailable:
+      'The picture could not be stored. This site may not store pictures, or the wish is gone.',
     // One text per reason of the server's closed set. nothing_found is the
     // page that was read and held nothing usable: it keeps importNothing as
     // its title.

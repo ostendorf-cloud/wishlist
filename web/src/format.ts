@@ -111,6 +111,39 @@ export function fieldErrorKey(code: string | undefined): MessageKey | undefined 
 }
 
 /**
+ * The key of the words for a picture that was refused: by the check in the
+ * page ('invalid' or 'too_long') or by the server, whose field code sits under
+ * `picture`. A 404 on an upload means pictures are off, or the wish is gone.
+ */
+export function pictureErrorKey(problem: unknown): MessageKey {
+  let code: string | undefined = typeof problem === 'string' ? problem : undefined
+  if (isApiError(problem)) {
+    code = problem.details.picture
+    if (code === undefined) {
+      if (problem.code === ErrorCode.requestTooLarge) {
+        code = 'too_long'
+      } else if (problem.code === ErrorCode.unsupportedMediaType) {
+        code = 'invalid'
+      } else if (problem.code === ErrorCode.notFound) {
+        return 'wishForm.pictureUnavailable'
+      } else {
+        return errorKey(problem.code)
+      }
+    }
+  }
+  switch (code) {
+    case 'too_long':
+      return 'wishForm.pictureTooLarge'
+    case 'invalid':
+      return 'wishForm.pictureInvalid'
+    case 'required':
+      return 'wishForm.pictureEmpty'
+    default:
+      return 'errors.generic'
+  }
+}
+
+/**
  * The key of the words for a reason an import found nothing. A reason this
  * build does not know gets the text of a failed import.
  */

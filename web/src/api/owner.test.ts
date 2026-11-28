@@ -4,6 +4,7 @@
 import { createClient } from '@ostendorf-cloud/govue'
 import { describe, expect, it } from 'vitest'
 
+import { createAuth } from './auth'
 import { createOwnerApi } from './owner'
 import type { ListRequest, WishRequest } from './types'
 
@@ -33,9 +34,55 @@ function recorded(status = 200, payload: unknown = {}) {
           }),
     )
   }
-  const api = createOwnerApi(createClient({ fetch, csrfToken: () => 'token-1' }))
+  const upload = () => Promise.reject(new Error('this recorder has no upload'))
+  const api = createOwnerApi(createClient({ fetch, csrfToken: () => 'token-1' }), upload)
   return { api, seen }
 }
+
+interface SeenUpload {
+  method: string
+  url: string
+  body: unknown
+  headers: Record<string, string>
+  credentials: RequestCredentials | undefined
+}
+
+/**
+ * The owner API over the real auth, so an upload goes through the same client
+ * as every other call. The first request is the session read that hands out the
+ * CSRF token.
+ */
+async function uploading(answer: (url: string) => Response) {
+  const seen: SeenUpload[] = []
+  const fetch = (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const path = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
+    if (path.endsWith('/account/session')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ signed_in: true, login: 'a@b.invalid', csrf_token: 'token-9' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+    }
+    seen.push({
+      method: init?.method ?? 'GET',
+      url: path,
+      body: init?.body,
+      headers: { ...(init?.headers as Record<string, string>) },
+      credentials: init?.credentials,
+    })
+    return Promise.resolve(answer(path))
+  }
+  const auth = createAuth({ fetch })
+  await auth.refresh()
+  return { api: createOwnerApi(auth.client, auth.upload), seen }
+}
+
+const json = (status: number, payload: unknown) =>
+  new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
 
 const listBody: ListRequest = {
   title: 'Birthday',
@@ -78,6 +125,7 @@ describe('owner api', () => {
     await api.moveWish(4, 'up')
     await api.relocateWish(4, 7)
     await api.previewLink('https://shop.example/p/1')
+    await api.deletePicture(4)
 
     expect(seen.map((s) => [s.method, s.url, s.body])).toEqual([
       ['GET', '/api/v1/owner/lists', undefined],
@@ -98,7 +146,73 @@ describe('owner api', () => {
       ['POST', '/api/v1/owner/wishes/4/move', { direction: 'up' }],
       ['PUT', '/api/v1/owner/wishes/4/list', { list_id: 7 }],
       ['POST', '/api/v1/owner/link-preview', { url: 'https://shop.example/p/1' }],
+      ['DELETE', '/api/v1/owner/wishes/4/picture', undefined],
     ])
+  })
+
+  describe('picture upload', () => {
+    const png = () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+
+    it('puts the file itself, with the session cookie and the CSRF token', async () => {
+      const { api, seen } = await uploading(() => json(200, { id: 4, has_picture: true }))
+      const file = png()
+
+      await expect(api.uploadPicture(4, file)).resolves.toMatchObject({ has_picture: true })
+
+      expect(seen).toHaveLength(1)
+      expect(seen[0]).toMatchObject({
+        method: 'PUT',
+        url: '/api/v1/owner/wishes/4/picture',
+        credentials: 'same-origin',
+      })
+      // The raw file, not a JSON string of it.
+      expect(seen[0]?.body).toBe(file)
+      expect(seen[0]?.headers['X-CSRF-Token']).toBe('token-9')
+      expect(seen[0]?.headers['Content-Type']).toBe('image/png')
+    })
+
+    it('hands every upload its own file when two are in flight', async () => {
+      const { api, seen } = await uploading(() => json(200, { has_picture: true }))
+      const first = png()
+      const second = new Blob(['x'], { type: 'image/gif' })
+
+      await Promise.all([api.uploadPicture(4, first), api.uploadPicture(5, second)])
+
+      const byUrl = Object.fromEntries(seen.map((s) => [s.url, s.body]))
+      expect(byUrl['/api/v1/owner/wishes/4/picture']).toBe(first)
+      expect(byUrl['/api/v1/owner/wishes/5/picture']).toBe(second)
+    })
+
+    it('throws the refusal of the server with its field code', async () => {
+      const { api } = await uploading(() =>
+        json(400, {
+          error: {
+            code: 'invalid_argument',
+            message: 'bad',
+            details: { picture: 'invalid' },
+            request_id: 'r2',
+          },
+        }),
+      )
+
+      await expect(api.uploadPicture(4, png())).rejects.toMatchObject({
+        code: 'invalid_argument',
+        status: 400,
+        details: { picture: 'invalid' },
+        requestId: 'r2',
+      })
+    })
+
+    it('throws the not found of a server without pictures', async () => {
+      const { api } = await uploading(() =>
+        json(404, { error: { code: 'not_found', message: 'not found', request_id: 'r3' } }),
+      )
+
+      await expect(api.uploadPicture(4, png())).rejects.toMatchObject({
+        code: 'not_found',
+        status: 404,
+      })
+    })
   })
 
   it('never names an owner, in a body or in a query', async () => {
