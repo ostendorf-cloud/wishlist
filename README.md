@@ -74,7 +74,8 @@ client secret the login page offers the own account only.
 - Register `SITE_URL/api/v1/account/oidc/callback` as the redirect URL at the provider.
 - Register `SITE_URL/login` as the post logout redirect URL.
 - The owner row is matched by the issuer and the subject, never by the email address.
-- A signed in owner links an identity from the list page. Two accounts never merge by email.
+- A signed in owner can link an identity through the API (`POST oidc/link`) only. No page starts
+  it until the account settings page exists. Two accounts never merge by email.
 - An unknown identity creates a new owner only while `REGISTRATION_OPEN` is `true`.
 
 ## Page view counting

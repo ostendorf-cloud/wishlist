@@ -128,7 +128,8 @@ Register these two URLs at the provider, with `<siteUrl>` as set in `config.site
 - Post logout redirect URL: `<siteUrl>/login`
 
 A new owner is created from an unknown OIDC identity only while `auth.registrationOpen` is
-`true`. An owner who signed in with the own account links an identity from the list page, so a
+`true`. An owner who signed in with the own account can link an identity through the API
+(`POST oidc/link`) only, because no page starts it until the account settings page exists. A
 known identity signs in as that owner afterwards.
 
 ### Replicas

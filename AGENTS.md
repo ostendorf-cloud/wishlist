@@ -232,7 +232,8 @@ the same owners row.
   must never see the login.
 - Unconfirmed accounts: every signup first deletes the owners from a local registration (subject
   `local:%`) whose TOTP counter is still 0, that are older than 24 hours and that have no list
-  (`lists` is the only table besides `owner_credentials` that references `owners`). Two
+  (`lists`, `owner_credentials` and `owner_identities` are the tables that reference `owners`;
+  an unconfirmed account cannot sign in, so it has no identity). Two
   statements in `AccountStore.CreateAccount`, in the same transaction as the insert: a `select
   ... for update of c` of the candidates, ordered by id, then a delete by id. A single delete
   with a subquery could race a concurrent confirm on READ COMMITTED. A login that was never

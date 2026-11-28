@@ -209,9 +209,11 @@ const { locale } = useLanguage()
         Die Sitzung im Arbeitsspeicher des Servers enthält bei dieser Anmeldung zusätzlich den
         Benutzernamen oder, falls er fehlt, die E-Mail-Adresse, die der Anbieter übermittelt, und
         das ID-Token des Anbieters. Das ID-Token dient allein dazu, dem Anbieter beim Abmelden
-        mitzuteilen, welche Anmeldung endet. Es gelangt nie in Ihren Browser. Beim Abmelden entfernt
-        der Server die Sitzung, und Ihr Browser wird zur Abmeldeseite des Anbieters weitergeleitet,
-        soweit dieser eine hat. Die Abmeldung beim Anbieter selbst liegt in dessen Verantwortung.
+        mitzuteilen, welche Anmeldung endet. Es gelangt nur beim Abmelden in Ihren Browser, und zwar
+        als Teil der Abmelde-Adresse des Anbieters (Parameter id_token_hint). Ihr Browser sendet es
+        an die Abmeldeseite des Anbieters, soweit dieser eine hat, und wir speichern es dort nicht.
+        Beim Abmelden entfernt der Server die Sitzung. Die Abmeldung beim Anbieter selbst liegt in
+        dessen Verantwortung.
       </p>
       <p>
         Für die Routen zum Registrieren, Bestätigen und Anmelden begrenzt der Server die Versuche
@@ -448,10 +450,11 @@ const { locale } = useLanguage()
       <p>
         For this sign in, the session in the memory of the server also holds the username or, if
         missing, the email address that the provider sends, and the ID token of the provider. The ID
-        token serves only to tell the provider at sign out which sign in ends. It never reaches your
-        browser. At sign out the server removes the session, and your browser is sent to the sign
-        out page of the provider, where the provider has one. Signing out at the provider itself is
-        the provider's responsibility.
+        token serves only to tell the provider at sign out which sign in ends. It reaches your
+        browser only at sign out, as part of the sign out address of the provider (the parameter
+        id_token_hint). Your browser sends it to the sign out page of the provider, where the
+        provider has one, and we do not store it there. At sign out the server removes the session.
+        Signing out at the provider itself is the provider's responsibility.
       </p>
       <p>
         For the routes to register, confirm and sign in, the server limits attempts in several ways:

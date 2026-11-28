@@ -47,7 +47,9 @@ token checks are govue's. The code is `oidc.go`, mounted by `Auth.Mount`.
 - Failures end in the SPA, never in a JSON body: a sign in at `/login?error=oidc`, a link at
   `/lists?oidc=link-failed`. A sign in has one answer for every reason.
 - A session from the provider keeps the ID token in its server side data, only to send
-  `id_token_hint` to the end session endpoint. It never reaches the browser.
+  `id_token_hint` to the end session endpoint. It reaches the browser once, at sign out:
+  `POST oidc/logout` answers the end session URL, which carries the token as `id_token_hint`,
+  and the SPA navigates there. Nothing stores it in the browser.
 
 ## Tests
 
