@@ -337,7 +337,9 @@ form fields as plain text.
 - Only the ports 80 and 443 are allowed, and only `http` and `https` (case insensitive). A link
   with credentials is refused. No proxy is used, keep alive is off.
 - Limits: 3 redirects (every hop is checked again), 8 seconds for the whole fetch, 2 MiB of body
-  counted after decompression, 64 KiB of response headers. Content type must be HTML.
+  counted after decompression, 64 KiB of response headers. Content type must be HTML. The owner
+  kept the 8 seconds and the 2 MiB on 2026-11-28: a slow or large shop page is a failed import,
+  and the form stays usable by hand. Change them only with real shop captures at hand.
 - Extraction order: JSON-LD `Product`, then Open Graph and meta tags, then the document title.
   A price is kept only together with a currency and comes from one source as a whole. A zero,
   negative, unreadable or too large price is dropped. A price without a currency is dropped
