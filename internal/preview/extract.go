@@ -316,9 +316,10 @@ func cleanTitle(s string, maxRunes int) string {
 }
 
 // isTitleMarker is a pictograph, the joiner and selector that build an emoji,
-// or a space.
+// or a space. The joiner (U+200D) and the selector (U+FE0F) are invisible, so
+// they are written as escapes.
 func isTitleMarker(r rune) bool {
-	return unicode.Is(unicode.So, r) || r == '‍' || r == '️' || unicode.IsSpace(r)
+	return unicode.Is(unicode.So, r) || r == '\U0000200d' || r == '\U0000fe0f' || unicode.IsSpace(r)
 }
 
 func cut(s string, maxRunes int) string {
