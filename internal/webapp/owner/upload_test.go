@@ -374,8 +374,10 @@ func TestGetPicture_IsTheOwnersAlone(t *testing.T) {
 	if none.Code != http.StatusNotFound {
 		t.Errorf("no picture = %d, want 404", none.Code)
 	}
-	if bad := w.do(t, call{method: "GET", path: "/wishes/abc/picture", owner: alice}); bad.Code != http.StatusNotFound {
-		t.Errorf("malformed id = %d, want 404", bad.Code)
+	bad := w.do(t, call{method: "GET", path: "/wishes/abc/picture", owner: alice})
+	if bad.Code != http.StatusNotFound || bad.Body.String() != missing.Body.String() {
+		t.Errorf("malformed id = %d %q, missing = %d %q, want the same refusal",
+			bad.Code, bad.Body, missing.Code, missing.Body)
 	}
 }
 
