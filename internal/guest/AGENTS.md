@@ -69,8 +69,9 @@ add a key and nothing a random key does not already give.
 - Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
   guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
   (list closed for reserving), `group_gift` (the pledge flow is not built, so a group gift
-  cannot be taken) and `comment_limit` (below). The reasons are listed in `web/src/api/codes.json` (`conflicts`), and
-  `owner/codes_test.go` keeps them equal to the `reason*` constants.
+  cannot be taken) and `comment_limit` (below). The reasons are listed in
+  `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps them equal to the
+  `reason*` constants.
 - Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
   within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
   comments of that key on that list. Over it the answer is 409 `conflict` with reason
