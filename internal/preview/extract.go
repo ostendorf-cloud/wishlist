@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/url"
 	"strings"
+	"unicode"
 )
 
 // Caps for everything that leaves this package. A page may claim any length.
@@ -56,7 +57,7 @@ func Extract(base *url.URL, document []byte) Result {
 	product, hasProduct := productFromJSONLD(m.jsonld)
 
 	r := Result{
-		Title:       clean(pick(product.name, m.ogTitle, m.twitterTitle, m.documentTitle), maxTitleRunes),
+		Title:       cleanTitle(pick(product.name, m.ogTitle, m.twitterTitle, m.documentTitle), maxTitleRunes),
 		Description: clean(pick(product.description, m.ogDescription, m.twitterDescription, m.metaDescription), maxDescriptionRunes),
 		Shop:        clean(pick(m.ogSiteName, hostOf(base)), maxShopRunes),
 	}
@@ -300,7 +301,27 @@ func text(s string) string {
 
 // clean is text, cut at maxRunes.
 func clean(s string, maxRunes int) string {
+	return cut(text(s), maxRunes)
+}
+
+// cleanTitle is clean for a title, without the promotion marker some shops put
+// in front of the name in their Open Graph title, such as a megaphone. A title
+// that is nothing but symbols is kept as it is.
+func cleanTitle(s string, maxRunes int) string {
 	s = text(s)
+	if rest := strings.TrimLeftFunc(s, isTitleMarker); rest != "" {
+		s = rest
+	}
+	return cut(s, maxRunes)
+}
+
+// isTitleMarker is a pictograph, the joiner and selector that build an emoji,
+// or a space.
+func isTitleMarker(r rune) bool {
+	return unicode.Is(unicode.So, r) || r == '‍' || r == '️' || unicode.IsSpace(r)
+}
+
+func cut(s string, maxRunes int) string {
 	if r := []rune(s); len(r) > maxRunes {
 		return strings.TrimSpace(string(r[:maxRunes]))
 	}

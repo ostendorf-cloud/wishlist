@@ -254,6 +254,26 @@ func TestExtract(t *testing.T) {
 			want: want{title: "<img src=x onerror=alert(1)>", shop: "example-shop.test"},
 		},
 		{
+			name: "a promotion marker in front of the title is dropped",
+			doc:  `<meta property="og:title" content="📢 Studio Monitor">`,
+			want: want{title: "Studio Monitor", shop: "example-shop.test"},
+		},
+		{
+			name: "an emoji with a selector and a joiner in front of the title is dropped",
+			doc:  `<meta property="og:title" content="&#128104;&#8205;&#127908;&#65039; Microphone &amp; Stand">`,
+			want: want{title: "Microphone & Stand", shop: "example-shop.test"},
+		},
+		{
+			name: "a symbol inside the title stays",
+			doc:  `<meta property="og:title" content="Studio Monitor 📢 Sale">`,
+			want: want{title: "Studio Monitor 📢 Sale", shop: "example-shop.test"},
+		},
+		{
+			name: "a title of nothing but symbols stays",
+			doc:  `<meta property="og:title" content="📢">`,
+			want: want{title: "📢", shop: "example-shop.test"},
+		},
+		{
 			name: "a page that says nothing",
 			doc:  `<html><body><p>hello</p></body></html>`,
 			want: want{shop: "example-shop.test"},
