@@ -23,6 +23,30 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
 )
 
+func TestLogPictureUploadOnNamesTheStoreAndNeverTheKeys(t *testing.T) {
+	t.Parallel()
+
+	const accessKey, secretKey = "dummy-access-key-not-real", "dummy-secret-key-not-real"
+	store := config.ObjectStore{
+		Endpoint: "http://s3.example.invalid:8333", Region: "ac1", Bucket: "wishlist",
+		AccessKey: accessKey, SecretKey: secretKey,
+	}
+	var buf bytes.Buffer
+	logPictureUploadOn(slog.New(slog.NewJSONHandler(&buf, nil)), store.Endpoint, store.Region, store.Bucket)
+
+	out := buf.String()
+	for _, want := range []string{store.Endpoint, store.Region, store.Bucket} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log line %q lacks %q", out, want)
+		}
+	}
+	for _, secret := range []string{accessKey, secretKey} {
+		if strings.Contains(out, secret) {
+			t.Errorf("log line %q contains a key", out)
+		}
+	}
+}
+
 // A missed shutdown deadline is a warning and no failure. Other errors pass.
 func TestCloseResult(t *testing.T) {
 	t.Parallel()

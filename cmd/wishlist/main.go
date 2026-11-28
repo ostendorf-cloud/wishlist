@@ -102,7 +102,7 @@ func run() error {
 			return fmt.Errorf("wishlist: %w", err)
 		}
 		pictures = client
-		logger.Info("picture upload is on", "object_store", cfg.ObjectStore)
+		logPictureUploadOn(logger, cfg.ObjectStore.Endpoint, cfg.ObjectStore.Region, cfg.ObjectStore.Bucket)
 	} else {
 		logger.Info("picture upload is off: OBJECT_STORE_ENDPOINT is not set")
 	}
@@ -255,6 +255,16 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		Dist:           dist,
 		Logger:         logger,
 	}, nil
+}
+
+// logPictureUploadOn names where pictures go. It takes the three plain fields
+// and never the config value that holds the keys, so no secret can be on the
+// path to the logger.
+func logPictureUploadOn(logger *slog.Logger, endpoint, region, bucket string) {
+	logger.Info("picture upload is on",
+		"object_store_endpoint", endpoint,
+		"object_store_region", region,
+		"object_store_bucket", bucket)
 }
 
 // buildHandler serves the owner API, the account routes and the embedded SPA
