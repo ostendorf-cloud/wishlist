@@ -7,10 +7,12 @@
 //
 // Three rules shape it, all of them kept honest by tests in this package.
 //
-//   - The token in the path is the only way in. Nothing here reads a session,
-//     so an owner who is signed in is a guest like any other.
-//   - An unknown, a revoked, an archived and a malformed token are one answer,
-//     byte for byte (refusal), and a refusal sets no cookie.
+//   - The token in the path is the only way in. A session is read for one
+//     purpose: the owner of a list is refused on its own link, so the owner
+//     testing the link cannot see what was taken (blindness). Everybody else,
+//     signed in or not, is a guest like any other.
+//   - An unknown, a revoked, an archived, a malformed and an own list token are
+//     one answer, byte for byte (refusal), and a refusal sets no cookie.
 //   - A guest is a random key in a cookie of their own (identity.go). The
 //     store sees a hash of it, never the cookie value.
 //
@@ -52,13 +54,18 @@ type Config struct {
 	// AllowPlainHTTP drops the Secure attribute and the __Host- prefix of the
 	// cookie, for local development over http.
 	AllowPlainHTTP bool
-	Logger         *slog.Logger
+	// Owner says who is signed in on a request, the same resolver the owner API
+	// uses. It is used for one thing: refusing the owner of a list on its own
+	// link. Nil means nobody is ever an owner here.
+	Owner  func(r *http.Request) (ownerID int64, ok bool)
+	Logger *slog.Logger
 }
 
 // API is the guest API.
 type API struct {
 	store  Store
 	plain  bool
+	owner  func(r *http.Request) (int64, bool)
 	logger *slog.Logger
 }
 
@@ -71,14 +78,19 @@ func New(cfg Config) (*API, error) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &API{store: cfg.Store, plain: cfg.AllowPlainHTTP, logger: logger}, nil
+	owner := cfg.Owner
+	if owner == nil {
+		owner = func(*http.Request) (int64, bool) { return 0, false }
+	}
+	return &API{store: cfg.Store, plain: cfg.AllowPlainHTTP, owner: owner, logger: logger}, nil
 }
 
 // Pattern is the ServeMux pattern of the one route.
 const Pattern = "GET " + Prefix + "/lists/{token}"
 
 // Register mounts the routes on mux. wrap is the route chain the wiring owns:
-// the rate limit and the origin check, and no session.
+// the rate limit, the origin check and the session middleware. Only the owner
+// check of readList looks at the session.
 func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	mux.Handle(Pattern, wrap(api.Handle(a.readList)))
 }
@@ -96,6 +108,12 @@ func (a *API) readList(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	// The owner testing their own link is the likeliest way the blindness would
+	// be lost, so the list's owner gets the answer of an unknown token: the same
+	// value, before any key is made, so no cookie and no wish is read.
+	if id, ok := a.owner(r); ok && id == list.OwnerID {
+		return refusal
 	}
 
 	key, returning := a.recognise(r)

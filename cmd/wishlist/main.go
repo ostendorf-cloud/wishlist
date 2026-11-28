@@ -206,7 +206,9 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		api, err := guest.New(guest.Config{
 			Store:          d.guests,
 			AllowPlainHTTP: d.cfg.AllowPlainHTTP,
-			Logger:         logger,
+			// Only to refuse the owner of a list on its own link.
+			Owner:  resolveOwner(signIn),
+			Logger: logger,
 		})
 		if err != nil {
 			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)

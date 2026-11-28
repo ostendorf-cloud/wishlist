@@ -131,11 +131,25 @@ func TestAGuestReadsASharedListWithoutALoginAndIsRecognisedAgain(t *testing.T) {
 		t.Errorf("second visit = %d %s, want returning", rec.Code, rec.Body)
 	}
 
-	// The owner's session does not get an owner view on a guest route: the
-	// answer carries no owner field and the owner is a guest like any other.
+	// The owner of the list is refused on its own link, with the answer of an
+	// unknown token and no guest cookie (blindness).
 	rec = owner1.do(http.MethodGet, path, nil, "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"returning":false`) {
-		t.Errorf("owner on the guest route = %d %s", rec.Code, rec.Body)
+	unknown := owner1.do(http.MethodGet, guest.Prefix+"/lists/"+strings.Repeat("a", 32), nil, "")
+	if rec.Code != http.StatusNotFound || rec.Code != unknown.Code ||
+		requestID.ReplaceAllString(rec.Body.String(), "-") != requestID.ReplaceAllString(unknown.Body.String(), "-") {
+		t.Errorf("owner on the own link = %d %s, want the answer of an unknown token %d %s",
+			rec.Code, rec.Body, unknown.Code, unknown.Body)
+	}
+	if owner1.cookies["guest"] != "" {
+		t.Errorf("the refusal of the owner set a guest cookie: %v", owner1.cookies)
+	}
+
+	// Another signed in owner is a guest like any other.
+	owner2 := newBrowser(t, r.h)
+	r.register(t, owner2, "bob@example.invalid")
+	rec = owner2.do(http.MethodGet, path, nil, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"Birthday"`) {
+		t.Errorf("another owner on the guest route = %d %s", rec.Code, rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), `"archived"`) || strings.Contains(rec.Body.String(), `"shared"`) {
 		t.Errorf("an owner field leaked to the guest route: %s", rec.Body)

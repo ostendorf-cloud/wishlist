@@ -79,7 +79,8 @@ type Config struct {
 // GuestRoutes is what the public handler needs from the guest API. It is an
 // interface so nothing under this directory names the guest side of the store.
 type GuestRoutes interface {
-	// Register mounts the guest routes. wrap is the chain without a session.
+	// Register mounts the guest routes. wrap is the route chain, session
+	// included: the guest API reads it to refuse the owner of a list.
 	Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 }
 
@@ -165,13 +166,11 @@ func Handler(cfg Config) (http.Handler, error) {
 	mux := http.NewServeMux()
 	ownerAPI.Register(mux, route)
 	if cfg.GuestAPI != nil {
-		// The chain of a guest route has no session middleware: the token in
-		// the path is the only way in, and a signed in owner is a guest like
-		// any other. The protector finds no session and applies its origin
-		// check only.
-		cfg.GuestAPI.Register(mux, func(h http.Handler) http.Handler {
-			return middleware.Chain(h, limit.Middleware, protector.Middleware)
-		})
+		// The token in the path is the only way in. The session is read for one
+		// purpose: the guest API refuses the owner of a list on its own link, so
+		// the owner testing the link cannot see what was taken. It is the same
+		// route chain as every other route, in the same order.
+		cfg.GuestAPI.Register(mux, route)
 	}
 	if cfg.Auth != nil {
 		// The stricter limit of the routes that check a password sits next

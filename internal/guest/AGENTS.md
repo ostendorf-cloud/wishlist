@@ -26,14 +26,19 @@ add a key and nothing a random key does not already give.
 
 ## Rules
 
-- One answer for every refusal: unknown, revoked, archived and malformed token. One shared
-  `refusal` value, status 404, no `Set-Cookie`. The token shape is checked
-  (`internal/sharetoken`) before the store is asked, so timing and store errors tell nothing.
-  `TestUnknownRevokedAndMalformedTokensAnswerIdentically` compares status, body, headers and
-  whether the store was asked.
-- The token in the path is the only way in. No guest route reads a session. `webapp.Handler`
-  mounts them with the rate limit and the CSRF origin check, without the session middleware.
-  `internal/webapp/guests_test.go` proves the session middleware never runs there.
+- One answer for every refusal: unknown, revoked, archived and malformed token, and the own
+  list of a signed in owner (below). One shared `refusal` value, status 404, no `Set-Cookie`.
+  The token shape is checked (`internal/sharetoken`) before the store is asked, so timing and
+  store errors tell nothing. `TestUnknownRevokedAndMalformedTokensAnswerIdentically` compares
+  status, body, headers and whether the store was asked.
+  `TestTheOwnRefusalIsTheAnswerOfAnUnknownToken` does the same for the own list.
+- The token in the path is the only way in. The one exception: the session is read only to
+  refuse the owner of the list on its own link (`Config.Owner`), because the owner testing their
+  own link is the likeliest way the blindness would be lost. Any other owner is a guest.
+- The check runs after the list is found and before a key is made, so the refusal reads no wish
+  and sets no cookie. `webapp.Handler` mounts the guest route in the owner API's route chain
+  (rate limit, origin check, session), and `internal/webapp/guests_test.go` proves the session
+  middleware runs there.
 - The package may not import `internal/auth`, `internal/accounts`, `internal/webapp` or govue's
   session, account and csrf packages, and may name no owner side store type.
   `boundary_test.go` checks it. It sits outside `internal/webapp` because the owner handler

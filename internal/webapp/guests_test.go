@@ -12,7 +12,6 @@ import (
 
 	"github.com/ostendorf-cloud/govue/api"
 
-	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
 )
 
@@ -59,9 +58,10 @@ func guestHandler(t *testing.T, auth Auth, guests GuestRoutes) http.Handler {
 	return h
 }
 
-// A guest route reads no session, so an owner who is signed in is no more than
-// a guest there. The owner route in the same test proves the counter works.
-func TestAGuestRouteNeverReadsASession(t *testing.T) {
+// A guest route reads the session so the guest API can refuse the owner of a
+// list on its own link, see internal/guest. The route chain of the owner API
+// and the guest route are the same, so the session is read once per request.
+func TestAGuestRouteReadsTheSessionForTheOwnerCheck(t *testing.T) {
 	auth := &countingAuth{}
 	h := guestHandler(t, auth, probeGuests{})
 
@@ -69,13 +69,8 @@ func TestAGuestRouteNeverReadsASession(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("guest route = %d %s", rec.Code, rec.Body)
 	}
-	if n := auth.sessions.Load(); n != 0 {
-		t.Errorf("the session middleware ran %d times on a guest route", n)
-	}
-
-	serve(t, h, "GET", owner.Prefix+"/lists", "", nil)
 	if n := auth.sessions.Load(); n != 1 {
-		t.Errorf("the session middleware ran %d times on an owner route, want 1: the counter is broken", n)
+		t.Errorf("the session middleware ran %d times on a guest route, want 1", n)
 	}
 }
 
@@ -90,6 +85,18 @@ func TestAGuestRouteKeepsTheOriginCheckAndTheRateLimitChain(t *testing.T) {
 	rec := serve(t, h, "GET", probePath, "", map[string]string{"Sec-Fetch-Site": "cross-site"})
 	if rec.Code != 200 {
 		t.Errorf("a cross site read = %d, want 200", rec.Code)
+	}
+
+	// The rate limit is in the chain: the two reads above took tokens of the
+	// bucket, so the request that follows the burst is the first one refused.
+	last := 2
+	for ; last < rateBurst; last++ {
+		if rec := serve(t, h, "GET", probePath, "", nil); rec.Code != 200 {
+			t.Fatalf("request %d = %d, want 200 inside the burst", last+1, rec.Code)
+		}
+	}
+	if rec := serve(t, h, "GET", probePath, "", nil); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("request %d = %d, want 429", last+1, rec.Code)
 	}
 }
 

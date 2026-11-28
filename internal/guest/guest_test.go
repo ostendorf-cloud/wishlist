@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -90,7 +92,7 @@ func newWorld(t *testing.T, plain bool) *world {
 			{Wish: store.Wish{ID: 2, ListID: 3, Title: "Book", Quantity: 1}},
 		},
 	}
-	a, err := New(Config{Store: fs, AllowPlainHTTP: plain})
+	a, err := New(Config{Store: fs, AllowPlainHTTP: plain, Owner: signedInOwner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,9 +101,27 @@ func newWorld(t *testing.T, plain bool) *world {
 	return &world{t: t, store: fs, token: token, mux: mux}
 }
 
+// ownerHeader stands in for the session: the request says which owner is signed
+// in. The real resolver reads the session middleware's context value.
+const ownerHeader = "X-Test-Owner"
+
+func signedInOwner(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.Header.Get(ownerHeader), 10, 64)
+	return id, err == nil
+}
+
 func (w *world) get(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	w.t.Helper()
+	return w.getAs(0, path, cookies...)
+}
+
+// getAs is get with the owner ownerID signed in, or nobody for 0.
+func (w *world) getAs(ownerID int64, path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	w.t.Helper()
 	r := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, path, nil)
+	if ownerID != 0 {
+		r.Header.Set(ownerHeader, strconv.FormatInt(ownerID, 10))
+	}
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
@@ -289,6 +309,85 @@ func TestUnknownRevokedAndMalformedTokensAnswerIdentically(t *testing.T) {
 	}
 	if len(w.store.seen) != 0 {
 		t.Errorf("the wishes were read for a refused token: %v", w.store.seen)
+	}
+}
+
+// ownerOfTheList is the owner id of the list newWorld shares.
+const ownerOfTheList = 77
+
+// TestTheOwnerOfAListIsRefusedOnItsOwnLink is the blindness rule: the owner
+// testing their own link must never see what was taken.
+func TestTheOwnerOfAListIsRefusedOnItsOwnLink(t *testing.T) {
+	w := newWorld(t, false)
+	rec := w.getAs(ownerOfTheList, w.path(w.token), &http.Cookie{Name: cookieName, Value: newKey()})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, body %s, want 404", rec.Code, rec.Body)
+	}
+	if got := rec.Header()["Set-Cookie"]; len(got) != 0 {
+		t.Errorf("a refusal set %v", got)
+	}
+	if len(w.store.seen) != 0 {
+		t.Errorf("the wishes were read for the owner: %v", w.store.seen)
+	}
+	for _, leak := range []string{"Bike", "Birthday", "open"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("the refusal contains %q: %s", leak, rec.Body)
+		}
+	}
+}
+
+func TestAnotherOwnerAndASignedOutVisitorStillSeeTheList(t *testing.T) {
+	cases := []struct {
+		name  string
+		owner int64
+	}{
+		{"another signed in owner", ownerOfTheList + 1},
+		{"signed out", 0},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld(t, false)
+			rec := w.getAs(tt.owner, w.path(w.token))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s, want 200", rec.Code, rec.Body)
+			}
+			var got List
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Title != "Birthday" || len(got.Wishes) != 2 {
+				t.Errorf("list = %+v", got)
+			}
+			guestCookie(t, rec)
+		})
+	}
+}
+
+// TestTheOwnRefusalIsTheAnswerOfAnUnknownToken proves the refusal tells the
+// owner nothing a guest with a wrong token would not learn: same status, body
+// and headers, and no cookie, for the very same session.
+func TestTheOwnRefusalIsTheAnswerOfAnUnknownToken(t *testing.T) {
+	w := newWorld(t, false)
+	unknown, err := sharetoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := w.getAs(ownerOfTheList, w.path(w.token))
+	want := w.getAs(ownerOfTheList, w.path(unknown))
+	if want.Code != http.StatusNotFound {
+		t.Fatalf("unknown token = %d, want 404", want.Code)
+	}
+	if own.Code != want.Code {
+		t.Errorf("status = %d, want %d", own.Code, want.Code)
+	}
+	if own.Body.String() != want.Body.String() {
+		t.Errorf("body = %q, want %q", own.Body, want.Body)
+	}
+	if !maps.EqualFunc(own.Header(), want.Header(), slices.Equal) {
+		t.Errorf("headers = %v, want %v", own.Header(), want.Header())
+	}
+	if got := own.Header()["Set-Cookie"]; len(got) != 0 {
+		t.Errorf("the refusal set %v", got)
 	}
 }
 

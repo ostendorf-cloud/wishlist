@@ -8,8 +8,9 @@ import type { GuestList } from './types'
 
 /**
  * The guest API. The share token in the path is the only way in: this client
- * holds no CSRF token and reacts to no sign out, because a guest has no session
- * and the owner's session means nothing here.
+ * holds no CSRF token and reacts to no sign out, because a guest has no session.
+ * The server refuses the owner of a list on its own link with the answer of an
+ * unknown token, so the view shows the same "not found" page.
  */
 export interface GuestApi {
   list(token: string): Promise<GuestList>

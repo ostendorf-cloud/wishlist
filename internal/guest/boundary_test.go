@@ -3,7 +3,8 @@
 
 package guest
 
-// The guest API is reachable by token only and reads no session. These tests
+// The guest API is reachable by token only and knows no owner except through
+// the resolver it is given, which refuses the list's own owner. These tests
 // read names and imports, like the boundary tests of the owner API, so they
 // guard against an accident and not against a determined contributor.
 
