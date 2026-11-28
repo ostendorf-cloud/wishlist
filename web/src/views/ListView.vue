@@ -12,6 +12,7 @@ import {
   GovueEmptyState,
   GovueErrorState,
   GovueField,
+  GovueInput,
   GovuePage,
   GovueSelect,
   GovueSkeleton,
@@ -88,6 +89,53 @@ async function toggleListArchive(): Promise<void> {
 
 const confirmingList = ref(false)
 const working = ref(false)
+
+// The guest link. The token is the owner's own data: only the owner API sends it.
+const shareUrl = computed(() =>
+  list.value?.share_token ? `${window.location.origin}/s/${list.value.share_token}` : '',
+)
+
+/** Creates the guest link, or replaces it: the old link stops working at once. */
+async function shareList(): Promise<void> {
+  if (!list.value) {
+    return
+  }
+  const rotating = list.value.shared
+  working.value = true
+  try {
+    list.value = await api.shareList(listId.value)
+    notify({
+      kind: 'success',
+      title: rotating ? messages.list.shareRotated : messages.list.shareCreated,
+    })
+  } catch (error) {
+    notify({
+      kind: 'error',
+      title: messages.errors.actionFailed,
+      message: describeError(error).message,
+    })
+  } finally {
+    working.value = false
+  }
+}
+
+async function unshareList(): Promise<void> {
+  working.value = true
+  const ok = await act(() => api.unshareList(listId.value), messages.list.shareRevoked)
+  working.value = false
+  if (ok) {
+    await load()
+  }
+}
+
+async function copyShareUrl(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value)
+    notify({ kind: 'success', title: messages.list.shareCopied })
+  } catch {
+    notify({ kind: 'error', title: messages.list.shareCopyFailed })
+  }
+}
 
 async function deleteList(): Promise<void> {
   working.value = true
@@ -260,6 +308,28 @@ function priorityLabel(priority: number): string | null {
           {{ messages.list.deleteList }}
         </GovueButton>
       </div>
+
+      <section class="flex flex-col gap-2" :aria-label="messages.list.shareHeading">
+        <h2 class="text-lg font-semibold">{{ messages.list.shareHeading }}</h2>
+        <p class="text-text-muted">{{ messages.list.shareText }}</p>
+        <GovueField v-if="shareUrl" :label="messages.list.shareLinkLabel">
+          <GovueInput :model-value="shareUrl" readonly />
+        </GovueField>
+        <div class="flex flex-wrap gap-2">
+          <GovueButton v-if="!list.shared" :loading="working" @click="shareList">
+            {{ messages.list.shareCreate }}
+          </GovueButton>
+          <template v-else>
+            <GovueButton @click="copyShareUrl">{{ messages.list.shareCopy }}</GovueButton>
+            <GovueButton :loading="working" @click="shareList">
+              {{ messages.list.shareNew }}
+            </GovueButton>
+            <GovueButton variant="danger" :loading="working" @click="unshareList">
+              {{ messages.list.shareRevoke }}
+            </GovueButton>
+          </template>
+        </div>
+      </section>
 
       <GovueCheckbox v-model="showArchived" :label="messages.list.showArchived" />
 

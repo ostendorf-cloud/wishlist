@@ -14,6 +14,7 @@ import {
 import { sharedAuth, type Auth } from './api/auth'
 import { legalRouteRecords } from './legal/site'
 import DashboardView from './views/DashboardView.vue'
+import GuestListView from './views/GuestListView.vue'
 import ListFormView from './views/ListFormView.vue'
 import ListView from './views/ListView.vue'
 import LoginView from './views/LoginView.vue'
@@ -44,6 +45,14 @@ export const routes: RouteRecordRaw[] = [
     props: true,
   },
   { path: '/wishes/:id(\\d+)/edit', name: 'wish-edit', component: WishFormView, props: true },
+  // The guest page: the token in the path is the only way in, no session needed.
+  {
+    path: '/s/:token',
+    name: 'guest-list',
+    component: GuestListView,
+    props: true,
+    meta: { access: 'anyone' satisfies Access },
+  },
   // /de/imprint, /en/imprint, /de/privacy and /en/privacy. The server serves them
   // as prerendered files, and the bundle that loads on one has to show it too.
   // The paths come from govue, so they are not literals here: internal/webapp

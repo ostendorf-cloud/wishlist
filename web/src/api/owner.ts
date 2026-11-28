@@ -24,6 +24,10 @@ export interface OwnerApi {
   updateList(id: number, body: ListRequest): Promise<List>
   archiveList(id: number, archived: boolean): Promise<List>
   deleteList(id: number): Promise<void>
+  /** Creates the guest link, or replaces it with a new one. */
+  shareList(id: number): Promise<List>
+  /** Revokes the guest link. */
+  unshareList(id: number): Promise<void>
   wish(id: number): Promise<Wish>
   createWish(listId: number, body: WishRequest): Promise<Wish>
   updateWish(id: number, body: WishRequest): Promise<Wish>
@@ -51,6 +55,8 @@ export function createOwnerApi(client: ApiClient): OwnerApi {
     updateList: (id, body) => client.put(`${base}/lists/${id}`, body),
     archiveList: (id, archived) => client.put(`${base}/lists/${id}/archived`, { archived }),
     deleteList: (id) => client.del(`${base}/lists/${id}`),
+    shareList: (id) => client.put(`${base}/lists/${id}/share`),
+    unshareList: (id) => client.del(`${base}/lists/${id}/share`),
     wish: (id) => client.get(`${base}/wishes/${id}`),
     createWish: (listId, body) => client.post(`${base}/lists/${listId}/wishes`, body),
     updateWish: (id, body) => client.put(`${base}/wishes/${id}`, body),
