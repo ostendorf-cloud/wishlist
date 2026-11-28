@@ -29,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
+	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
@@ -92,6 +93,20 @@ func run() error {
 		}
 	}()
 
+	// Pictures stay off without an object store. The interface is left nil then,
+	// never a nil *objectstore.Client, which would look configured.
+	var pictures webapp.Pictures
+	if cfg.ObjectStore.Enabled() {
+		client, err := objectstore.New(cfg.ObjectStore.Client())
+		if err != nil {
+			return fmt.Errorf("wishlist: %w", err)
+		}
+		pictures = client
+		logger.Info("picture upload is on", "object_store", cfg.ObjectStore)
+	} else {
+		logger.Info("picture upload is off: OBJECT_STORE_ENDPOINT is not set")
+	}
+
 	// The owner API gets the owner's side of the store and nothing else. The
 	// sign in gets the credentials side.
 	handler, err := buildHandler(logger, handlerDeps{
@@ -99,6 +114,7 @@ func run() error {
 		guests:     db.Guests(),
 		accounts:   accounts.New(db.Accounts()),
 		identities: accounts.NewIdentities(db.Accounts()),
+		pictures:   pictures,
 		cfg:        cfg,
 		ips:        ips,
 		views:      views,
@@ -145,7 +161,10 @@ type handlerDeps struct {
 	// identities maps a provider identity to an owner. Used only when cfg.OIDC
 	// is set.
 	identities auth.Identities
-	cfg        config.Config
+	// pictures is the object store of the uploaded pictures. Nil turns the
+	// upload off.
+	pictures webapp.Pictures
+	cfg      config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
@@ -223,6 +242,7 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		// The link import. Its fetcher refuses every address that is not
 		// public at connect time and takes the defaults for time and size.
 		Previewer: preview.New(preview.Config{}),
+		Pictures:  d.pictures,
 		// Every unsafe request of a signed in session needs that session's
 		// token. A request without a session carries no authority, and the
 		// protector's origin check still applies to it.

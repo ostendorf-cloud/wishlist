@@ -23,6 +23,8 @@ import (
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/envconf"
 	"github.com/ostendorf-cloud/govue/logging"
+
+	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 )
 
 // Config is every setting this binary reads from the environment.
@@ -54,6 +56,10 @@ type Config struct {
 	// OIDC is the optional second way to sign in. It is off unless its three
 	// settings are all set; one or two of them alone is an error.
 	OIDC OIDC
+	// ObjectStore keeps the uploaded pictures. It is off unless
+	// OBJECT_STORE_ENDPOINT is set, and then every other OBJECT_STORE_ variable
+	// is required.
+	ObjectStore ObjectStore
 }
 
 // OIDC is the identity provider of the second way in.
@@ -122,6 +128,111 @@ func loadOIDC(l *envconf.Loader) (OIDC, error) {
 		return OIDC{}, fmt.Errorf("envconf: OIDC: %s must be set together with the other OIDC settings", strings.Join(missing, ", "))
 	}
 	return o, nil
+}
+
+// ObjectStore is the S3 compatible store of the wish pictures. The two keys
+// are secrets: every way to print or encode it leaves them out.
+type ObjectStore struct {
+	// Endpoint is the gateway with a scheme and no bucket. Empty turns the
+	// picture upload off.
+	Endpoint  string
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+}
+
+// Enabled says whether pictures can be uploaded.
+func (o ObjectStore) Enabled() bool { return o.Endpoint != "" }
+
+// Client returns the settings in the shape the client takes.
+func (o ObjectStore) Client() objectstore.Config {
+	return objectstore.Config{
+		Endpoint:  o.Endpoint,
+		Region:    o.Region,
+		Bucket:    o.Bucket,
+		AccessKey: o.AccessKey,
+		SecretKey: o.SecretKey,
+	}
+}
+
+// String prints the store without its keys, so a "%v" in a log line or an
+// error message can never leak them.
+func (o ObjectStore) String() string {
+	return fmt.Sprintf("endpoint=%s region=%s bucket=%s access_key=%s secret_key=%s",
+		o.Endpoint, o.Region, o.Bucket, redacted, redacted)
+}
+
+// GoString keeps "%#v" from printing the keys.
+func (o ObjectStore) GoString() string { return o.String() }
+
+// Format makes every fmt verb print String, including "%+v" and "%#v".
+func (o ObjectStore) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprint(f, o.String())
+}
+
+// MarshalJSON keeps the keys out of JSON, also when a whole Config is logged.
+func (o ObjectStore) MarshalJSON() ([]byte, error) {
+	// plain has ObjectStore's fields and none of its methods.
+	type plain ObjectStore
+	p := plain(o)
+	if p.AccessKey != "" {
+		p.AccessKey = redacted
+	}
+	if p.SecretKey != "" {
+		p.SecretKey = redacted
+	}
+	return json.Marshal(p)
+}
+
+// MarshalText keeps the keys out of every other text encoding.
+func (o ObjectStore) MarshalText() ([]byte, error) {
+	return []byte(o.String()), nil
+}
+
+// LogValue keeps the keys out of structured logs.
+func (o ObjectStore) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("endpoint", o.Endpoint),
+		slog.String("region", o.Region),
+		slog.String("bucket", o.Bucket),
+	)
+}
+
+// loadObjectStore reads the store. Nothing set is off. Anything set needs the
+// whole set: a half configured store would start the service with an upload
+// that fails on every request. Client settings are checked by objectstore.New,
+// whose errors never repeat a key.
+func loadObjectStore(l *envconf.Loader) (ObjectStore, []error) {
+	o := ObjectStore{
+		Endpoint:  l.String("OBJECT_STORE_ENDPOINT", ""),
+		Region:    l.String("OBJECT_STORE_REGION", ""),
+		Bucket:    l.String("OBJECT_STORE_BUCKET", ""),
+		AccessKey: l.SecretOrFile("OBJECT_STORE_ACCESS_KEY"),
+		SecretKey: l.SecretOrFile("OBJECT_STORE_SECRET_KEY"),
+	}
+	if o == (ObjectStore{}) {
+		return o, nil
+	}
+	var problems []error
+	for _, v := range []struct{ name, value string }{
+		{"OBJECT_STORE_ENDPOINT", o.Endpoint},
+		{"OBJECT_STORE_REGION", o.Region},
+		{"OBJECT_STORE_BUCKET", o.Bucket},
+		{"OBJECT_STORE_ACCESS_KEY", o.AccessKey},
+		{"OBJECT_STORE_SECRET_KEY", o.SecretKey},
+	} {
+		if v.value == "" {
+			problems = append(problems, fmt.Errorf("envconf: %s: required when any OBJECT_STORE_ variable is set", v.name))
+		}
+	}
+	if len(problems) > 0 {
+		return o, problems
+	}
+	if _, err := objectstore.New(o.Client()); err != nil {
+		problems = append(problems, fmt.Errorf("envconf: OBJECT_STORE_*: %w", err))
+	}
+	return o, problems
 }
 
 // defaultSiteURL is the public origin when SITE_URL is not set.
@@ -344,6 +455,10 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, err)
 	}
 	cfg.OIDC = oidcCfg
+
+	var storeProblems []error
+	cfg.ObjectStore, storeProblems = loadObjectStore(l)
+	problems = append(problems, storeProblems...)
 
 	// A session cookie over plain http travels in the clear, so it is opt in
 	// twice. The first variable turns it on. It is then honoured only when the

@@ -61,6 +61,19 @@ spec:
   {{- if and $oidcSet (not .Values.config.siteUrl) }}
   {{ fail "config.siteUrl is required when auth.oidc is set: the callback URL registered at the provider is built from it." }}
   {{- end }}
+  {{/*
+  The object store is all or nothing, as in the service's own config: a part of
+  it would start the pod with an upload that fails on every request, or leave
+  the upload off without saying so.
+  */}}
+  {{- $store := .Values.objectStore }}
+  {{- if $store.endpoint }}
+  {{- $_ := required "objectStore.region is required when objectStore.endpoint is set: it is part of every request signature" $store.region }}
+  {{- $_ := required "objectStore.bucket is required when objectStore.endpoint is set" $store.bucket }}
+  {{- $_ := required "objectStore.existingSecret.name is required when objectStore.endpoint is set: it holds the access key and the secret key" $store.existingSecret.name }}
+  {{- else if or $store.region $store.bucket $store.existingSecret.name }}
+  {{ fail "objectStore.endpoint is required when objectStore.region, objectStore.bucket or objectStore.existingSecret.name is set: without it the picture upload stays off and the other values are ignored." }}
+  {{- end }}
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
@@ -145,6 +158,19 @@ spec:
             # up in "kubectl describe" and in the process environment.
             - name: DB_PASSWORD_FILE
               value: /etc/wishlist/database/{{ required "database.existingSecret.passwordKey is required" .Values.database.existingSecret.passwordKey }}
+            {{- if $store.endpoint }}
+            - name: OBJECT_STORE_ENDPOINT
+              value: {{ $store.endpoint | quote }}
+            - name: OBJECT_STORE_REGION
+              value: {{ $store.region | quote }}
+            - name: OBJECT_STORE_BUCKET
+              value: {{ $store.bucket | quote }}
+            # The keys are files too, for the same reason as the password.
+            - name: OBJECT_STORE_ACCESS_KEY_FILE
+              value: /etc/wishlist/object-store/{{ required "objectStore.existingSecret.accessKeyKey is required" $store.existingSecret.accessKeyKey }}
+            - name: OBJECT_STORE_SECRET_KEY_FILE
+              value: /etc/wishlist/object-store/{{ required "objectStore.existingSecret.secretKeyKey is required" $store.existingSecret.secretKeyKey }}
+            {{- end }}
           volumeMounts:
             - name: database
               mountPath: /etc/wishlist/database
@@ -157,6 +183,11 @@ spec:
             {{- if $oidcSet }}
             - name: oidc
               mountPath: /etc/wishlist/oidc
+              readOnly: true
+            {{- end }}
+            {{- if $store.endpoint }}
+            - name: object-store
+              mountPath: /etc/wishlist/object-store
               readOnly: true
             {{- end }}
           ports:
@@ -218,6 +249,17 @@ spec:
             items:
               - key: {{ $oidc.existingSecret.secretKey }}
                 path: {{ $oidc.existingSecret.secretKey }}
+        {{- end }}
+        {{- if $store.endpoint }}
+        - name: object-store
+          secret:
+            secretName: {{ $store.existingSecret.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ $store.existingSecret.accessKeyKey }}
+                path: {{ $store.existingSecret.accessKeyKey }}
+              - key: {{ $store.existingSecret.secretKeyKey }}
+                path: {{ $store.existingSecret.secretKeyKey }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
