@@ -81,6 +81,20 @@ client secret the login page offers the own account only.
   it until the account settings page exists. Two accounts never merge by email.
 - An unknown identity creates a new owner only while `REGISTRATION_OPEN` is `true`.
 
+## Wish pictures
+
+The owner can upload one picture per wish, kept in an S3 compatible object store (the SeaweedFS
+gateway) and served from this origin.
+
+- Off unless `OBJECT_STORE_ENDPOINT` is set. The bucket must exist, the service never creates it.
+- PNG, JPEG, GIF and WebP, 5 MiB at most, 6000 pixels a side at most. The server checks the
+  bytes, never the file name or the browser's content type.
+- `PUT` and `DELETE /api/v1/owner/wishes/{id}/picture`, and `GET` on the same path for the owner.
+  An upload replaces the wish's `image_url`.
+- The picture is stored unchanged, so metadata inside it, such as EXIF, stays.
+- The guest view of a picture is not built yet. The guest page shows no picture, and only the
+  owner can read one.
+
 ## Page view counting
 
 Counting is off unless `UMAMI_URL` and `UMAMI_WEBSITE_ID` are both set. Setting only one stops

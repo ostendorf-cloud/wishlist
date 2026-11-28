@@ -257,6 +257,15 @@ const { locale } = useLanguage()
         selbst ruft der Server weder ab noch speichert er es, er speichert nur dessen Adresse.
       </p>
       <p>
+        Ist das Hochladen von Bildern eingerichtet, können Sie zu einem Wunsch ein Bild von Ihrem
+        Gerät hochladen (PNG, JPEG, GIF oder WebP, höchstens 5 MiB). Der Server prüft die Bytes,
+        speichert das Bild in einem Objektspeicher und liefert es nur Ihnen über diese Website aus.
+        Der Dateiname wird nicht gespeichert. Das Bild bleibt unverändert, Angaben im Bild selbst,
+        etwa Aufnahmeort oder Kameradaten, bleiben also erhalten. Die Adresse eines Bildes aus einem
+        früheren Import wird beim Hochladen entfernt. Das Bild bleibt, bis Sie es ersetzen oder
+        entfernen oder den Wunsch oder die Liste löschen.
+      </p>
+      <p>
         Scheitert der Abruf, schreibt der Server eine Zeile in sein Protokoll mit dem Namen des
         Rechners aus dem Link (der Host) und einem groben Grund, zum Beispiel Zeitüberschreitung
         oder Adresse nicht erreichbar. Pfad, Parameter und Inhalt der Seite stehen nicht darin. Für
@@ -525,6 +534,14 @@ const { locale } = useLanguage()
         address, and it saves it with the wish. Nothing is saved until you save the wish. The server
         does not store the fetched page itself. It neither fetches nor stores the picture itself,
         only its address.
+      </p>
+      <p>
+        If picture upload is set up, you can upload a picture from your device for a wish (PNG,
+        JPEG, GIF or WebP, 5 MiB at most). The server checks the bytes, stores the picture in an
+        object store and delivers it only to you, through this website. The file name is not stored.
+        The picture is kept unchanged, so details inside it, such as the place or the camera data,
+        stay. The address of a picture from an earlier import is removed when you upload. The
+        picture stays until you replace or remove it or delete the wish or the list.
       </p>
       <p>
         If the fetch fails, the server writes one line to its log with the host name from the link
