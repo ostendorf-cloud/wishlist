@@ -166,11 +166,11 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Konto und Anmeldung</h2>
       <p>
-        Wer Listen verwalten möchte, kann ein Konto als Eigentümer anlegen, solange die
-        Registrierung geöffnet ist. Sie kann geschlossen sein. Als Anmeldename fragt das Formular
-        nach Ihrer E-Mail-Adresse. Der Server prüft das Format nicht. Das Konto ist durch ein
-        Passwort und durch einen Code aus einer Authenticator-App (TOTP) gesichert. Ohne Konto ist
-        keine Anmeldung möglich.
+        Wer Listen verwalten möchte, kann ein Konto als Besitzerin oder Besitzer anlegen, solange
+        die Registrierung geöffnet ist. Sie kann geschlossen sein. Als Anmeldename fragt das
+        Formular nach Ihrer E-Mail-Adresse. Der Server prüft das Format nicht. Das Konto ist durch
+        ein Passwort und durch einen Code aus einer Authenticator-App (TOTP) gesichert. Ohne Konto
+        ist keine Anmeldung möglich.
       </p>
       <p>
         Die Daten Ihres Kontos verarbeiten wir auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO, zur
@@ -305,23 +305,23 @@ const { locale } = useLanguage()
         der letzten Nutzung und ihres Ablaufs.
       </p>
       <p>
-        Zu einer Liste kann der Eigentümer einen Link zum Teilen erzeugen. Der Link enthält eine
-        zufällige Kennung. Der Eigentümer kann ihn jederzeit widerrufen, und er kann eine neue
-        Kennung erzeugen, wodurch die alte ungültig wird.
+        Zu einer Liste kann die Besitzerin oder der Besitzer einen Link zum Teilen erzeugen. Der
+        Link enthält eine zufällige Kennung. Die Besitzerin oder der Besitzer kann ihn jederzeit
+        widerrufen und eine neue Kennung erzeugen, wodurch die alte ungültig wird.
       </p>
 
       <h2 class="text-xl font-semibold">Geteilte Listen als Gast</h2>
       <p>
         Wer den Link zu einer geteilten Liste öffnet, braucht kein Konto und gibt nichts ein. Der
         Server zeigt die Liste mit ihren Wünschen: Titel, Anlass, Datum, Begrüßungstext, den Namen
-        des Eigentümers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür nicht nötig, und
-        eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um dem Eigentümer einer Liste
-        diese Liste unter seinem eigenen Link nicht zu zeigen.
+        der Besitzerin oder des Besitzers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür
+        nicht nötig, und eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um der
+        Besitzerin oder dem Besitzer einer Liste diese Liste unter dem eigenen Link nicht zu zeigen.
       </p>
       <p>
-        Hat der Eigentümer zu einem Wunsch ein Bild hochgeladen, liefert der Server dieses Bild an
-        jeden aus, der den Link der Liste kennt. Der Abruf eines Bildes setzt kein Cookie und
-        schreibt nichts in die Datenbank.
+        Hat die Besitzerin oder der Besitzer zu einem Wunsch ein Bild hochgeladen, liefert der
+        Server dieses Bild an jeden aus, der den Link der Liste kennt. Der Abruf eines Bildes setzt
+        kein Cookie und schreibt nichts in die Datenbank.
       </p>
       <p>
         Damit der Server Sie bei einem späteren Besuch wiedererkennt, setzt er beim Öffnen einer
@@ -339,22 +339,23 @@ const { locale } = useLanguage()
         Wenn Sie einen Wunsch reservieren, speichert der Server in der Datenbank den SHA-256-Wert
         Ihres Schlüssels, den Wunsch, die Anzahl und den Zeitpunkt. Einen Namen verlangt die
         Reservierung nicht. Andere Gäste derselben Liste sehen nur, dass der Wunsch vergeben ist.
-        Der Eigentümer der Liste erfährt nicht, dass reserviert wurde und von wem, und die Antworten
-        für den Eigentümer enthalten keine Angabe dazu. Sie können Ihre Reservierung jederzeit
-        wieder freigeben, dann wird die Zeile gelöscht.
+        Die Besitzerin oder der Besitzer der Liste erfährt nicht, dass reserviert wurde und von wem,
+        und die Antworten für die Besitzerin oder den Besitzer enthalten keine Angabe dazu. Sie
+        können Ihre Reservierung jederzeit wieder freigeben, dann wird die Zeile gelöscht.
       </p>
       <p>
         Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
         Namen, den Sie freiwillig dazu angeben, den Zeitpunkt, den Wunsch und den SHA-256-Wert Ihres
-        Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Der Eigentümer der
-        Liste kann Ihren Kommentar lesen, mit dem Namen, den Sie angegeben haben, und dem Zeitpunkt,
-        aber ohne den Schlüssel und ohne zu erfahren, ob Sie einen Wunsch reserviert haben. Der
-        Eigentümer kann darauf antworten. Die Antwort wird mit Bezug auf Ihren Kommentar gespeichert
-        und nur dem Gast angezeigt, der den Kommentar geschrieben hat, nicht den anderen Gästen. Das
-        Formular weist vor dem Absenden darauf hin. Geben Sie keine Angaben ein, die Sie nicht
-        teilen möchten. Sie können Ihren Kommentar mit diesem Browser jederzeit löschen, dann wird
-        auch die Antwort darauf gelöscht. Reservierungen und Kommentare werden außerdem gelöscht,
-        wenn der Eigentümer den Wunsch oder die Liste löscht.
+        Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Die Besitzerin
+        oder der Besitzer der Liste kann Ihren Kommentar lesen, mit dem Namen, den Sie angegeben
+        haben, und dem Zeitpunkt, aber ohne den Schlüssel und ohne zu erfahren, ob Sie einen Wunsch
+        reserviert haben. Der Die Besitzerin oder der Besitzer kann darauf antworten. Die Antwort
+        wird mit Bezug auf Ihren Kommentar gespeichert und nur dem Gast angezeigt, der den Kommentar
+        geschrieben hat, nicht den anderen Gästen. Das Formular weist vor dem Absenden darauf hin.
+        Geben Sie keine Angaben ein, die Sie nicht teilen möchten. Sie können Ihren Kommentar mit
+        diesem Browser jederzeit löschen, dann wird auch die Antwort darauf gelöscht. Reservierungen
+        und Kommentare werden außerdem gelöscht, wenn die Besitzerin oder der Besitzer den Wunsch
+        oder die Liste löscht.
       </p>
       <p>
         Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
