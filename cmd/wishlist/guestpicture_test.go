@@ -50,7 +50,7 @@ func TestAGuestSeesThePictureAndTheViewLeavesNoTraceInTheLog(t *testing.T) {
 	var logs bytes.Buffer
 	h, err := buildHandler(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), handlerDeps{
 		owners:   fake,
-		guests:   sharedLists{owners: fake},
+		guests:   &sharedLists{owners: fake},
 		pictures: objects,
 		accounts: accounts.New(newFakeBackend()),
 		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true},
