@@ -314,19 +314,21 @@ func (s *GuestStore) Release(ctx context.Context, listID, wishID int64, guestKey
 	return nil
 }
 
-// GuestComments are every comment on a wish, whatever its visibility: the
-// guests see each other's messages, the ones somebody addressed to the owner
-// (labelled as such on the page), and the owner's answers. The lack of a
-// visibility filter here is deliberate. Adding one would hide the owner's
-// answers, which carry visibility owner because that is what lets the owner
-// read their own thread.
+// GuestComments are the comments a guest sees on the wishes of a list: every
+// guest comment, whatever its visibility, and the owner's answers to the
+// guest's own comments, never an answer to somebody else's. An answer reaches
+// exactly the guest who asked, so the filter on the parent is deliberate. An
+// answer without a parent (null reply_to) matches nobody.
 func (s *GuestStore) GuestComments(ctx context.Context, listID int64, guestKey string) (map[int64][]Comment, error) {
 	rows, err := s.pool.Query(ctx, `
 		select c.id, c.wish_id, c.author_kind, c.author, c.body, c.visibility,
-		       c.guest_key <> '' and c.guest_key = $2, c.created_at
+		       c.guest_key <> '' and c.guest_key = $2, c.created_at, coalesce(c.reply_to, 0)
 		from comments c
 		join wishes w on w.id = c.wish_id
+		left join comments p on p.id = c.reply_to
 		where w.list_id = $1 and not w.archived
+		  and (c.author_kind = 'guest'
+		       or (p.guest_key <> '' and p.guest_key = $2))
 		order by c.created_at, c.id`, listID, guestKey)
 	if err != nil {
 		return nil, fmt.Errorf("comments: %w", err)

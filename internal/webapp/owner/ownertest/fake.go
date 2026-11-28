@@ -23,6 +23,9 @@ type Fake struct {
 	nextID int64
 	lists  []store.List
 	wishes []store.Wish
+	// comments hold what guests wrote and the owner's replies, in the order
+	// they were made. Only SeedComment and AddOwnerReply add to it.
+	comments []store.Comment
 	// Err, when set, is returned by every call: it drives the 500 path.
 	Err error
 	// SetPictureErr, when set, is returned by SetWishPicture alone: it drives
@@ -369,4 +372,87 @@ func (f *Fake) MoveWishToList(_ context.Context, ownerID, wishID, listID int64) 
 	w.ListID = listID
 	w.Position = position
 	return nil
+}
+
+// SeedComment adds a guest's comment to a wish, as the guest side would, and
+// returns its id. visibility is store.VisibleToOwner or store.VisibleToGuests.
+func (f *Fake) SeedComment(wishID int64, author, body, visibility string) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := f.id()
+	f.comments = append(f.comments, store.Comment{
+		ID: id, WishID: wishID, AuthorKind: store.AuthorGuest, Author: author, Body: body,
+		Visibility: visibility, CreatedAt: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC),
+	})
+	return id
+}
+
+// RepliesTo returns the owner's replies to a comment. It stands in for the join
+// the guest side's query makes, so a test of the whole handler can give the
+// guest who wrote the comment their answer and nobody else.
+func (f *Fake) RepliesTo(commentID int64) []store.Comment {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []store.Comment
+	for _, c := range f.comments {
+		if c.ReplyTo == commentID {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// DropComment removes a comment and the replies to it, as deleting the guest's
+// comment does in the database.
+func (f *Fake) DropComment(commentID int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.comments = slices.DeleteFunc(f.comments, func(c store.Comment) bool {
+		return c.ID == commentID || c.ReplyTo == commentID
+	})
+}
+
+// OwnerComments implements owner.Store.
+func (f *Fake) OwnerComments(_ context.Context, ownerID, wishID int64) ([]store.Comment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	if _, err := f.wish(ownerID, wishID); err != nil {
+		return nil, err
+	}
+	var out []store.Comment
+	for _, c := range f.comments {
+		if c.WishID == wishID && c.Visibility == store.VisibleToOwner {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// AddOwnerReply implements owner.Store. Like the SQL it answers only a guest
+// comment written for the owner, on a wish of this owner.
+func (f *Fake) AddOwnerReply(_ context.Context, ownerID, commentID int64, body string) (store.Comment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return store.Comment{}, f.Err
+	}
+	for _, c := range f.comments {
+		if c.ID != commentID || c.AuthorKind != store.AuthorGuest || c.Visibility != store.VisibleToOwner {
+			continue
+		}
+		if _, err := f.wish(ownerID, c.WishID); err != nil {
+			return store.Comment{}, err
+		}
+		reply := store.Comment{
+			ID: f.id(), WishID: c.WishID, AuthorKind: store.AuthorOwner, Body: body,
+			Visibility: store.VisibleToOwner, CreatedAt: time.Date(2030, 1, 2, 3, 4, 6, 0, time.UTC),
+			ReplyTo: c.ID,
+		}
+		f.comments = append(f.comments, reply)
+		return reply, nil
+	}
+	return store.Comment{}, store.ErrNotFound
 }

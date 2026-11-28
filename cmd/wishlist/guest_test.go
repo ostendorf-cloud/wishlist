@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
+	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
 )
 
@@ -41,7 +42,6 @@ type sharedLists struct {
 	held    map[int64]map[string]int
 	thread  []store.Comment
 	writers []string
-	nextID  int64
 }
 
 func (s *sharedLists) ListByToken(ctx context.Context, token string) (store.GuestList, error) {
@@ -160,8 +160,13 @@ func (s *sharedLists) GuestComments(_ context.Context, _ int64, guestKey string)
 	defer s.mu.Unlock()
 	out := map[int64][]store.Comment{}
 	for i, c := range s.thread {
-		c.Mine = s.writers[i] == guestKey
+		mine := s.writers[i] == guestKey
+		c.Mine = mine
 		out[c.WishID] = append(out[c.WishID], c)
+		// The owner's answer goes to the guest who asked, nobody else.
+		if mine {
+			out[c.WishID] = append(out[c.WishID], s.owners.RepliesTo(c.ID)...)
+		}
 	}
 	return out, nil
 }
@@ -172,9 +177,11 @@ func (s *sharedLists) AddGuestComment(ctx context.Context, listID, wishID int64,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.nextID++
+	// The comment lives in the one store both sides read: the owner fake
+	// numbers it and shows it to the owner when it is written for them.
+	id := s.owners.SeedComment(wishID, author, body, visibility)
 	s.thread = append(s.thread, store.Comment{
-		ID: s.nextID, WishID: wishID, AuthorKind: store.AuthorGuest, Author: author, Body: body,
+		ID: id, WishID: wishID, AuthorKind: store.AuthorGuest, Author: author, Body: body,
 		Visibility: visibility, CreatedAt: time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC),
 	})
 	s.writers = append(s.writers, guestKey)
@@ -186,6 +193,7 @@ func (s *sharedLists) DeleteComment(_ context.Context, _, commentID int64, guest
 	defer s.mu.Unlock()
 	for i, c := range s.thread {
 		if c.ID == commentID && s.writers[i] == guestKey {
+			s.owners.DropComment(commentID)
 			s.thread = slices.Delete(s.thread, i, i+1)
 			s.writers = slices.Delete(s.writers, i, i+1)
 			return nil
@@ -391,10 +399,11 @@ func readGuest(t *testing.T, b *browser, path string) guest.List {
 	return got
 }
 
-// TestGuestsReserveAndCommentAndTheOwnerSeesNothing runs the issue's story
-// through the whole public handler: two guests, the guard chain, the owner API
-// and the owner's own answers before and after.
-func TestGuestsReserveAndCommentAndTheOwnerSeesNothing(t *testing.T) {
+// TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation runs the issue's
+// story through the whole public handler: two guests, the guard chain, the
+// owner API and the owner's own answers before and after. The owner reads the
+// comments and answers them, and learns nothing of what was taken.
+func TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation(t *testing.T) {
 	t.Parallel()
 	r := guestRig(t)
 	o := newBrowser(t, r.h)
@@ -496,8 +505,9 @@ func TestGuestsReserveAndCommentAndTheOwnerSeesNothing(t *testing.T) {
 		t.Error("the owner wrote a comment on their own list")
 	}
 
-	// Blindness: nothing the guests did changes a byte of what the owner reads,
-	// and nothing a guest typed appears there.
+	// Blindness: nothing the guests did changes a byte of what the owner reads
+	// about the lists and the wishes, and nothing a guest typed appears there.
+	// The comments are a route of their own, below.
 	after := ownerView()
 	if after != before {
 		t.Errorf("the owner's answers changed after guests acted:\nbefore %s\nafter  %s", before, after)
@@ -508,12 +518,46 @@ func TestGuestsReserveAndCommentAndTheOwnerSeesNothing(t *testing.T) {
 		}
 	}
 
+	// The owner reads the comment, which carries what the guest typed and
+	// nothing about the reservation, and answers it.
+	commentsOf := "/wishes/" + strconv.FormatInt(wish.ID, 10) + "/comments"
+	rec = o.do(http.MethodGet, owner.Prefix+commentsOf, nil, "")
+	var read dto.CommentList
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &read) != nil || len(read.Comments) != 1 {
+		t.Fatalf("owner reads comments = %d %s", rec.Code, rec.Body)
+	}
+	if c := read.Comments[0]; c.Body != "Aunt Emma was here" || c.Author != "Emma" || c.FromOwner {
+		t.Errorf("owner sees %+v, want the guest's comment", c)
+	}
+	for _, leak := range []string{"reserv", "taken", "quantity", "guest_key", "mine"} {
+		if strings.Contains(strings.ToLower(rec.Body.String()), leak) {
+			t.Errorf("the owner's comments contain %q: %s", leak, rec.Body)
+		}
+	}
+	rec = o.do(http.MethodPost, owner.Prefix+"/comments/"+strconv.FormatInt(comments[0].ID, 10)+"/reply",
+		map[string]any{"body": "Thank you, Emma"}, csrf)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("owner reply = %d %s", rec.Code, rec.Body)
+	}
+	commentsBefore := o.do(http.MethodGet, owner.Prefix+commentsOf, nil, "").Body.String()
+
+	// Only the guest who wrote the comment sees the answer.
+	if got := readGuest(t, alice, path).Wishes[0].Comments; len(got) != 2 || got[1].Body != "Thank you, Emma" || !got[1].FromOwner {
+		t.Errorf("the guest who asked sees %+v, want the comment and the answer", got)
+	}
+	if got := readGuest(t, bob, path).Wishes[0].Comments; len(got) != 1 {
+		t.Errorf("another guest sees %+v, want the comment and no answer", got)
+	}
+
 	// Release and take over.
 	if rec := alice.do(http.MethodDelete, wishPath+"/reservation", nil, "", sameOrigin...); rec.Code != http.StatusNoContent {
 		t.Fatalf("release = %d %s", rec.Code, rec.Body)
 	}
 	if rec := bob.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, "", sameOrigin...); rec.Code != http.StatusNoContent {
 		t.Errorf("take over = %d %s", rec.Code, rec.Body)
+	}
+	if got := o.do(http.MethodGet, owner.Prefix+commentsOf, nil, "").Body.String(); got != commentsBefore {
+		t.Errorf("the owner's comments changed with a release and a new reservation:\nbefore %s\nafter  %s", commentsBefore, got)
 	}
 	if rec := alice.do(http.MethodDelete, commentPath, nil, "", sameOrigin...); rec.Code != http.StatusNoContent {
 		t.Errorf("delete own comment = %d %s", rec.Code, rec.Body)

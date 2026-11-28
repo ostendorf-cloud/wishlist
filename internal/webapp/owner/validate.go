@@ -32,6 +32,7 @@ const (
 	maxShop        = 200
 	maxPriceCents  = 1_000_000_000
 	maxQuantity    = 99
+	maxReply       = 2000
 )
 
 // Field error codes. They are keys, not text: the SPA maps them to words.
@@ -48,7 +49,7 @@ var (
 		"title": true, "occasion": true, "greeting": true, "event_date": true,
 		"description": true, "url": true, "shop": true, "price_cents": true,
 		"currency": true, "priority": true, "quantity": true, "image_url": true,
-		"direction": true, "list_id": true, "picture": true,
+		"direction": true, "list_id": true, "picture": true, "body": true,
 	}
 	knownCodes = map[string]bool{codeRequired: true, codeTooLong: true, codeInvalid: true}
 )

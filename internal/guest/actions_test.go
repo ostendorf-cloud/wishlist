@@ -395,11 +395,11 @@ func TestAGuestCommentsAndOthersReadIt(t *testing.T) {
 	}
 }
 
-func TestACommentIsStoredAsVisibleToGuestsOnly(t *testing.T) {
+func TestACommentIsStoredAsReadableByTheOwner(t *testing.T) {
 	w := newWorld(t, false)
 	w.visit().comment(book, `{"body":"hello"}`)
-	if len(w.store.thread) != 1 || w.store.thread[0].Visibility != "guests" || w.store.thread[0].AuthorKind != "guest" {
-		t.Errorf("thread = %+v, want one comment visible to guests, never to the owner", w.store.thread)
+	if len(w.store.thread) != 1 || w.store.thread[0].Visibility != "owner" || w.store.thread[0].AuthorKind != "guest" {
+		t.Errorf("thread = %+v, want one guest comment with visibility owner, which the owner reads", w.store.thread)
 	}
 }
 
@@ -632,6 +632,21 @@ func TestOtherMethodsOnTheWritePathsAreNotAllowed(t *testing.T) {
 	}
 }
 
+func TestTheOwnersAnswerIsMarkedAsTheOwners(t *testing.T) {
+	w := newWorld(t, false)
+	alice := w.visit()
+	alice.comment(book, `{"body":"question"}`)
+	w.store.thread = append(w.store.thread, store.Comment{
+		ID: 99, WishID: book, AuthorKind: store.AuthorOwner, Body: "answer", Visibility: store.VisibleToOwner,
+	})
+	w.store.writers = append(w.store.writers, "")
+
+	got := alice.wish(book).Comments
+	if len(got) != 2 || got[0].FromOwner || !got[1].FromOwner || got[1].Mine || got[1].Body != "answer" {
+		t.Errorf("comments = %+v, want the question and the owner's answer, not mine", got)
+	}
+}
+
 func TestACommentCarriesNoKeyAndNoVisibility(t *testing.T) {
 	w := newWorld(t, false)
 	alice := w.visit()
@@ -655,7 +670,7 @@ func TestACommentCarriesNoKeyAndNoVisibility(t *testing.T) {
 			got = append(got, k)
 		}
 		slices.Sort(got)
-		if want := []string{"author", "body", "created_at", "id", "mine"}; !slices.Equal(got, want) {
+		if want := []string{"author", "body", "created_at", "from_owner", "id", "mine"}; !slices.Equal(got, want) {
 			t.Errorf("comment keys = %v, want %v", got, want)
 		}
 	}

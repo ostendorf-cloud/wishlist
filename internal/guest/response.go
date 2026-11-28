@@ -56,11 +56,14 @@ type Wish struct {
 
 // Comment is a message on a wish. Author is the name its writer chose, or
 // empty. Mine marks the comments of this guest, the only ones they may delete.
+// FromOwner marks the owner's answer to a comment of this guest: no other guest
+// is sent it.
 type Comment struct {
 	ID        int64  `json:"id"`
 	Author    string `json:"author"`
 	Body      string `json:"body"`
 	Mine      bool   `json:"mine"`
+	FromOwner bool   `json:"from_owner"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -86,6 +89,7 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int6
 				Author:    c.Author,
 				Body:      c.Body,
 				Mine:      c.Mine,
+				FromOwner: c.FromOwner(),
 				CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
 			})
 		}

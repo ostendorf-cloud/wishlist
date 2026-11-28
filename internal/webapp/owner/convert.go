@@ -54,6 +54,25 @@ func wishDTO(w store.Wish) dto.Wish {
 	}
 }
 
+func commentDTO(c store.Comment) dto.Comment {
+	return dto.Comment{
+		ID:        c.ID,
+		Author:    c.Author,
+		Body:      c.Body,
+		FromOwner: c.FromOwner(),
+		ReplyTo:   c.ReplyTo,
+		CreatedAt: c.CreatedAt,
+	}
+}
+
+func commentDTOs(in []store.Comment) []dto.Comment {
+	out := make([]dto.Comment, 0, len(in))
+	for _, c := range in {
+		out = append(out, commentDTO(c))
+	}
+	return out
+}
+
 func listDTOs(in []store.List) []dto.List {
 	out := make([]dto.List, 0, len(in))
 	for _, l := range in {

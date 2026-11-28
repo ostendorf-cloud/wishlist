@@ -27,8 +27,14 @@ var storeNames = map[string]bool{
 	"ErrNotFound": true,
 	"List":        true,
 	"Wish":        true,
-	"ListInput":   true,
-	"WishInput":   true,
+	// The comment type and its constants: the owner reads and answers the
+	// comments written for them. None of them names a reservation.
+	"Comment":        true,
+	"AuthorGuest":    true,
+	"AuthorOwner":    true,
+	"VisibleToOwner": true,
+	"ListInput":      true,
+	"WishInput":      true,
 }
 
 // forbiddenSelectors reach the guest side or the part that hands it out.

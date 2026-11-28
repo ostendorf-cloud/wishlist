@@ -481,48 +481,65 @@ func (s *OwnerStore) EventsSoon(ctx context.Context, ownerID int64, within time.
 	return out, nil
 }
 
-// OwnerQuestions are the comments guests addressed to the owner, per wish, with
-// the owner's own answers next to them. Guest-only comments are not part of
-// the answer.
-func (s *OwnerStore) OwnerQuestions(ctx context.Context, ownerID, listID int64) (map[int64][]Comment, error) {
+// OwnerComments are the comments on one wish that the owner reads: the ones
+// guests wrote for the owner, with the owner's own answers in time order.
+// Comments among guests only (visibility guests) are not part of the answer.
+// A wish of somebody else and a wish that does not exist are ErrNotFound.
+func (s *OwnerStore) OwnerComments(ctx context.Context, ownerID, wishID int64) ([]Comment, error) {
+	var owned bool
+	if err := s.pool.QueryRow(ctx, `
+		select exists (
+			select 1 from wishes w join lists l on l.id = w.list_id
+			where w.id = $1 and l.owner_id = $2)`, wishID, ownerID).Scan(&owned); err != nil {
+		return nil, fmt.Errorf("comments: %w", err)
+	}
+	if !owned {
+		return nil, ErrNotFound
+	}
 	rows, err := s.pool.Query(ctx, `
-		select c.id, c.wish_id, c.author_kind, c.author, c.body, c.visibility, false, c.created_at
+		select c.id, c.wish_id, c.author_kind, c.author, c.body, c.visibility, false,
+		       c.created_at, coalesce(c.reply_to, 0)
 		from comments c
-		join wishes w on w.id = c.wish_id
-		where w.list_id = (select id from lists where id = $1 and owner_id = $2)
-		  and c.visibility = 'owner'
-		order by c.created_at, c.id`, listID, ownerID)
+		where c.wish_id = $1 and c.visibility = 'owner'
+		order by c.created_at, c.id`, wishID)
 	if err != nil {
-		return nil, fmt.Errorf("questions: %w", err)
+		return nil, fmt.Errorf("comments: %w", err)
 	}
 	out, err := scanComments(rows)
 	if err != nil {
-		return nil, fmt.Errorf("questions: %w", err)
+		return nil, fmt.Errorf("comments: %w", err)
 	}
-	return out, nil
+	return out[wishID], nil
 }
 
-// AddOwnerReply answers a question guests asked. visibility owner is what the
-// schema forces on an owner's comment, and it means both sides read it: the
-// owner through OwnerQuestions, the guests through GuestComments, which
-// filters nothing. An answer only the owner could see would be pointless.
-func (s *OwnerStore) AddOwnerReply(ctx context.Context, ownerID, wishID int64, body string) error {
-	tag, err := s.pool.Exec(ctx, `
-		insert into comments (wish_id, author_kind, author, body, visibility)
-		select w.id, $3, '', $4, $5
-		from wishes w
-		where w.id = $1 and w.list_id in (select id from lists where owner_id = $2)`,
-		wishID, ownerID, AuthorOwner, body, VisibleToOwner)
+// AddOwnerReply answers one comment a guest wrote for the owner and returns
+// the stored reply. The reply points at that comment (reply_to), and the guest
+// side shows it only to the guest who wrote the comment, never to the other
+// guests of the list. A comment of another owner, one that does not exist, one
+// among guests only and a reply itself are all ErrNotFound.
+func (s *OwnerStore) AddOwnerReply(ctx context.Context, ownerID, commentID int64, body string) (Comment, error) {
+	var c Comment
+	err := s.pool.QueryRow(ctx, `
+		insert into comments (wish_id, author_kind, author, body, visibility, reply_to)
+		select p.wish_id, $3, '', $4, $5, p.id
+		from comments p
+		join wishes w on w.id = p.wish_id
+		join lists l on l.id = w.list_id
+		where p.id = $1 and l.owner_id = $2
+		  and p.author_kind = 'guest' and p.visibility = 'owner'
+		returning id, wish_id, author_kind, author, body, visibility, false, created_at, reply_to`,
+		commentID, ownerID, AuthorOwner, body, VisibleToOwner,
+	).Scan(&c.ID, &c.WishID, &c.AuthorKind, &c.Author, &c.Body, &c.Visibility, &c.Mine, &c.CreatedAt, &c.ReplyTo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Comment{}, ErrNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("reply: %w", err)
+		return Comment{}, fmt.Errorf("reply: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return c, nil
 }
 
-// scanComments reads rows of the eight comment columns, grouped by wish.
+// scanComments reads rows of the nine comment columns, grouped by wish.
 func scanComments(rows pgx.Rows) (map[int64][]Comment, error) {
 	defer rows.Close()
 
@@ -530,7 +547,7 @@ func scanComments(rows pgx.Rows) (map[int64][]Comment, error) {
 	for rows.Next() {
 		var c Comment
 		if err := rows.Scan(&c.ID, &c.WishID, &c.AuthorKind, &c.Author, &c.Body, &c.Visibility,
-			&c.Mine, &c.CreatedAt); err != nil {
+			&c.Mine, &c.CreatedAt, &c.ReplyTo); err != nil {
 			return nil, err
 		}
 		out[c.WishID] = append(out[c.WishID], c)

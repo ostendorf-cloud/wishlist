@@ -112,8 +112,10 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// comment writes a message the other guests can read. The owner API has no
-// route and no type that carries it.
+// comment writes a message the owner of the list and the other guests can
+// read. The page says so next to the input. It is stored with visibility
+// owner, which is what lets the owner read it and answer it. The answer
+// reaches this guest only, see store.GuestComments.
 func (a *API) comment(w http.ResponseWriter, r *http.Request) error {
 	list, err := a.enter(r)
 	if err != nil {
@@ -139,7 +141,7 @@ func (a *API) comment(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	key, _ := a.recognise(r)
-	err = a.store.AddGuestComment(r.Context(), list.ID, wishID, keyHash(key), author, body, store.VisibleToGuests)
+	err = a.store.AddGuestComment(r.Context(), list.ID, wishID, keyHash(key), author, body, store.VisibleToOwner)
 	if err != nil {
 		return a.fail(err)
 	}

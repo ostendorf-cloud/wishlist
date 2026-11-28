@@ -58,6 +58,8 @@ type Store interface {
 	SetWishPicture(ctx context.Context, ownerID, wishID int64, key string) (string, error)
 	MoveWish(ctx context.Context, ownerID, wishID int64, direction int) error
 	MoveWishToList(ctx context.Context, ownerID, wishID, listID int64) error
+	OwnerComments(ctx context.Context, ownerID, wishID int64) ([]store.Comment, error)
+	AddOwnerReply(ctx context.Context, ownerID, commentID int64, body string) (store.Comment, error)
 }
 
 var _ Store = (*store.OwnerStore)(nil)
@@ -129,6 +131,8 @@ func (a *API) Routes() []Route {
 		action(a, http.MethodDelete, "/wishes/{id}/picture", a.deletePicture),
 		action(a, http.MethodPost, "/wishes/{id}/move", a.moveWish),
 		endpoint(a, http.MethodPut, "/wishes/{id}/list", http.StatusOK, a.relocateWish),
+		endpoint(a, http.MethodGet, "/wishes/{id}/comments", http.StatusOK, a.listComments),
+		endpoint(a, http.MethodPost, "/comments/{id}/reply", http.StatusCreated, a.replyToComment),
 		endpoint(a, http.MethodPost, "/link-preview", http.StatusOK, a.linkPreview),
 	}
 }
