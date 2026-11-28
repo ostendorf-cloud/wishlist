@@ -29,6 +29,8 @@ type codeList struct {
 	Errors   []string `json:"errors"`
 	Fields   []string `json:"fields"`
 	Previews []string `json:"previews"`
+	// Conflicts are the reasons a guest write is refused with a 409.
+	Conflicts []string `json:"conflicts"`
 }
 
 func readCodeList(t *testing.T) codeList {
@@ -130,6 +132,16 @@ func TestTheCodeListHoldsEveryImportReason(t *testing.T) {
 	got := stringConstants(t, "../../preview", "Reason")
 	if want := readCodeList(t).Previews; !slices.Equal(sorted(want), got) {
 		t.Errorf("web/src/api/codes.json previews = %v, preview reasons = %v", want, got)
+	}
+}
+
+func TestTheCodeListHoldsEveryConflictReasonOfTheGuestAPI(t *testing.T) {
+	got := stringConstants(t, "../../guest", "reason")
+	if len(got) == 0 {
+		t.Fatal("no reason constant found in internal/guest")
+	}
+	if want := readCodeList(t).Conflicts; !slices.Equal(sorted(want), got) {
+		t.Errorf("web/src/api/codes.json conflicts = %v, guest reasons = %v", want, got)
 	}
 }
 
