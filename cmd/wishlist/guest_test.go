@@ -384,6 +384,80 @@ func readGuest(t *testing.T, b *browser, path string) guest.List {
 	return got
 }
 
+// TestASignedInOwnerWritesOnSomebodyElsesListWithTheirCSRFToken proves that
+// another signed in owner is a guest for the writes too. The protector wants
+// the token of the session as soon as a session cookie exists, so the guest
+// page sends it, and a write without it stays refused.
+func TestASignedInOwnerWritesOnSomebodyElsesListWithTheirCSRFToken(t *testing.T) {
+	t.Parallel()
+	r := guestRig(t)
+	owner1 := newBrowser(t, r.h)
+	r.register(t, owner1, testLogin)
+	csrf := owner1.token()
+	if rec := owner1.do(http.MethodPost, owner.Prefix+"/lists", map[string]any{"title": "Birthday"}, csrf); rec.Code != http.StatusCreated {
+		t.Fatalf("create list = %d %s", rec.Code, rec.Body)
+	}
+	rec := owner1.do(http.MethodPost, owner.Prefix+"/lists/1/wishes", map[string]any{"title": "Bike", "quantity": 1}, csrf)
+	var wish struct {
+		ID int64 `json:"id"`
+	}
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &wish) != nil || wish.ID == 0 {
+		t.Fatalf("create wish = %d %s", rec.Code, rec.Body)
+	}
+	rec = owner1.do(http.MethodPut, owner.Prefix+"/lists/1/share", nil, csrf)
+	var shared struct {
+		ShareToken string `json:"share_token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &shared); err != nil || shared.ShareToken == "" {
+		t.Fatalf("share = %d %s", rec.Code, rec.Body)
+	}
+	path := guest.Prefix + "/lists/" + shared.ShareToken
+	wishPath := path + "/wishes/" + strconv.FormatInt(wish.ID, 10)
+
+	owner2 := newBrowser(t, r.h)
+	r.register(t, owner2, "bob@example.invalid")
+	token := owner2.token()
+	if token == "" {
+		t.Fatal("the second owner has no CSRF token")
+	}
+	readGuest(t, owner2, path)
+
+	// Without the token the protector refuses, and nothing is taken or written.
+	if rec := owner2.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, "", sameOrigin...); rec.Code != http.StatusForbidden {
+		t.Errorf("reserve without a token = %d %s, want 403", rec.Code, rec.Body)
+	}
+	if rec := owner2.do(http.MethodPost, wishPath+"/comments", map[string]any{"body": "hi"}, "", sameOrigin...); rec.Code != http.StatusForbidden {
+		t.Errorf("comment without a token = %d %s, want 403", rec.Code, rec.Body)
+	}
+	if got := readGuest(t, owner2, path).Wishes[0]; got.Open != 1 || len(got.Comments) != 0 {
+		t.Fatalf("a refused write changed the list: %+v", got)
+	}
+
+	// A token of another session is refused too.
+	if rec := owner2.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, csrf, sameOrigin...); rec.Code != http.StatusForbidden {
+		t.Errorf("reserve with the token of another session = %d %s, want 403", rec.Code, rec.Body)
+	}
+
+	// With the token of their own session, every write works.
+	if rec := owner2.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, token, sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Fatalf("reserve with a token = %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner2.do(http.MethodPost, wishPath+"/comments", map[string]any{"body": "hi"}, token, sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Fatalf("comment with a token = %d %s", rec.Code, rec.Body)
+	}
+	got := readGuest(t, owner2, path).Wishes[0]
+	if got.Open != 0 || !got.Mine || len(got.Comments) != 1 {
+		t.Fatalf("the writes did not land: %+v", got)
+	}
+	commentPath := path + "/comments/" + strconv.FormatInt(got.Comments[0].ID, 10)
+	if rec := owner2.do(http.MethodDelete, commentPath, nil, token, sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Errorf("delete comment with a token = %d %s", rec.Code, rec.Body)
+	}
+	if rec := owner2.do(http.MethodDelete, wishPath+"/reservation", nil, token, sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Errorf("release with a token = %d %s", rec.Code, rec.Body)
+	}
+}
+
 // TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation runs the issue's
 // story through the whole public handler: two guests, the guard chain, the
 // owner API and the owner's own answers before and after. The owner reads the
