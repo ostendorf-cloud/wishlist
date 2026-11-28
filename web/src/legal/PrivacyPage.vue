@@ -189,10 +189,30 @@ const { locale } = useLanguage()
         Datenbank, bis Sie sie löschen. Zu einer Liste gehören: Titel, Anlass, Datum des
         Ereignisses, Begrüßungstext, die Markierung, ob sie archiviert ist, sowie der Zeitpunkt der
         Anlage und der letzten Änderung. Zu einem Wunsch gehören: Titel, Beschreibung,
-        Internetadresse, Geschäft, Preis mit Währung, Priorität, Anzahl, die Markierung, ob es ein
-        gemeinsames Geschenk ist, die Reihenfolge in der Liste, die Markierung, ob er archiviert
-        ist, sowie der Zeitpunkt der Anlage und der letzten Änderung. Diese Angaben machen Sie
-        selbst.
+        Internetadresse, Adresse eines Bildes, Geschäft, Preis mit Währung, Priorität, Anzahl, die
+        Markierung, ob es ein gemeinsames Geschenk ist, die Reihenfolge in der Liste, die
+        Markierung, ob er archiviert ist, sowie der Zeitpunkt der Anlage und der letzten Änderung.
+        Diese Angaben tragen Sie selbst ein oder übernehmen sie aus dem Import eines Produktlinks,
+        den Sie selbst auslösen (siehe unten).
+      </p>
+      <p>
+        Wenn Sie im Wunschformular einen Produktlink importieren, ruft der Server diesen Link ab,
+        und nur diesen. Leitet das Geschäft auf eine andere Adresse weiter, folgt der Server bis zu
+        drei solcher Weiterleitungen. Bei dem Abruf sendet der Server weder Cookies noch Daten Ihres
+        Kontos. Das Geschäft sieht die Adresse des Servers, nicht Ihre. Aus der abgerufenen Seite
+        entnimmt der Server Titel, Beschreibung, Name des Geschäfts, Preis mit Währung und die
+        Adresse eines Bildes. Das Formular übernimmt sie nur in Felder, die noch leer sind. Die
+        Bildadresse zeigt es nicht an, es speichert sie mit dem Wunsch. Gespeichert wird erst, wenn
+        Sie den Wunsch speichern. Die abgerufene Seite selbst speichert der Server nicht. Das Bild
+        selbst ruft der Server weder ab noch speichert er es, er speichert nur dessen Adresse.
+      </p>
+      <p>
+        Scheitert der Abruf, schreibt der Server eine Zeile in sein Protokoll mit dem Namen des
+        Rechners aus dem Link (der Host) und einem groben Grund, zum Beispiel Zeitüberschreitung
+        oder abgelehnte Adresse. Pfad, Parameter und Inhalt der Seite stehen nicht darin. Für diese
+        Abrufe zählt der Server außerdem je Konto die Anfragen (höchstens 10 pro Minute). Er hält
+        dafür die Kontonummer, bis zu 10000 Einträge, nur im Arbeitsspeicher. Ein Neustart des
+        Servers setzt die Zähler zurück.
       </p>
       <p>
         Die Zeile Ihres Kontos in der Datenbank enthält außerdem einen Benutzernamen der Form
@@ -372,9 +392,28 @@ const { locale } = useLanguage()
         With an account you can create lists and wishes. The server stores them in the database
         until you delete them. A list holds: title, occasion, date of the event, greeting, the flag
         whether it is archived, and the time of creation and of the last change. A wish holds:
-        title, description, web address, shop, price with currency, priority, quantity, the flag
-        whether it is a group gift, the order in the list, the flag whether it is archived, and the
-        time of creation and of the last change. You enter these details yourself.
+        title, description, web address, address of a picture, shop, price with currency, priority,
+        quantity, the flag whether it is a group gift, the order in the list, the flag whether it is
+        archived, and the time of creation and of the last change. You enter these details yourself,
+        or take them over from the import of a product link that you start yourself (see below).
+      </p>
+      <p>
+        When you import a product link in the wish form, the server fetches that link, and only that
+        link. If the shop redirects to another address, the server follows up to three such
+        redirects. The server sends neither cookies nor data of your account with the request. The
+        shop sees the address of the server, not yours. From the fetched page the server takes the
+        title, description, name of the shop, price with currency and the address of a picture. The
+        form takes them over only into fields that are still empty. It does not show the picture
+        address, and it saves it with the wish. Nothing is saved until you save the wish. The server
+        does not store the fetched page itself. It neither fetches nor stores the picture itself,
+        only its address.
+      </p>
+      <p>
+        If the fetch fails, the server writes one line to its log with the host name from the link
+        (the host) and a coarse reason, for example a timeout or a refused address. The path, the
+        parameters and the content of the page are not in it. For these fetches the server also
+        counts the requests per account (at most 10 per minute). For that it keeps the account
+        number, up to 10000 entries, in memory only. A restart of the server resets the counters.
       </p>
       <p>
         The row of your account in the database also holds a username of the form owner-number,
