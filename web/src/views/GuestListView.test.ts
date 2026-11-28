@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { de } from '../i18n/de'
 import { en } from '../i18n/en'
 import {
+  aGuestComment,
   aGuestList,
   aGuestWish,
   apiError,
@@ -19,6 +20,15 @@ import {
 } from '../testing'
 
 const token = 'a'.repeat(32)
+
+/** The failure message of a wish. The toast region is an empty alert too, so skip it. */
+async function failureAlert(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const filled = screen.getAllByRole('alert').filter((node) => node.textContent?.trim())
+    expect(filled).toHaveLength(1)
+    return filled[0]
+  })
+}
 
 /** Switches the language of the page with the switch in the header. */
 async function switchLanguageTo(code: string): Promise<void> {
@@ -124,6 +134,208 @@ describe('GuestListView', () => {
     await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
 
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible()
+  })
+})
+
+describe('what a guest does on a wish', () => {
+  async function open(guestApi: ReturnType<typeof fakeGuestApi>): Promise<void> {
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
+    await screen.findByRole('heading', { name: 'Book' })
+  }
+
+  it('takes a free wish and reads the list again', async () => {
+    const guestApi = fakeGuestApi()
+    await open(guestApi)
+
+    await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+    await waitFor(() => expect(guestApi.reserve).toHaveBeenCalledWith(token, 10, undefined))
+    await waitFor(() => expect(guestApi.list).toHaveBeenCalledTimes(2))
+  })
+
+  it('gives back a wish this guest holds, and offers no take button for it', async () => {
+    const guestApi = fakeGuestApi({
+      list: () => Promise.resolve(aGuestList({ wishes: [aGuestWish({ mine: true, open: 0 })] })),
+    })
+    await open(guestApi)
+
+    expect(screen.queryByRole('button', { name: en.guest.reserve })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: en.guest.release }))
+
+    await waitFor(() => expect(guestApi.release).toHaveBeenCalledWith(token, 10))
+  })
+
+  it('asks how many for a wish that is wanted more than once', async () => {
+    const guestApi = fakeGuestApi({
+      list: () => Promise.resolve(aGuestList({ wishes: [aGuestWish({ quantity: 3, open: 3 })] })),
+    })
+    await open(guestApi)
+
+    const field = screen.getByRole('textbox', { name: en.guest.quantity })
+    await userEvent.clear(field)
+    await userEvent.type(field, '2')
+    await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+    await waitFor(() => expect(guestApi.reserve).toHaveBeenCalledWith(token, 10, 2))
+  })
+
+  it('shows the field error the server gives for a bad quantity', async () => {
+    const guestApi = fakeGuestApi({
+      list: () => Promise.resolve(aGuestList({ wishes: [aGuestWish({ quantity: 3, open: 3 })] })),
+      reserve: () => Promise.reject(apiError('invalid_argument', 400, { quantity: 'invalid' })),
+    })
+    await open(guestApi)
+
+    const field = screen.getByRole('textbox', { name: en.guest.quantity })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'many')
+    await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+    // A text that is not a number goes to the server as 0, never as NaN.
+    await waitFor(() => expect(guestApi.reserve).toHaveBeenCalledWith(token, 10, 0))
+    expect(await screen.findByText(en.fieldErrors.invalid)).toBeVisible()
+  })
+
+  it.each([
+    ['taken', en.guest.reasons.taken, de.guest.reasons.taken],
+    ['closed', en.guest.reasons.closed, de.guest.reasons.closed],
+    ['group_gift', en.guest.reasons.group_gift, de.guest.reasons.group_gift],
+  ])(
+    'says why a take was refused with the reason %s, in either language',
+    async (reason, english, german) => {
+      const guestApi = fakeGuestApi({
+        reserve: () => Promise.reject(apiError('conflict', 409, { reason })),
+      })
+      await open(guestApi)
+
+      await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+      expect(await failureAlert()).toHaveTextContent(english)
+      // The list is read again, so the page shows what the server holds.
+      expect(guestApi.list).toHaveBeenCalledTimes(2)
+
+      await switchLanguageTo('de')
+      await waitFor(async () => expect(await failureAlert()).toHaveTextContent(german))
+    },
+  )
+
+  it('uses the plain conflict text for a reason it does not know', async () => {
+    const guestApi = fakeGuestApi({
+      reserve: () => Promise.reject(apiError('conflict', 409, { reason: 'from_the_future' })),
+    })
+    await open(guestApi)
+
+    await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+    expect(await failureAlert()).toHaveTextContent(en.apiErrors.conflict)
+  })
+
+  it('says one thing when the wish is gone', async () => {
+    const guestApi = fakeGuestApi({ reserve: () => Promise.reject(notFound()) })
+    await open(guestApi)
+
+    await userEvent.click(screen.getByRole('button', { name: en.guest.reserve }))
+
+    expect(await failureAlert()).toHaveTextContent(en.guest.gone)
+  })
+
+  it('offers no take button for a group gift, a closed list or a wish that is all taken', async () => {
+    const guestApi = fakeGuestApi({
+      list: () =>
+        Promise.resolve(
+          aGuestList({
+            reserve_open: false,
+            wishes: [
+              aGuestWish({ id: 1, title: 'Gift', group_gift: true }),
+              aGuestWish({ id: 2, title: 'Lamp', open: 0 }),
+            ],
+          }),
+        ),
+    })
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
+    await screen.findByRole('heading', { name: 'Gift' })
+
+    expect(screen.queryByRole('button', { name: en.guest.reserve })).toBeNull()
+    expect(screen.getByText(en.guest.groupGiftNote)).toBeVisible()
+    expect(screen.getByText(en.guest.takenNote)).toBeVisible()
+  })
+
+  it('offers no take button for a wish that is all taken on an open list', async () => {
+    const guestApi = fakeGuestApi({
+      list: () => Promise.resolve(aGuestList({ wishes: [aGuestWish({ open: 0 })] })),
+    })
+    await open(guestApi)
+
+    expect(screen.queryByRole('button', { name: en.guest.reserve })).toBeNull()
+    expect(screen.getByText(en.guest.takenNote)).toBeVisible()
+  })
+
+  it('shows the comments, marks the own ones and offers a delete only for those', async () => {
+    const guestApi = fakeGuestApi({
+      list: () =>
+        Promise.resolve(
+          aGuestList({
+            wishes: [
+              aGuestWish({
+                comments: [
+                  aGuestComment({ id: 1, author: 'Bob', body: 'Nice idea' }),
+                  aGuestComment({ id: 2, author: '', body: 'Mine <b>bold</b>', mine: true }),
+                ],
+              }),
+            ],
+          }),
+        ),
+    })
+    await open(guestApi)
+
+    expect(screen.getByText('Nice idea')).toBeVisible()
+    expect(screen.getByText('Bob')).toBeVisible()
+    // A comment is text: markup in it is shown, never run.
+    expect(screen.getByText('Mine <b>bold</b>')).toBeVisible()
+    expect(screen.getByText(en.guest.you)).toBeVisible()
+    expect(screen.getAllByRole('button', { name: /Delete the comment/ })).toHaveLength(1)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: `Delete the comment of ${en.guest.anonymous}` }),
+    )
+
+    await waitFor(() => expect(guestApi.deleteComment).toHaveBeenCalledWith(token, 2))
+  })
+
+  it('posts a comment with the name the guest chose, then clears the text', async () => {
+    const guestApi = fakeGuestApi()
+    await open(guestApi)
+
+    await userEvent.type(screen.getByRole('textbox', { name: en.guest.commentBody }), 'Great')
+    await userEvent.type(screen.getByRole('textbox', { name: /Your name/ }), 'Carol')
+    await userEvent.click(screen.getByRole('button', { name: en.guest.commentSend }))
+
+    await waitFor(() =>
+      expect(guestApi.addComment).toHaveBeenCalledWith(token, 10, {
+        body: 'Great',
+        author: 'Carol',
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: en.guest.commentBody })).toHaveValue(''),
+    )
+  })
+
+  it('keeps the text of a comment the server refused, with the field error', async () => {
+    const guestApi = fakeGuestApi({
+      addComment: () => Promise.reject(apiError('invalid_argument', 400, { body: 'required' })),
+    })
+    await open(guestApi)
+
+    await userEvent.click(screen.getByRole('button', { name: en.guest.commentSend }))
+
+    expect(await screen.findByText(en.fieldErrors.required)).toBeVisible()
+  })
+
+  it('tells the guest that the owner does not see comments', async () => {
+    await open(fakeGuestApi())
+
+    expect(screen.getByText(en.guest.commentNote)).toBeVisible()
   })
 })
 

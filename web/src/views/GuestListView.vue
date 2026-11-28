@@ -15,6 +15,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useGuestApi } from '../api/guest'
 import { guestPictureUrl } from '../api/pictures'
 import type { GuestList, GuestWish } from '../api/types'
+import GuestWishActions from '../components/GuestWishActions.vue'
 import WishPicture from '../components/WishPicture.vue'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
 import { useText } from '../i18n'
@@ -39,6 +40,20 @@ async function load(): Promise<void> {
     problem.value = describeError(error)
   } finally {
     loading.value = false
+  }
+}
+
+/**
+ * Reads the list again after a write, without blanking the page, so a typed
+ * comment and a shown failure stay where they are. A refusal now means the
+ * link stopped working meanwhile, and the page says so like a first load.
+ */
+async function refresh(): Promise<void> {
+  try {
+    list.value = await api.list(props.token)
+    problem.value = null
+  } catch (error) {
+    problem.value = describeError(error)
   }
 }
 
@@ -141,6 +156,12 @@ function priorityLabel(priority: number): string | null {
                 }}</GovueBadge>
                 <GovueBadge v-if="wish.mine" kind="info">{{ t('guest.mine') }}</GovueBadge>
               </div>
+              <GuestWishActions
+                :token="token"
+                :wish="wish"
+                :reserve-open="list.reserve_open"
+                @changed="refresh"
+              />
             </div>
           </GovueCard>
         </li>

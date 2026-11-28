@@ -3,7 +3,7 @@
 
 import { ApiError, ErrorCode, isApiError } from '@ostendorf-cloud/govue'
 
-import type { LinkPreview } from './api/types'
+import type { GuestField, LinkPreview } from './api/types'
 import { en } from './i18n/en'
 import type { MessageKey } from './i18n'
 
@@ -230,6 +230,52 @@ export function describeSaveError(error: unknown): SaveFailure {
     messageKey: 'errors.generic',
     error: new ApiError({ code: ErrorCode.internal, message: 'errors.generic', cause: error }),
   }
+}
+
+/**
+ * The key of the words for a reason a guest write was refused with a conflict.
+ * A reason this build does not know gets the text of a conflict.
+ */
+export function conflictReasonKey(reason: string): MessageKey {
+  return Object.hasOwn(en.guest.reasons, reason)
+    ? (`guest.reasons.${reason}` as MessageKey)
+    : errorKey(ErrorCode.conflict)
+}
+
+/** What a view keeps of a failed guest action: keys, so a language switch rewords it. */
+export interface GuestFailure {
+  /** The words for the whole action. */
+  messageKey: MessageKey
+  /** The words under a field, by the name the server gave it. */
+  fields: Partial<Record<GuestField, MessageKey>>
+}
+
+const guestFields: readonly GuestField[] = ['quantity', 'body', 'author']
+
+/**
+ * What a guest action that failed shows. A conflict says why through its
+ * reason. A refused link or wish, which the server cannot tell apart, has one
+ * text. A field error is kept under its field, and a field this build does
+ * not know is ignored rather than shown.
+ */
+export function describeGuestFailure(error: unknown): GuestFailure {
+  if (!isApiError(error)) {
+    return { messageKey: 'errors.generic', fields: {} }
+  }
+  if (error.code === ErrorCode.notFound) {
+    return { messageKey: 'guest.gone', fields: {} }
+  }
+  if (error.code === ErrorCode.conflict) {
+    return { messageKey: conflictReasonKey(error.details.reason ?? ''), fields: {} }
+  }
+  const fields: GuestFailure['fields'] = {}
+  for (const field of guestFields) {
+    const key = fieldErrorKey(error.details[field])
+    if (key) {
+      fields[field] = key
+    }
+  }
+  return { messageKey: errorKey(error.code), fields }
 }
 
 /** The fields of a server refusal under their form names: price_cents is price. */

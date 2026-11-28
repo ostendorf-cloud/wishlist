@@ -141,7 +141,30 @@ export interface GuestWish {
   open: number
   /** Whether this guest holds a part of the wish. */
   mine: boolean
+  /** The messages of the guests on this wish, oldest first. */
+  comments: GuestComment[]
 }
+
+/** A message a guest left on a wish. The owner API never carries one. */
+export interface GuestComment {
+  id: number
+  /** The name its writer chose, or empty. */
+  author: string
+  body: string
+  /** Whether this guest wrote it, the only ones they may delete. */
+  mine: boolean
+  /** RFC 3339. */
+  created_at: string
+}
+
+/** What a guest sends to comment on a wish. */
+export interface GuestCommentRequest {
+  body: string
+  author: string
+}
+
+/** The fields of a guest write a server error can name. */
+export type GuestField = 'quantity' | 'body' | 'author'
 
 export type Direction = 'up' | 'down'
 
