@@ -41,7 +41,7 @@ func serverFetcher(t *testing.T, srv *httptest.Server, cfg Config) *Fetcher {
 	return newFetcher(cfg, control)
 }
 
-func html(w http.ResponseWriter, body string) {
+func writeHTML(w http.ResponseWriter, body string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprint(w, body)
 }
@@ -55,7 +55,7 @@ func TestFetch(t *testing.T) {
 				http.Error(w, "no agent", http.StatusBadRequest)
 				return
 			}
-			html(w, "<title>Lamp</title>")
+			writeHTML(w, "<title>Lamp</title>")
 		case "/moved":
 			http.Redirect(w, r, "/page", http.StatusFound)
 		case "/missing":
@@ -160,7 +160,7 @@ func TestFetchRefusesLinksThatAreNotWebAddresses(t *testing.T) {
 
 func TestFetchAcceptsMixedCaseSchemes(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { html(w, "ok") }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeHTML(w, "ok") }))
 	t.Cleanup(srv.Close)
 	f := serverFetcher(t, srv, Config{})
 	if _, err := f.Fetch(context.Background(), "HTTP"+strings.TrimPrefix(srv.URL, "http")); err != nil {
@@ -244,7 +244,7 @@ func TestFetchRedirectCapBoundary(t *testing.T) {
 			return
 		}
 		if left == 0 {
-			html(w, "arrived")
+			writeHTML(w, "arrived")
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/left/%d", left-1), http.StatusFound)
@@ -278,7 +278,7 @@ func TestFetchCutsTheBodyAtTheCap(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/big":
-			html(w, strings.Repeat("a", 4*limit))
+			writeHTML(w, strings.Repeat("a", 4*limit))
 		case "/bomb":
 			// A few hundred bytes on the wire, ten megabytes inflated.
 			var buf bytes.Buffer
@@ -353,7 +353,7 @@ func TestFetchStopsAtTheDeadline(t *testing.T) {
 
 func TestFetchHonoursACancelledContext(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { html(w, "ok") }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeHTML(w, "ok") }))
 	t.Cleanup(srv.Close)
 	f := serverFetcher(t, srv, Config{})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -370,7 +370,7 @@ func TestNewRefusesLoopbackAtConnectTime(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
-		html(w, "secret")
+		writeHTML(w, "secret")
 	}))
 	t.Cleanup(srv.Close)
 
