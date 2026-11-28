@@ -8,6 +8,7 @@ import type { LinkPreview } from './api/types'
 import {
   centsToInput,
   describeError,
+  describeSaveError,
   errorKey,
   fieldErrorKey,
   fillFromPreview,
@@ -15,9 +16,7 @@ import {
   formatPrice,
   importReasonKey,
   inputToCents,
-  localizeError,
 } from './format'
-import type { Translate } from './i18n'
 
 const aPreview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
   fetched: true,
@@ -203,8 +202,7 @@ describe('describing a failure', () => {
     })
   })
 
-  it('rebuilds a form error with the words of the active language', () => {
-    const t: Translate = (key) => `[${key}]`
+  it('keeps the key of the words for a failed save and the rest of the error', () => {
     const original = new ApiError({
       code: ErrorCode.invalidArgument,
       message: 'title is required',
@@ -212,17 +210,17 @@ describe('describing a failure', () => {
       details: { title: 'required' },
       requestId: 'req-1',
     })
-    const rebuilt = localizeError(original, t)
-    expect(rebuilt.message).toBe('[apiErrors.invalid_argument]')
-    expect(rebuilt.details).toEqual({ title: 'required' })
-    expect(rebuilt.requestId).toBe('req-1')
-    expect(rebuilt.status).toBe(400)
+    const failure = describeSaveError(original)
+    expect(failure.messageKey).toBe('apiErrors.invalid_argument')
+    expect(failure.error.message).not.toContain('title is required')
+    expect(failure.error.details).toEqual({ title: 'required' })
+    expect(failure.error.requestId).toBe('req-1')
+    expect(failure.error.status).toBe(400)
   })
 
   it('turns anything else into the generic error', () => {
-    const t: Translate = (key) => `[${key}]`
-    const rebuilt = localizeError(new TypeError('x is undefined'), t)
-    expect(rebuilt.code).toBe(ErrorCode.internal)
-    expect(rebuilt.message).toBe('[errors.generic]')
+    const failure = describeSaveError(new TypeError('x is undefined'))
+    expect(failure.messageKey).toBe('errors.generic')
+    expect(failure.error.code).toBe(ErrorCode.internal)
   })
 })

@@ -5,7 +5,7 @@ import { ApiError, ErrorCode, isApiError } from '@ostendorf-cloud/govue'
 
 import type { LinkPreview } from './api/types'
 import { en } from './i18n/en'
-import type { MessageKey, Translate } from './i18n'
+import type { MessageKey } from './i18n'
 
 /** Cents as a plain decimal for an input: 1990 becomes "19.90". */
 export function centsToInput(cents: number | null): string {
@@ -158,28 +158,45 @@ export function describeError(error: unknown): Problem {
   }
 }
 
+/** What a form keeps of a failed save: the key of its words and the error for useForm. */
+export interface SaveFailure {
+  /** The key of the words for the failure. The view translates it when it renders. */
+  messageKey: MessageKey
+  /** What the submit callback throws, so useForm sets the field errors and the request id. */
+  error: ApiError
+}
+
 /**
- * What useForm shows under a failed save. It takes the message of the error it
- * is given, and the server's message is an English sentence for developers.
- * This rebuilds the error with the words of the active language for its code,
- * so the form never shows the server's sentence. The details, the status and
- * the request id stay as they were.
+ * What a form needs from a failed save. useForm keeps the message of the error
+ * it is given as a string, and the server's message is an English sentence for
+ * developers. A string made at the time of the failure would also keep its
+ * language when the visitor switches, so the words stay out of it: the failure
+ * holds the key of the text for the code, and the view translates the key at
+ * render time. The message of the error is the key too, never shown. The
+ * details, the status and the request id stay as they were.
  */
-export function localizeError(error: unknown, t: Translate): ApiError {
+export function describeSaveError(error: unknown): SaveFailure {
   if (isApiError(error)) {
-    return new ApiError({
-      code: error.code,
-      message: t(errorKey(error.code)),
-      status: error.status,
-      details: error.details,
-      requestId: error.requestId,
-      retryAfter: error.retryAfter,
-      cause: error,
-    })
+    const messageKey = errorKey(error.code)
+    return {
+      messageKey,
+      error: new ApiError({
+        code: error.code,
+        message: messageKey,
+        status: error.status,
+        details: error.details,
+        requestId: error.requestId,
+        retryAfter: error.retryAfter,
+        cause: error,
+      }),
+    }
   }
   // Not an API failure: a bug in the page. useForm would show its own English
   // fallback for it, so it goes in as the generic error instead.
-  return new ApiError({ code: ErrorCode.internal, message: t('errors.generic'), cause: error })
+  return {
+    messageKey: 'errors.generic',
+    error: new ApiError({ code: ErrorCode.internal, message: 'errors.generic', cause: error }),
+  }
 }
 
 /** The fields of a server refusal under their form names: price_cents is price. */

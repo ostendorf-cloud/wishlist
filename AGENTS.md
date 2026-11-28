@@ -346,7 +346,10 @@ the other path there, because the server redirects by path.
   catalogues differ in keys or placeholders, or when a text is empty. A new code is added in the
   Go constant, `codes.json` and both catalogues.
 - No component holds a visible string. It reads the catalogue through `useText()`. A problem
-  object holds keys, not text, so a language switch rewords it.
+  object holds keys, not text, so a language switch rewords it. A failed save is the same:
+  `describeSaveError` returns the key, the form view stores it and translates it in the
+  template. useForm's own `problem` string is never shown, because it would freeze the language
+  of the moment of the failure.
 - A guest has no account and sees the same shell and the same switch, also on the guest list page
   (`web/src/views/GuestListView.vue`), whose empty and refusal states are keys too. The cookie
   `govue-language` is set only on an explicit choice, so a visitor who never switches gets no

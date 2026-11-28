@@ -21,8 +21,8 @@ import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
 import type { ListField } from '../api/types'
-import { describeError, fieldErrorKey, localizeError, type Problem } from '../format'
-import { useText } from '../i18n'
+import { describeError, describeSaveError, fieldErrorKey, type Problem } from '../format'
+import { useText, type MessageKey } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
 
@@ -34,6 +34,9 @@ const { t } = useText()
 const editing = computed(() => props.id !== undefined)
 const loading = ref(editing.value)
 const problem = ref<Problem | null>(null)
+// The words of a failed save, kept as a key and translated in the template, so
+// a language switch while the failure is shown rewords it.
+const saveFailure = ref<MessageKey>('errors.generic')
 
 interface Values {
   title: string
@@ -88,8 +91,11 @@ const form = useForm<Values>({
       notify({ kind: 'success', title: t('listForm.created') })
       await router.push({ name: 'list', params: { id: created.id } })
     } catch (error) {
-      // useForm shows the message of what is thrown: give it our words, not the server's.
-      throw localizeError(error, t)
+      // useForm keeps the message of what is thrown as a string: keep the key of
+      // our words aside and let useForm have the details and the request id.
+      const failure = describeSaveError(error)
+      saveFailure.value = failure.messageKey
+      throw failure.error
     }
   },
 })
@@ -178,7 +184,7 @@ function cancel(): void {
         />
 
         <p v-if="form.problem.value" role="alert" class="text-danger-text">
-          {{ t('errors.saveFailed') }}: {{ form.problem.value }}
+          {{ t('errors.saveFailed') }}: {{ t(saveFailure) }}
           <span v-if="form.requestId.value" class="text-text-muted">
             ({{ form.requestId.value }})
           </span>

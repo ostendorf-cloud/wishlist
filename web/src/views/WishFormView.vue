@@ -25,15 +25,15 @@ import type { WishField, WishRequest } from '../api/types'
 import {
   centsToInput,
   describeError,
+  describeSaveError,
   fieldErrorKey,
   fillFromPreview,
   importReasonKey,
   inputToCents,
-  localizeError,
   renameDetails,
   type Problem,
 } from '../format'
-import { useText } from '../i18n'
+import { useText, type MessageKey } from '../i18n'
 
 // A new wish is added to listId, an existing one is edited by id.
 const props = defineProps<{ listId?: string; id?: string }>()
@@ -46,6 +46,9 @@ const { t } = useText()
 const editing = computed(() => props.id !== undefined)
 const loading = ref(editing.value)
 const problem = ref<Problem | null>(null)
+// The words of a failed save, kept as a key and translated in the template, so
+// a language switch while the failure is shown rewords it.
+const saveFailure = ref<MessageKey>('errors.generic')
 // The list the wish is on, for the way back.
 const listOfWish = ref(props.listId === undefined ? 0 : Number(props.listId))
 
@@ -160,8 +163,11 @@ const form = useForm<Values>({
       await router.push({ name: 'list', params: { id: created.list_id } })
     } catch (error) {
       // The server names the amount price_cents, the form calls it price. The
-      // message useForm shows is ours, in the active language, not the server's.
-      throw localizeError(renameDetails(error, { price_cents: 'price' }), t)
+      // words are ours, kept as a key and translated in the template, not the
+      // server's sentence.
+      const failure = describeSaveError(renameDetails(error, { price_cents: 'price' }))
+      saveFailure.value = failure.messageKey
+      throw failure.error
     }
   },
 })
@@ -342,7 +348,7 @@ function cancel(): void {
         />
 
         <p v-if="form.problem.value" role="alert" class="text-danger-text">
-          {{ t('errors.saveFailed') }}: {{ form.problem.value }}
+          {{ t('errors.saveFailed') }}: {{ t(saveFailure) }}
           <span v-if="form.requestId.value" class="text-text-muted">
             ({{ form.requestId.value }})
           </span>
