@@ -73,10 +73,26 @@ add a key and nothing a random key does not already give.
   `owner/codes_test.go` keeps them equal to the `reason*` constants.
 - Field errors are `required`, `too_long` and `invalid` under `details`, never text.
 - Bodies are strict JSON, 8 KiB at most, `application/json` only (else 415).
-- Comments are stored with visibility `guests`. The owner API has no route that reads them and
-  no type that carries them. Whether the owner may read comments and reply is an open owner
-  decision: it needs new `dto` types and routes and a review of the blindness allow list.
+- The owner reads and answers comments (owner decision 2026-11-28). A guest comment is stored
+  with visibility `owner`: the owner can read it, and other guests still see every guest comment.
+  The guest form shows a warning above the field that the owner can read the comment, in both
+  languages. The owner API has `GET /wishes/{id}/comments` and `POST /comments/{id}/reply`
+  (`internal/webapp/owner/comments.go`), with their own types `dto.Comment`, `dto.CommentList`
+  and `dto.ReplyRequest`. They carry no key, no reservation and no guest identity.
+- Who sees an answer: only the guest who wrote the comment it answers, not the other guests of
+  the list. That is the smaller exposure of the two the decision allowed. The answer is a
+  comment row of the owner with `reply_to` set to the guest's comment (migration 0004, delete
+  cascade). `GuestComments` joins the parent and shows an answer only when the parent's
+  non empty `guest_key` equals the key of the viewing guest. A guest who deletes the comment
+  deletes the answer with it. An answer to a guests only comment, to an answer, or to a foreign
+  or missing id is `ErrNotFound`, the same 404 as every foreign row. The guest `Comment` has
+  `from_owner` so the SPA can mark the answer.
+- No read marker: the owner's act of reading stores nothing, so a guest cannot tell which
+  comments the owner read. Do not add one without a decision.
 - Blindness test: `cmd/wishlist/guest_test.go`
-  `TestGuestsReserveAndCommentAndTheOwnerSeesNothing` takes, comments and releases through the
-  real handler and requires the owner's answers to be byte identical before and after.
-  `internal/webapp/owner/blindness_test.go` is the type level half.
+  `TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation` takes, comments and releases through
+  the real handler. It requires the owner's list and wish answers to be byte identical before and
+  after, reads the comments through the owner API and requires no reservation trace there, and
+  checks that an answer reaches only its author. `internal/webapp/owner/blindness_test.go` is the
+  type level half. The comment types needed no `allowedNames` entry, and a `Taken` field on
+  `dto.Wish` still fails the walk.

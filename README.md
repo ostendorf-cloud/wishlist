@@ -93,7 +93,12 @@ again, and comment on it.
 - A taken wish shows as taken to other guests. Two guests cannot hold the same wish: a unique
   index in the database enforces it. A group gift cannot be taken yet.
 - The owner never learns that a wish is reserved or who reserved it, and the owner API sends no
-  reservation or comment. Guest comments are visible to the guests of the list only.
+  reservation.
+- The owner can read the comments on a wish and answer one: `GET
+  /api/v1/owner/wishes/{id}/comments` and `POST /api/v1/owner/comments/{id}/reply`. The guest
+  form says so in a warning above the comment field. Other guests of the list see the guest
+  comments. An answer is shown only to the guest who wrote the comment it answers. The guest
+  sees no sign of which comments the owner read.
 - The privacy text names what a reservation and a comment store, see `PrivacyPage.vue`.
 
 ## Wish pictures

@@ -26,7 +26,8 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 - A reservation stays blind to the owner, and that guarantee has its own test in this repository,
   not only a review, the same way `old_wishlist`'s `blind_test.go` and `blindness_test.go` did.
 - A guest reaches a shared list and can reserve, release and comment without creating an account or
-  logging in.
+  logging in. The owner reads the comments and can answer one, and the guest form warns about
+  that. An answer reaches only the guest who wrote the comment. Decided on 2026-11-28 in issue 8.
 - Importing a wish from a product link yields a usable title, picture and price for a large shop,
   which `old_wishlist`'s own form never did.
 - The service matches this repository's existing scaffold: Go API, Vue SPA, health, readiness and

@@ -23,10 +23,15 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
 // value reaches the store), what a guest stores through it: a reservation
 // (key hash, wish, quantity, time) and a comment (text, optional author name,
-// time, key hash, visibility guests), both on delete cascade of the wish
-// (internal/guest/actions.go, internal/store/guest.go), and the guest delivery
-// of an uploaded wish picture (internal/guest/picture.go: no cookie, no
-// write). The sign in through an identity provider (internal/auth/oidc.go,
+// time, key hash, visibility owner), both on delete cascade of the wish
+// (internal/guest/actions.go, internal/store/guest.go). The owner reads the
+// comments of a wish and answers one (internal/webapp/owner/comments.go): the
+// answer is a comment row of the owner with reply_to naming the guest's comment
+// (migration 0004, delete cascade), and the guest side shows it only to the
+// guest whose key hash is on that comment. The owner never gets the key hash.
+// The guest delivery of an uploaded wish picture (internal/guest/picture.go: no
+// cookie, no write) is part of the guest side too. The sign in through an
+// identity provider (internal/auth/oidc.go,
 // internal/auth/AGENTS.md): the cookie __Host-login (govue session.Codec, 10
 // minutes), the table owner_identities (issuer, subject, migration 0003), the
 // scopes of govue's oidc.DefaultScopes, the provider's username or email and
@@ -341,10 +346,15 @@ const { locale } = useLanguage()
       <p>
         Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
         Namen, den Sie freiwillig dazu angeben, den Zeitpunkt, den Wunsch und den SHA-256-Wert Ihres
-        Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Der Eigentümer
-        sieht Kommentare der Gäste nicht. Geben Sie keine Angaben ein, die Sie nicht teilen möchten.
-        Sie können Ihren Kommentar mit diesem Browser jederzeit löschen. Reservierungen und
-        Kommentare werden außerdem gelöscht, wenn der Eigentümer den Wunsch oder die Liste löscht.
+        Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Der Eigentümer der
+        Liste kann Ihren Kommentar lesen, mit dem Namen, den Sie angegeben haben, und dem Zeitpunkt,
+        aber ohne den Schlüssel und ohne zu erfahren, ob Sie einen Wunsch reserviert haben. Der
+        Eigentümer kann darauf antworten. Die Antwort wird mit Bezug auf Ihren Kommentar gespeichert
+        und nur dem Gast angezeigt, der den Kommentar geschrieben hat, nicht den anderen Gästen. Das
+        Formular weist vor dem Absenden darauf hin. Geben Sie keine Angaben ein, die Sie nicht
+        teilen möchten. Sie können Ihren Kommentar mit diesem Browser jederzeit löschen, dann wird
+        auch die Antwort darauf gelöscht. Reservierungen und Kommentare werden außerdem gelöscht,
+        wenn der Eigentümer den Wunsch oder die Liste löscht.
       </p>
       <p>
         Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
@@ -647,10 +657,13 @@ const { locale } = useLanguage()
       <p>
         When you write a comment on a wish, the server stores the text, the name you may add
         voluntarily, the time, the wish and the SHA-256 value of your key. Other guests of the same
-        list see the text, the name and the time. The owner does not see guests' comments. Do not
-        enter anything you do not want to share. You can delete your comment with this browser at
-        any time. Reservations and comments are also deleted when the owner deletes the wish or the
-        list.
+        list see the text, the name and the time. The owner of the list can read your comment, with
+        the name you gave and the time, but without your key and without learning whether you
+        reserved a wish. The owner can answer it. The answer is stored with a reference to your
+        comment and shown only to the guest who wrote the comment, not to the other guests. The form
+        points this out before you send. Do not enter anything you do not want to share. You can
+        delete your comment with this browser at any time, and the answer to it is deleted with it.
+        Reservations and comments are also deleted when the owner deletes the wish or the list.
       </p>
       <p>
         This processing is based on Art. 6(1)(f) GDPR. We have a legitimate interest in recognising
