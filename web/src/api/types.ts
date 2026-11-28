@@ -39,6 +39,8 @@ export interface Wish {
   currency: string
   /** The shop's picture address, or empty. Text of an untrusted page, never rendered as HTML. */
   image_url: string
+  /** Whether an uploaded picture exists. It is read from /owner/wishes/{id}/picture. */
+  has_picture: boolean
   /** 0 an idea, 1 normal, 2 the most wanted. */
   priority: number
   quantity: number
@@ -92,8 +94,9 @@ export type PreviewReason =
 /**
  * What a product page said about itself. The texts are those of an untrusted
  * page: they go into form fields as plain text and nowhere else. image_url is
- * an address the server does not fetch. The form sends it on with the wish, and
- * no view shows it yet.
+ * an address the server does not fetch. The form sends it on with the wish. No
+ * view shows it: the page policy allows no remote image, so a picture is one
+ * the owner uploads.
  */
 export interface LinkPreview {
   fetched: boolean
@@ -132,6 +135,8 @@ export interface GuestWish {
   priority: number
   quantity: number
   group_gift: boolean
+  /** Whether a picture exists. It is read from the guest picture route of the list. */
+  has_picture: boolean
   /** How many of the wanted quantity nobody has taken yet. */
   open: number
   /** Whether this guest holds a part of the wish. */

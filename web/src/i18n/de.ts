@@ -168,6 +168,7 @@ export const de: Catalogue = {
     deleteText: 'Der Wunsch wird endgültig entfernt.',
     deleted: 'Wunsch gelöscht',
     forWish: '{action}: {title}',
+    pictureAlt: 'Bild zu {title}',
   },
 
   listForm: {
@@ -199,6 +200,19 @@ export const de: Catalogue = {
     importNothingNewMessage:
       'Aus dieser Seite hat kein leeres Feld einen Wert bekommen. Felder mit Text blieben unverändert.',
     importFailed: 'Die Seite ließ sich nicht lesen',
+    picture: 'Bild',
+    pictureHint:
+      'PNG, JPEG, GIF oder WebP, bis 5 MB. Das Bild wird auf dieser Website gespeichert. Du und die Gäste einer geteilten Liste können es sehen.',
+    pictureAfterSave: 'Speichere zuerst den Wunsch. Danach kannst du ein Bild hinzufügen.',
+    pictureWorking: 'Das Bild wird bearbeitet',
+    pictureRemove: 'Bild entfernen',
+    pictureSaved: 'Bild gespeichert',
+    pictureRemoved: 'Bild entfernt',
+    pictureTooLarge: 'Das Bild ist zu groß. Die Grenze liegt bei 5 MB.',
+    pictureInvalid: 'Diese Datei ist kein unterstütztes Bild. Nimm PNG, JPEG, GIF oder WebP.',
+    pictureEmpty: 'Diese Datei ist leer.',
+    pictureUnavailable:
+      'Das Bild ließ sich nicht speichern. Diese Website speichert vielleicht keine Bilder, oder der Wunsch ist weg.',
     importReasons: {
       unreachable:
         'Der Server konnte diese Adresse nicht erreichen. Prüfe den Link oder fülle den Wunsch von Hand aus.',

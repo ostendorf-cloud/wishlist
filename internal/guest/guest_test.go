@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
 	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 )
@@ -46,9 +47,9 @@ func (f *fakeStore) ListByToken(_ context.Context, token string) (store.GuestLis
 	return l, nil
 }
 
-func (f *fakeStore) GuestWishes(_ context.Context, _ int64, guestKey string) ([]store.GuestWish, error) {
+func (f *fakeStore) GuestWishes(_ context.Context, listID int64, guestKey string) ([]store.GuestWish, error) {
 	f.seen = append(f.seen, guestKey)
-	out := slices.Clone(f.wishes)
+	out := slices.DeleteFunc(slices.Clone(f.wishes), func(w store.GuestWish) bool { return w.ListID != listID })
 	for i := range out {
 		if out[i].ID == 1 && guestKey == f.mine {
 			out[i].Mine = &store.Reservation{ID: 9, WishID: 1, Quantity: 1}
@@ -57,11 +58,26 @@ func (f *fakeStore) GuestWishes(_ context.Context, _ int64, guestKey string) ([]
 	return out, nil
 }
 
+// WishOnList finds a wish of the list, like the store: another list's wish is
+// store.ErrNotFound.
+func (f *fakeStore) WishOnList(_ context.Context, listID, wishID int64) (store.Wish, error) {
+	if f.err != nil {
+		return store.Wish{}, f.err
+	}
+	for _, w := range f.wishes {
+		if w.ID == wishID && w.ListID == listID {
+			return w.Wish, nil
+		}
+	}
+	return store.Wish{}, store.ErrNotFound
+}
+
 type world struct {
-	t     *testing.T
-	store *fakeStore
-	token string
-	mux   *http.ServeMux
+	t        *testing.T
+	store    *fakeStore
+	pictures *picturetest.Memory
+	token    string
+	mux      *http.ServeMux
 }
 
 func newWorld(t *testing.T, plain bool) *world {
@@ -85,21 +101,36 @@ func newWorld(t *testing.T, plain bool) *world {
 				Wish: store.Wish{
 					ID: 1, ListID: 3, Title: "Bike", URL: "https://shop.example.invalid/bike",
 					PriceCents: &price, Currency: "EUR", Priority: 2, Quantity: 2,
+					ImageKey: bikeKey,
 				},
 				TakenQuantity: 1,
 				Reservations:  []store.Reservation{{ID: 9, WishID: 1, GuestName: "Secret Santa", Quantity: 1}},
 			},
 			{Wish: store.Wish{ID: 2, ListID: 3, Title: "Book", Quantity: 1}},
+			// A wish of another list, which no token of this list may reach.
+			{Wish: store.Wish{ID: 5, ListID: 4, Title: "Other", Quantity: 1, ImageKey: otherKey}},
 		},
 	}
-	a, err := New(Config{Store: fs, AllowPlainHTTP: plain, Owner: signedInOwner})
+	pictures := &picturetest.Memory{}
+	for key, body := range map[string][]byte{bikeKey: picturetest.PNG(4, 4), otherKey: picturetest.JPEG(4, 4)} {
+		if err := pictures.Put(t.Context(), key, "image/png", body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := New(Config{Store: fs, AllowPlainHTTP: plain, Owner: signedInOwner, Pictures: pictures})
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	a.Register(mux, func(h http.Handler) http.Handler { return h })
-	return &world{t: t, store: fs, token: token, mux: mux}
+	return &world{t: t, store: fs, pictures: pictures, token: token, mux: mux}
 }
+
+// The object keys of the wishes of newWorld.
+const (
+	bikeKey  = "pictures/bike"
+	otherKey = "pictures/other"
+)
 
 // ownerHeader stands in for the session: the request says which owner is signed
 // in. The real resolver reads the session middleware's context value.
@@ -444,7 +475,7 @@ func TestTheAnswerHasExactlyTheseFields(t *testing.T) {
 	if err := json.Unmarshal(top["wishes"], &wishes); err != nil {
 		t.Fatal(err)
 	}
-	wantWish := []string{"currency", "description", "group_gift", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
+	wantWish := []string{"currency", "description", "group_gift", "has_picture", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
 	if got := sortedKeys(wishes[0]); !slices.Equal(got, wantWish) {
 		t.Errorf("wish keys = %v, want %v", got, wantWish)
 	}

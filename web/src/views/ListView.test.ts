@@ -39,6 +39,58 @@ describe('ListView', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
+  it('shows the picture of a wish that has one, from the owner route, and none for the others', async () => {
+    await renderApp(
+      fakeApi({
+        list: () =>
+          Promise.resolve({
+            list: aList(),
+            wishes: [
+              aWish({ id: 10, title: 'Book', has_picture: true }),
+              aWish({ id: 20, title: 'Lamp', position: 1 }),
+            ],
+          }),
+      }),
+      '/lists/1',
+    )
+
+    const image = await screen.findByRole('img', { name: 'Picture of Book' })
+    expect(image).toHaveAttribute('src', '/api/v1/owner/wishes/10/picture')
+    expect(screen.queryByRole('img', { name: 'Picture of Lamp' })).toBeNull()
+  })
+
+  it('shows no picture for a shop address alone', async () => {
+    await renderApp(
+      fakeApi({
+        list: () =>
+          Promise.resolve({
+            list: aList(),
+            wishes: [aWish({ image_url: 'https://shop.example/lamp.jpg' })],
+          }),
+      }),
+      '/lists/1',
+    )
+
+    await screen.findByRole('heading', { name: 'Book' })
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('drops the picture slot when the picture does not load', async () => {
+    await renderApp(
+      fakeApi({
+        list: () =>
+          Promise.resolve({ list: aList(), wishes: [aWish({ title: 'Book', has_picture: true })] }),
+      }),
+      '/lists/1',
+    )
+
+    const image = await screen.findByRole('img', { name: 'Picture of Book' })
+    image.dispatchEvent(new Event('error'))
+
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Picture of Book' })).toBeNull())
+    expect(screen.getByRole('heading', { name: 'Book' })).toBeVisible()
+  })
+
   it('shows an empty state with the way to add a wish', async () => {
     const { router } = await renderApp(
       fakeApi({ list: () => Promise.resolve({ list: aList(), wishes: [] }) }),

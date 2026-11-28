@@ -1,7 +1,9 @@
 # internal/guest
 
-The guest API: `GET /api/v1/guest/lists/{token}`. A guest is whoever holds the share link of a
-list. The owner side lives in `internal/webapp/owner` and creates the link there
+The guest API: `GET /api/v1/guest/lists/{token}` and the picture of a wish,
+`GET /api/v1/guest/lists/{token}/wishes/{id}/picture` (`PicturePattern`). A guest is whoever
+holds the share link of a list. The owner side lives in `internal/webapp/owner` and creates
+the link there
 (`PUT` and `DELETE /api/v1/owner/lists/{id}/share`). Reserving, releasing and comments are not
 built yet.
 
@@ -45,5 +47,11 @@ add a key and nothing a random key does not already give.
   layer may not reach `GuestStore` (see the root file, "The owner API").
 - Responses are explicit copies (`response.go`): no owner id, no share token, no login and no
   name of another guest. `open` and `mine` are derived from the key of this guest only.
+- The picture route (`picture.go`) takes the same way in and the same single `refusal`: token
+  shape, list by token, owner refusal, then the wish must be on that list. A wish of another list,
+  an unknown id and a wish without a picture are that same answer. It reads, makes and sets no
+  guest key, writes nothing and logs the route pattern only. The bytes come from
+  `picture.Register`, which answers 304 before the store is read.
+  `TestAPictureViewLeavesNoGuestKey` pins that `picture.go` names no key or cookie helper.
 - A new route needs an entry in `boundary_test.go` (`Pattern`) and a handler test that includes
   the refusals.

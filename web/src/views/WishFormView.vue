@@ -21,7 +21,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
+import { checkPicture, ownerPictureUrl } from '../api/pictures'
 import type { WishField, WishRequest } from '../api/types'
+import WishPicture from '../components/WishPicture.vue'
 import {
   centsToInput,
   describeError,
@@ -30,6 +32,7 @@ import {
   fillFromPreview,
   importReasonKey,
   inputToCents,
+  pictureErrorKey,
   renameDetails,
   type Problem,
 } from '../format'
@@ -181,6 +184,7 @@ async function load(): Promise<void> {
   try {
     const wish = await api.wish(Number(props.id))
     listOfWish.value = wish.list_id
+    hasPicture.value = wish.has_picture
     Object.assign(form.values, {
       title: wish.title,
       description: wish.description,
@@ -212,8 +216,8 @@ const importing = ref(false)
 // Asks the server to read the product page and fills the empty fields. The
 // form stays usable whatever happens: a page that gives nothing, with the
 // reason the server names, or a failed call, only says so. The picture address is kept in the form and saved with
-// the wish. It is not shown, because no view has an image slot yet and the
-// policy of the page allows no remote image.
+// the wish. It is not shown, because the policy of the page allows no remote
+// image: the picture a view shows is the one the owner uploads.
 async function importFromLink(): Promise<void> {
   const link = form.values.url.trim()
   if (!isWebLink(link) || link.length > 2000) {
@@ -254,6 +258,61 @@ async function importFromLink(): Promise<void> {
     })
   } finally {
     importing.value = false
+  }
+}
+
+// The picture is stored on its own, at once, not with the form's save: the file
+// is not a field of the wish request. A new wish has no id yet, so it gets its
+// picture on the edit page.
+const hasPicture = ref(false)
+// A new element for the same address, so a replaced picture is fetched again.
+const pictureVersion = ref(0)
+const pictureBusy = ref(false)
+const pictureProblem = ref<MessageKey | ''>('')
+
+async function pickPicture(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // The same file can be chosen again after a failure.
+  input.value = ''
+  if (!file || props.id === undefined) {
+    return
+  }
+  const check = checkPicture(file)
+  if (check !== 'ok') {
+    pictureProblem.value = pictureErrorKey(check)
+    return
+  }
+  pictureProblem.value = ''
+  pictureBusy.value = true
+  try {
+    const saved = await api.uploadPicture(Number(props.id), file)
+    hasPicture.value = saved.has_picture
+    // The upload replaces the shop's picture address on the server.
+    form.values.image_url = saved.image_url
+    pictureVersion.value++
+    notify({ kind: 'success', title: t('wishForm.pictureSaved') })
+  } catch (error) {
+    pictureProblem.value = pictureErrorKey(error)
+  } finally {
+    pictureBusy.value = false
+  }
+}
+
+async function removePicture(): Promise<void> {
+  if (props.id === undefined) {
+    return
+  }
+  pictureProblem.value = ''
+  pictureBusy.value = true
+  try {
+    await api.deletePicture(Number(props.id))
+    hasPicture.value = false
+    notify({ kind: 'success', title: t('wishForm.pictureRemoved') })
+  } catch (error) {
+    pictureProblem.value = pictureErrorKey(error)
+  } finally {
+    pictureBusy.value = false
   }
 }
 
@@ -340,6 +399,46 @@ function cancel(): void {
             />
           </GovueField>
         </div>
+
+        <section class="flex flex-col gap-2" :aria-label="t('wishForm.picture')">
+          <template v-if="editing">
+            <WishPicture
+              v-if="hasPicture"
+              :key="pictureVersion"
+              :src="ownerPictureUrl(Number(id))"
+              :title="form.values.title"
+            />
+            <GovueField
+              :label="t('wishForm.picture')"
+              :hint="t('wishForm.pictureHint')"
+              :error="pictureProblem === '' ? undefined : t(pictureProblem)"
+            >
+              <template #default="{ id: inputId, describedBy }">
+                <input
+                  :id="inputId"
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  :aria-describedby="describedBy"
+                  :disabled="pictureBusy"
+                  class="text-text"
+                  @change="pickPicture"
+                />
+              </template>
+            </GovueField>
+            <p v-if="pictureBusy" role="status" class="text-text-muted">
+              {{ t('wishForm.pictureWorking') }}
+            </p>
+            <div v-if="hasPicture">
+              <GovueButton :disabled="pictureBusy" @click="removePicture">
+                {{ t('wishForm.pictureRemove') }}
+              </GovueButton>
+            </div>
+          </template>
+          <template v-else>
+            <h2 class="text-sm font-medium text-text">{{ t('wishForm.picture') }}</h2>
+            <p class="text-text-muted">{{ t('wishForm.pictureAfterSave') }}</p>
+          </template>
+        </section>
 
         <GovueCheckbox
           v-model="form.values.group_gift"

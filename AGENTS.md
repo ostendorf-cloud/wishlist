@@ -324,8 +324,8 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 `TRUSTED_PROXIES` names the proxy in front. Behind an ingress without it everyone shares one
 bucket, so set it before the first deployment.
 
-Left out on purpose: the guest view of a picture, reserving, comments. Share tokens and guest
-access: `internal/guest/AGENTS.md`.
+Left out on purpose: reserving, comments. Share tokens, guest access and the guest view of a
+picture: `internal/guest/AGENTS.md`.
 
 ## Language negotiation
 
@@ -434,7 +434,8 @@ only input, so there is no SSRF path.
   only. `Inspect` reads at most 5 MiB and sniffs the bytes: PNG, JPEG, GIF and WebP only, never
   a filename or the client's content type. At most 6000 pixels a side and 24 million pixels,
   and a header only file is refused. SVG and HTML are refused. The stored type is the sniffed
-  one. `Handler` answers with `nosniff` and `Cache-Control: private, no-cache` plus an `ETag`.
+  one. `Handler` answers with `Cache-Control: private, no-cache` plus an `ETag`. `nosniff` comes from
+  the security header chain, not from the handler.
 - Routes, in the owner API, enabled only when `webapp.Config.Pictures` is set (cmd/wishlist
   builds it from `OBJECT_STORE_*`, off when `OBJECT_STORE_ENDPOINT` is unset): `PUT` and
   `DELETE /api/v1/owner/wishes/{id}/picture`. The `GET` route is registered by
@@ -446,11 +447,16 @@ only input, so there is no SSRF path.
   or a list deletes its objects, and a failed delete is logged and does not fail the request.
 - Config: `OBJECT_STORE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY` (keys have
   `_FILE` twins). All or none. Chart: `objectStore.*`, keys mounted as files.
-- Not built yet: the guest route and the test that no guest view leaves a trace the owner can
-  read. The guest read (`internal/guest`) carries no picture, so a picture reaches the owner
-  only. `picture.Handler` and `picture.Register` are meant to be reused for the guest route,
-  and the privacy text then changes in the same pull request. The access log must not record
-  the share token, and a view writes nothing.
+- The guest route is `guest.PicturePattern` in `internal/guest/picture.go`, mounted through
+  `picture.Register` with the same `Handler`. It reads, makes and sets no guest key, writes
+  nothing and answers every refusal with the one `refusal` of the guest API. The access log
+  names the route pattern and never the share token. `TestAPictureViewLeavesNoGuestKey`
+  (`internal/guest/boundary_test.go`) and
+  `TestAGuestSeesThePictureAndTheViewLeavesNoTraceInTheLog` (`cmd/wishlist`) prove it. The
+  guest wish carries `has_picture`. The privacy text names the guest delivery.
+- The SPA (`web/src/components/WishPicture.vue`) drops the picture slot when the image does not
+  load, because a wish can report `has_picture` while the object store is off. The upload goes
+  through `createAuth().upload`, so the CSRF token and the error mapping match the JSON calls.
 - Tests: `internal/objectstore`, `internal/picture`, `internal/webapp/owner/upload_test.go`
   and `internal/webapp/pictures_test.go` run against an in memory store
   (`internal/picture/picturetest`) and `httptest`. Three store tests need PostgreSQL. A test

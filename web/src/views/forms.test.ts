@@ -220,6 +220,186 @@ describe('the wish form', () => {
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/lists/1'))
   })
 
+  describe('the picture', () => {
+    const png = (size = 8) => new File([new Uint8Array(size)], 'a.png', { type: 'image/png' })
+    const input = (): HTMLInputElement =>
+      screen.getByLabelText<HTMLInputElement>(/Picture/, { selector: 'input' })
+    // A user who ignores the accept list of the file dialog.
+    const anyFile = userEvent.setup({ applyAccept: false })
+
+    async function editing(over: Parameters<typeof aWish>[0] = {}, apiOver = {}) {
+      const api = fakeApi({
+        wish: () => Promise.resolve(aWish({ id: 10, title: 'Lamp', ...over })),
+        ...apiOver,
+      })
+      await renderApp(api, '/wishes/10/edit')
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('Lamp'),
+      )
+      return api
+    }
+
+    it('asks to save a new wish first and offers no file input', async () => {
+      await renderApp(fakeApi(), '/lists/1/wishes/new')
+
+      expect(await screen.findByText(en.wishForm.pictureAfterSave)).toBeVisible()
+      expect(screen.queryByLabelText(/Picture/, { selector: 'input' })).toBeNull()
+    })
+
+    it('shows the stored picture of the wish and a button to remove it', async () => {
+      await editing({ has_picture: true })
+
+      const image = await screen.findByRole('img', { name: 'Picture of Lamp' })
+      expect(image).toHaveAttribute('src', '/api/v1/owner/wishes/10/picture')
+      expect(screen.getByRole('button', { name: 'Remove the picture' })).toBeVisible()
+    })
+
+    it('shows no image and no remove button for a wish without a picture', async () => {
+      await editing()
+
+      expect(screen.queryByRole('img', { name: /Picture of/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Remove the picture' })).toBeNull()
+    })
+
+    it('sends the chosen file at once and shows the stored picture', async () => {
+      const api = await editing(
+        {},
+        { uploadPicture: () => Promise.resolve(aWish({ id: 10, has_picture: true })) },
+      )
+      const file = png()
+
+      await userEvent.upload(input(), file)
+
+      await waitFor(() => expect(api.uploadPicture).toHaveBeenCalledWith(10, file))
+      expect(await screen.findByRole('img', { name: 'Picture of Lamp' })).toBeVisible()
+      expect(await screen.findByText(en.wishForm.pictureSaved)).toBeVisible()
+      // The wish itself is saved only by its own button.
+      expect(api.updateWish).not.toHaveBeenCalled()
+    })
+
+    it('takes the cleared picture address of the answer into the form', async () => {
+      const api = await editing(
+        { image_url: 'https://shop.example/lamp.jpg' },
+        {
+          uploadPicture: () =>
+            Promise.resolve(aWish({ id: 10, title: 'Lamp', has_picture: true, image_url: '' })),
+        },
+      )
+
+      await userEvent.upload(input(), png())
+      await screen.findByRole('img', { name: 'Picture of Lamp' })
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() =>
+        expect(api.updateWish).toHaveBeenCalledWith(10, expect.objectContaining({ image_url: '' })),
+      )
+    })
+
+    it('refuses a file of another type before it is sent', async () => {
+      const api = await editing()
+
+      await anyFile.upload(input(), new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' }))
+
+      expect(await screen.findByText(en.wishForm.pictureInvalid)).toBeVisible()
+      expect(api.uploadPicture).not.toHaveBeenCalled()
+    })
+
+    it('refuses a file over the limit before it is sent', async () => {
+      const api = await editing()
+
+      await userEvent.upload(input(), png(5 * 1024 * 1024 + 1))
+
+      expect(await screen.findByText(en.wishForm.pictureTooLarge)).toBeVisible()
+      expect(api.uploadPicture).not.toHaveBeenCalled()
+    })
+
+    it('refuses an empty file before it is sent', async () => {
+      const api = await editing()
+
+      await userEvent.upload(input(), png(0))
+
+      expect(await screen.findByText(en.wishForm.pictureEmpty)).toBeVisible()
+      expect(api.uploadPicture).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'a field code too_long',
+        apiError(ErrorCode.invalidArgument, 400, { picture: 'too_long' }),
+        en.wishForm.pictureTooLarge,
+      ],
+      [
+        'a field code invalid',
+        apiError(ErrorCode.invalidArgument, 400, { picture: 'invalid' }),
+        en.wishForm.pictureInvalid,
+      ],
+      [
+        'a field code required',
+        apiError(ErrorCode.invalidArgument, 400, { picture: 'required' }),
+        en.wishForm.pictureEmpty,
+      ],
+      ['a body too large', apiError(ErrorCode.requestTooLarge, 413), en.wishForm.pictureTooLarge],
+      [
+        'a type the server refuses',
+        apiError(ErrorCode.unsupportedMediaType, 415),
+        en.wishForm.pictureInvalid,
+      ],
+      [
+        'a server without pictures',
+        apiError(ErrorCode.notFound, 404),
+        en.wishForm.pictureUnavailable,
+      ],
+      ['a server failure', apiError(ErrorCode.internal, 500), en.apiErrors.internal],
+    ])('words %s', async (_name, failure, text) => {
+      await editing({}, { uploadPicture: () => Promise.reject(failure) })
+
+      await userEvent.upload(input(), png())
+
+      expect(await screen.findByText(text)).toBeVisible()
+      expect(screen.queryByRole('img', { name: /Picture of/ })).toBeNull()
+    })
+
+    it('words a failure that is no API error as the generic one', async () => {
+      await editing({}, { uploadPicture: () => Promise.reject(new TypeError('offline')) })
+
+      await userEvent.upload(input(), png())
+
+      expect(await screen.findByText(en.errors.generic)).toBeVisible()
+    })
+
+    it('removes the picture and drops the image', async () => {
+      const api = await editing({ has_picture: true })
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove the picture' }))
+
+      await waitFor(() => expect(api.deletePicture).toHaveBeenCalledWith(10))
+      await waitFor(() => expect(screen.queryByRole('img', { name: /Picture of/ })).toBeNull())
+      expect(screen.queryByRole('button', { name: 'Remove the picture' })).toBeNull()
+    })
+
+    it('keeps the picture and says so when the removal fails', async () => {
+      await editing(
+        { has_picture: true },
+        { deletePicture: () => Promise.reject(apiError(ErrorCode.internal, 500)) },
+      )
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove the picture' }))
+
+      expect(await screen.findByText(en.apiErrors.internal)).toBeVisible()
+      expect(screen.getByRole('img', { name: 'Picture of Lamp' })).toBeVisible()
+    })
+
+    it('words the refusal in German after a switch', async () => {
+      await editing({}, { uploadPicture: () => Promise.reject(apiError(ErrorCode.notFound, 404)) })
+      await userEvent.upload(input(), png())
+      await screen.findByText(en.wishForm.pictureUnavailable)
+
+      await switchLanguageTo('de')
+
+      expect(await screen.findByText(de.wishForm.pictureUnavailable)).toBeVisible()
+    })
+  })
+
   it('fills the empty fields from the link and keeps what was typed', async () => {
     const api = fakeApi({
       previewLink: () =>

@@ -13,7 +13,9 @@ import {
 import { onMounted, ref, watch } from 'vue'
 
 import { useGuestApi } from '../api/guest'
+import { guestPictureUrl } from '../api/pictures'
 import type { GuestList, GuestWish } from '../api/types'
+import WishPicture from '../components/WishPicture.vue'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
 import { useText } from '../i18n'
 
@@ -107,6 +109,11 @@ function priorityLabel(priority: number): string | null {
         <li v-for="wish in list.wishes" :key="wish.id">
           <GovueCard as="article" :title="wish.title">
             <div class="flex flex-col gap-2">
+              <WishPicture
+                v-if="wish.has_picture"
+                :src="guestPictureUrl(token, wish.id)"
+                :title="wish.title"
+              />
               <p v-if="wish.description" class="text-text-muted">{{ wish.description }}</p>
               <p v-if="shopAndPrice(wish)" class="text-text-muted">{{ shopAndPrice(wish) }}</p>
               <a

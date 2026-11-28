@@ -92,8 +92,10 @@ gateway) and served from this origin.
 - `PUT` and `DELETE /api/v1/owner/wishes/{id}/picture`, and `GET` on the same path for the owner.
   An upload replaces the wish's `image_url`.
 - The picture is stored unchanged, so metadata inside it, such as EXIF, stays.
-- The guest view of a picture is not built yet. The guest page shows no picture, and only the
-  owner can read one.
+- `GET /api/v1/guest/lists/{token}/wishes/{id}/picture` serves the picture to a guest of a shared
+  list. It sets no cookie and writes nothing. A guest wish carries `has_picture`.
+- The wish form offers the file input once the wish is saved. Without an object store the
+  upload answers 404 and a picture that does not load leaves no slot on the card.
 
 ## Page view counting
 

@@ -60,6 +60,21 @@ func (s sharedLists) GuestWishes(ctx context.Context, listID int64, _ string) ([
 	return nil, store.ErrNotFound
 }
 
+func (s sharedLists) WishOnList(ctx context.Context, listID, wishID int64) (store.Wish, error) {
+	for ownerID := int64(1); ownerID <= 4; ownerID++ {
+		wishes, err := s.owners.Wishes(ctx, ownerID, listID, false)
+		if err != nil {
+			continue
+		}
+		for _, w := range wishes {
+			if w.ID == wishID {
+				return w, nil
+			}
+		}
+	}
+	return store.Wish{}, store.ErrNotFound
+}
+
 var (
 	_ guest.Store = sharedLists{}
 

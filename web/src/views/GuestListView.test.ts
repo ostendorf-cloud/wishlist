@@ -57,6 +57,39 @@ describe('GuestListView', () => {
     expect(owner.lists).not.toHaveBeenCalled()
   })
 
+  it('shows the picture of a wish through the share token, never the owner route', async () => {
+    const guestApi = fakeGuestApi({
+      list: () =>
+        Promise.resolve(
+          aGuestList({
+            wishes: [
+              aGuestWish({ id: 10, title: 'Book', has_picture: true }),
+              aGuestWish({ id: 11, title: 'Lamp' }),
+            ],
+          }),
+        ),
+    })
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
+
+    const image = await screen.findByRole('img', { name: 'Picture of Book' })
+    expect(image).toHaveAttribute('src', `/api/v1/guest/lists/${token}/wishes/10/picture`)
+    expect(screen.queryByRole('img', { name: 'Picture of Lamp' })).toBeNull()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+  })
+
+  it('words the picture in German', async () => {
+    const guestApi = fakeGuestApi({
+      list: () =>
+        Promise.resolve(aGuestList({ wishes: [aGuestWish({ title: 'Book', has_picture: true })] })),
+    })
+    await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: false }), { guestApi })
+    await screen.findByRole('img', { name: 'Picture of Book' })
+
+    await switchLanguageTo('de')
+
+    expect(await screen.findByRole('img', { name: 'Bild zu Book' })).toBeVisible()
+  })
+
   it('shows no owner navigation, even to a visitor who is signed in as an owner', async () => {
     const guestApi = fakeGuestApi({ list: () => Promise.resolve(aGuestList()) })
     await renderApp(fakeApi(), `/s/${token}`, fakeAuth({ signedIn: true }), { guestApi })

@@ -223,12 +223,18 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 	// A nil store must stay a nil interface: a typed nil would pass the check.
 	var guests webapp.GuestRoutes
 	if d.guests != nil {
+		// Same rule: a nil object store stays a nil interface, no picture route.
+		var readPictures picture.Reader
+		if d.pictures != nil {
+			readPictures = d.pictures
+		}
 		api, err := guest.New(guest.Config{
 			Store:          d.guests,
 			AllowPlainHTTP: d.cfg.AllowPlainHTTP,
 			// Only to refuse the owner of a list on its own link.
-			Owner:  resolveOwner(signIn),
-			Logger: logger,
+			Owner:    resolveOwner(signIn),
+			Pictures: readPictures,
+			Logger:   logger,
 		})
 		if err != nil {
 			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
