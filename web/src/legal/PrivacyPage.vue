@@ -18,7 +18,9 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // 24 hours at the next registration, the cookie __Host-session and its
 // lifetimes (govue session defaults, internal/auth), the CSRF token held in
 // memory by web/src/api/auth.ts, and the rate limiters of internal/auth and
-// internal/webapp. The sign in through an identity provider (internal/auth/oidc.go,
+// internal/webapp, and the guest cookie __Host-guest of internal/guest
+// (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
+// value reaches the store). The sign in through an identity provider (internal/auth/oidc.go,
 // internal/auth/AGENTS.md): the cookie __Host-login (govue session.Codec, 10
 // minutes), the table owner_identities (issuer, subject, migration 0003), the
 // scopes of govue's oidc.DefaultScopes, the provider's username or email and
@@ -130,11 +132,12 @@ const { locale } = useLanguage()
       <h2 class="text-xl font-semibold">Speicher in Ihrem Browser</h2>
       <p>
         Diese Website lädt keine Inhalte von anderen Websites nach. Sie setzt Cookies nur, wenn Sie
-        sich anmelden: das Cookie __Host-session und, nur während einer Anmeldung über einen
-        externen Identitätsanbieter, kurzzeitig das Cookie __Host-login (siehe unten). Wenn Sie den
-        Farbmodus oder die Sprache umschalten, speichert die Seite diese Auswahl im lokalen Speicher
-        Ihres Browsers, damit sie beim nächsten Besuch erhalten bleibt. Der Server liest diese
-        Einträge nicht.
+        sich anmelden oder den Link zu einer geteilten Liste öffnen: das Cookie __Host-session und,
+        nur während einer Anmeldung über einen externen Identitätsanbieter, kurzzeitig das Cookie
+        __Host-login sowie, beim Öffnen einer geteilten Liste, das Cookie __Host-guest (siehe
+        unten). Wenn Sie den Farbmodus oder die Sprache umschalten, speichert die Seite diese
+        Auswahl im lokalen Speicher Ihres Browsers, damit sie beim nächsten Besuch erhalten bleibt.
+        Der Server liest diese Einträge nicht.
       </p>
 
       <h2 class="text-xl font-semibold">Konto und Anmeldung</h2>
@@ -267,6 +270,38 @@ const { locale } = useLanguage()
         Nutzung. Die Sitzung im Arbeitsspeicher enthält zusätzlich den Zeitpunkt ihrer Ausstellung,
         der letzten Nutzung und ihres Ablaufs.
       </p>
+      <p>
+        Zu einer Liste kann der Eigentümer einen Link zum Teilen erzeugen. Der Link enthält eine
+        zufällige Kennung. Der Eigentümer kann ihn jederzeit widerrufen, und er kann eine neue
+        Kennung erzeugen, wodurch die alte ungültig wird.
+      </p>
+
+      <h2 class="text-xl font-semibold">Geteilte Listen als Gast</h2>
+      <p>
+        Wer den Link zu einer geteilten Liste öffnet, braucht kein Konto und gibt nichts ein. Der
+        Server zeigt die Liste mit ihren Wünschen: Titel, Anlass, Datum, Begrüßungstext, den Namen
+        des Eigentümers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür nicht nötig, und
+        eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um dem Eigentümer einer Liste
+        diese Liste unter seinem eigenen Link nicht zu zeigen.
+      </p>
+      <p>
+        Damit der Server Sie bei einem späteren Besuch wiedererkennt, setzt er beim Öffnen einer
+        gültigen Liste das Cookie __Host-guest. Es enthält nur einen zufällig erzeugten Schlüssel
+        und keine Angabe zu Ihrer Person. Es ist für Skripte der Seite nicht lesbar (HttpOnly), wird
+        nur über HTTPS gesendet (Secure), gilt nur für diese Domain und hat SameSite Lax. Sein Pfad
+        ist /, deshalb gilt ein Schlüssel für alle geteilten Listen, die Sie mit diesem Browser
+        öffnen. Es läuft nach 365 Tagen ab, und jeder erfolgreiche Besuch verlängert es. Ein Link,
+        der nichts öffnet, setzt kein Cookie. Den Schlüssel gibt der Server nur als SHA-256-Wert an
+        die Datenbank weiter. Derzeit speichert der Server dazu nichts. Sie können das Cookie
+        jederzeit in Ihrem Browser löschen, dann sieht Sie der Server beim nächsten Besuch als neuen
+        Gast.
+      </p>
+      <p>
+        Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
+        berechtigtes Interesse daran, Gäste einer geteilten Liste bei einem späteren Besuch
+        wiederzuerkennen. Ein Link, der unbekannt, widerrufen oder fehlerhaft ist, führt immer zur
+        selben Antwort, ohne Hinweis auf den Grund.
+      </p>
 
       <h2 class="text-xl font-semibold">Ihre Rechte</h2>
       <p>
@@ -377,9 +412,10 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Storage in your browser</h2>
       <p>
-        This website loads no content from other websites. It sets cookies only when you sign in:
-        the cookie __Host-session and, only during a sign in through an external identity provider,
-        briefly the cookie __Host-login (see below). When you switch the color mode or the language,
+        This website loads no content from other websites. It sets cookies only when you sign in or
+        open the link to a shared list: the cookie __Host-session and, only during a sign in through
+        an external identity provider, briefly the cookie __Host-login, and, when you open a shared
+        list, the cookie __Host-guest (see below). When you switch the color mode or the language,
         the page keeps that choice in the local storage of your browser, so it is still there on
         your next visit. The server does not read these entries.
       </p>
@@ -501,6 +537,34 @@ const { locale } = useLanguage()
         The row of your account in the database also holds a username of the form owner-number,
         which is assigned without your sign in details, and the time of the last use. The session in
         memory also holds the time it was issued, the time of last use and the time it expires.
+      </p>
+      <p>
+        The owner can create a link to share a list. The link holds a random identifier. The owner
+        can revoke it at any time, and can create a new identifier, which makes the old one invalid.
+      </p>
+
+      <h2 class="text-xl font-semibold">Shared lists as a guest</h2>
+      <p>
+        Anyone who opens the link to a shared list needs no account and enters nothing. The server
+        shows the list with its wishes: title, occasion, date, greeting, the name of the owner and
+        the details of the wishes. No sign in is needed for it, and a signed in session is read on
+        that page only to keep the owner of a list from seeing that list under their own link.
+      </p>
+      <p>
+        So that the server can recognise you on a later visit, it sets the cookie __Host-guest when
+        you open a valid list. It holds only a randomly generated key and no detail about you. It
+        cannot be read by scripts of the page (HttpOnly), is sent over HTTPS only (Secure), applies
+        to this domain only and has SameSite Lax. Its path is /, so one key covers all shared lists
+        you open with this browser. It expires after 365 days, and every successful visit extends
+        it. A link that opens nothing sets no cookie. The server passes the key on to the database
+        only as a SHA-256 value. At the moment the server stores nothing about it. You can delete
+        the cookie in your browser at any time, and the server then sees you as a new guest on your
+        next visit.
+      </p>
+      <p>
+        This processing is based on Art. 6(1)(f) GDPR. We have a legitimate interest in recognising
+        guests of a shared list on a later visit. A link that is unknown, revoked or malformed
+        always leads to the same answer, with no hint of the reason.
       </p>
 
       <h2 class="text-xl font-semibold">Your rights</h2>

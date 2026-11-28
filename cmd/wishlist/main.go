@@ -28,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/accounts"
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/guest"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
@@ -95,6 +96,7 @@ func run() error {
 	// sign in gets the credentials side.
 	handler, err := buildHandler(logger, handlerDeps{
 		owners:     db.Owners(),
+		guests:     db.Guests(),
 		accounts:   accounts.New(db.Accounts()),
 		identities: accounts.NewIdentities(db.Accounts()),
 		cfg:        cfg,
@@ -136,7 +138,9 @@ func closeResult(logger *slog.Logger, err error) error {
 
 // handlerDeps is what the public handler is built from.
 type handlerDeps struct {
-	owners   owner.Store
+	owners owner.Store
+	// guests is the guest's side of the store. Nil mounts no guest route.
+	guests   guest.Store
 	accounts account.Store
 	// identities maps a provider identity to an owner. Used only when cfg.OIDC
 	// is set.
@@ -196,9 +200,26 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
 	}
 
+	// A nil store must stay a nil interface: a typed nil would pass the check.
+	var guests webapp.GuestRoutes
+	if d.guests != nil {
+		api, err := guest.New(guest.Config{
+			Store:          d.guests,
+			AllowPlainHTTP: d.cfg.AllowPlainHTTP,
+			// Only to refuse the owner of a list on its own link.
+			Owner:  resolveOwner(signIn),
+			Logger: logger,
+		})
+		if err != nil {
+			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+		}
+		guests = api
+	}
+
 	return webapp.Config{
-		Store: d.owners,
-		Owner: resolveOwner(signIn),
+		Store:    d.owners,
+		GuestAPI: guests,
+		Owner:    resolveOwner(signIn),
 		// The link import. Its fetcher refuses every address that is not
 		// public at connect time and takes the defaults for time and size.
 		Previewer: preview.New(preview.Config{}),

@@ -141,6 +141,21 @@ func (f *Fake) SetListArchived(_ context.Context, ownerID, listID int64, archive
 	return nil
 }
 
+// SetShareToken implements owner.Store. An empty token turns the link off.
+func (f *Fake) SetShareToken(_ context.Context, ownerID, listID int64, token string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return f.Err
+	}
+	l, err := f.list(ownerID, listID)
+	if err != nil {
+		return err
+	}
+	l.ShareToken = token
+	return nil
+}
+
 // DeleteList implements owner.Store.
 func (f *Fake) DeleteList(_ context.Context, ownerID, listID int64) ([]string, error) {
 	f.mu.Lock()

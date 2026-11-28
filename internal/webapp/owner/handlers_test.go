@@ -17,6 +17,7 @@ import (
 
 	"github.com/ostendorf-cloud/govue/api"
 
+	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
@@ -297,6 +298,8 @@ func routeCalls(w *world, listID, wishID int64) []call {
 		{method: "PUT", path: "/lists/" + l, body: `{"title":"x"}`},
 		{method: "PUT", path: "/lists/" + l + "/archived", body: `{"archived":true}`},
 		{method: "DELETE", path: "/lists/" + l},
+		{method: "PUT", path: "/lists/" + l + "/share"},
+		{method: "DELETE", path: "/lists/" + l + "/share"},
 		{method: "POST", path: "/lists/" + l + "/wishes", body: `{"title":"x"}`},
 		{method: "GET", path: "/wishes/" + x},
 		{method: "PUT", path: "/wishes/" + x, body: `{"title":"x"}`},
@@ -388,6 +391,56 @@ func TestForeignAndMissingRowsAreRefusedIdentically(t *testing.T) {
 	wish, _ := w.fake.Wish(t.Context(), mallory, w.malloryWish)
 	if list.Title != "Secret" || list.Archived || wish.Title != "Private" || wish.Archived || wish.ListID != w.malloryList {
 		t.Errorf("a refused call changed foreign data: %+v %+v", list, wish)
+	}
+}
+
+func TestTheOwnerSharesRotatesAndRevokesTheGuestLink(t *testing.T) {
+	w := newWorld(t)
+	path := "/lists/" + strconv.FormatInt(w.aliceList, 10) + "/share"
+
+	rec := w.do(t, call{method: "PUT", path: path, owner: alice})
+	first := decodeBody[dto.List](t, rec)
+	if rec.Code != 200 || !first.Shared || !sharetoken.Valid(first.ShareToken) {
+		t.Fatalf("share = %d %+v, want a list with a valid token", rec.Code, first)
+	}
+
+	rec = w.do(t, call{method: "GET", path: "/lists/" + strconv.FormatInt(w.aliceList, 10), owner: alice})
+	if got := decodeBody[dto.ListDetail](t, rec).List; got.ShareToken != first.ShareToken {
+		t.Errorf("the list shows token %q, want %q", got.ShareToken, first.ShareToken)
+	}
+
+	rec = w.do(t, call{method: "PUT", path: path, owner: alice})
+	second := decodeBody[dto.List](t, rec)
+	if second.ShareToken == first.ShareToken || !sharetoken.Valid(second.ShareToken) {
+		t.Errorf("a second share kept the token %q, want a new one", second.ShareToken)
+	}
+
+	for range 2 { // revoking twice is the same answer
+		rec = w.do(t, call{method: "DELETE", path: path, owner: alice})
+		if rec.Code != 204 || rec.Body.Len() != 0 {
+			t.Fatalf("revoke = %d %q, want 204", rec.Code, rec.Body)
+		}
+	}
+	list, _ := w.fake.List(t.Context(), alice, w.aliceList)
+	if list.Shared() {
+		t.Errorf("the token %q survived the revocation", list.ShareToken)
+	}
+}
+
+func TestAForeignListCanNeitherBeSharedNorRevoked(t *testing.T) {
+	w := newWorld(t)
+	if err := w.fake.SetShareToken(t.Context(), mallory, w.malloryList, "malloryToken"); err != nil {
+		t.Fatal(err)
+	}
+	path := "/lists/" + strconv.FormatInt(w.malloryList, 10) + "/share"
+	for _, method := range []string{"PUT", "DELETE"} {
+		if rec := w.do(t, call{method: method, path: path, owner: alice}); rec.Code != 404 {
+			t.Errorf("%s = %d, want 404", method, rec.Code)
+		}
+	}
+	list, _ := w.fake.List(t.Context(), mallory, w.malloryList)
+	if list.ShareToken != "malloryToken" {
+		t.Errorf("token = %q, a refused call changed it", list.ShareToken)
 	}
 }
 

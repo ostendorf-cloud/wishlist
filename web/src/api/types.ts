@@ -20,6 +20,8 @@ export interface List {
   archived: boolean
   /** Whether a guest link exists. */
   shared: boolean
+  /** The secret of the guest link, or an empty string while the list is not shared. */
+  share_token: string
   /** Live wishes; filled by the overview only. */
   wish_count: number
   created_at: string
@@ -103,6 +105,37 @@ export interface LinkPreview {
   shop: string
   price_cents: number | null
   currency: string
+}
+
+/** A shared list as internal/guest sends it. No owner id, no token, no other guest. */
+export interface GuestList {
+  title: string
+  occasion: string
+  greeting: string
+  /** YYYY-MM-DD, or null. */
+  event_date: string | null
+  reserve_open: boolean
+  owner_name: string
+  /** Whether this browser has visited a share link before. */
+  returning: boolean
+  wishes: GuestWish[]
+}
+
+export interface GuestWish {
+  id: number
+  title: string
+  description: string
+  url: string
+  shop: string
+  price_cents: number | null
+  currency: string
+  priority: number
+  quantity: number
+  group_gift: boolean
+  /** How many of the wanted quantity nobody has taken yet. */
+  open: number
+  /** Whether this guest holds a part of the wish. */
+  mine: boolean
 }
 
 export type Direction = 'up' | 'down'

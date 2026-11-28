@@ -184,11 +184,14 @@ serialises, it needs no extra tool in `mise.toml`, and it fails in `go test` on 
   proves each one fails.
 - `internal/legal` is the one writer outside the adapter on the public mux (the legal
   redirects and the four prerendered pages, no data). `TestOnlyKnownHelpersGetThePublicMux`
-  allows exactly `ownerAPI.Register`, `legal.Register`, `middleware.Chain` and the account
-  routes' `cfg.Auth.Mount` (`internal/auth`, matched by the full selector chain) to receive
-  the mux in `internal/webapp`, and `internal/legal/boundary_test.go` limits that package to
+  allows exactly `ownerAPI.Register`, `cfg.GuestAPI.Register`, `legal.Register`,
+  `middleware.Chain` and the account routes' `cfg.Auth.Mount` (`internal/auth`, matched by the
+  full selector chain) to receive the mux in `internal/webapp`. `cfg.GuestAPI.Register` is the
+  guest API (`internal/guest`): it answers one JSON route from its own explicit response type,
+  and `internal/guest/boundary_test.go` keeps it off the owner side of the store and off
+  `internal/auth` and govue's session. `internal/legal/boundary_test.go` limits that package to
   the standard library, `govue/language` and `govue/themeboot`, so it can never reach the
-  store. A third helper or an import of this module there fails a test.
+  store. A sixth helper or an import of this module there fails a test.
 - `TestNothingUnderWebappReachesTheGuestSide` is the handler layer rule of the store boundary:
   code under `internal/webapp` may name only `OwnerStore`, `ErrNotFound`, `List`, `Wish`,
   `ListInput` and `WishInput` of the store, and never `Guests`, `Owners`, `Core` or
@@ -300,7 +303,7 @@ is a foreign key violation (23503) and answers the same 404.
 A move keeps the wish row, so the reservations of that wish move along with it: they hang on the
 wish id and nothing in the move touches them. The owner cannot see that, and the guests' lists
 change under them. Whether a move should keep, refuse or drop reservations is decided by the
-guest milestone ("the HTTP API for share tokens, reserving and comments" under "Scope of this
+guest milestone ("the HTTP API for reserving and comments" under "Scope of this
 milestone"), which records it in `docs/adr/0001-blind-reservations.md` or a successor. Until
 then the move is unchanged.
 
@@ -319,7 +322,8 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 bucket, so set it before the first deployment.
 
 Left out on purpose: images (the keys that delete returns are counted in a debug log line, the
-objects are not deleted: image milestone), share tokens, guest access, translations.
+objects are not deleted: image milestone), reserving, comments, translations. Share tokens and
+guest access: `internal/guest/AGENTS.md`.
 
 ## Link import
 
@@ -458,8 +462,10 @@ here that govue provides. Off unless `UMAMI_URL` and `UMAMI_WEBSITE_ID` are both
   reads `r.Pattern`. `RequestID` replaces the request, so moving it outward loses the pattern
   and counts nothing; `internal/webapp/analytics_test.go` fails then.
 - Reservation blindness: only the route pattern is reported, never a path, an id, a share token,
-  a reservation or a query. Today the SPA fallback `/` and the four legal pages are the only
-  HTML patterns. A guest page added later is registered through the mux with a pattern, and
+  a reservation or a query. The SPA fallback `/` and the four legal pages are the only HTML
+  patterns. The guest page `/s/{token}` is an SPA route (`spaRoutes`), so it is counted as `/`
+  and its token never reaches Umami. The guest API answers JSON and is never counted. A new
+  HTML page gets a pattern of its own, and
   `TestCountingReportsTheRoutePatternAndNeverAnIdATokenOrAQuery` is extended with its path.
 - The owner API answers JSON and is never counted. A route that answers HTML needs a pattern.
 - `TRUSTED_PROXIES` must name the ingress, or every view comes from the proxy and none counts.
@@ -505,7 +511,8 @@ govue's admin listener, plus the PostgreSQL schema and its store, and the owner'
 on top of it. Left out, tracked as later milestones:
 
 - images, kept in an object store
-- the HTTP API for share tokens, reserving and comments
+- the HTTP API for reserving and comments (share tokens and the guest read are built, see
+  `internal/guest/AGENTS.md`)
 - two languages
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the

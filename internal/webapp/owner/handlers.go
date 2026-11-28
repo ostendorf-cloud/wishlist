@@ -10,6 +10,7 @@ import (
 
 	"github.com/ostendorf-cloud/govue/api"
 
+	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
 )
@@ -140,6 +141,36 @@ func (a *API) deleteList(r *http.Request, owner int64) error {
 	a.logger.DebugContext(r.Context(), "list deleted, picture objects left to the image milestone",
 		"pictures", len(keys))
 	return nil
+}
+
+// shareList makes the guest link of a list, or replaces it: a new token ends
+// every link handed out before.
+func (a *API) shareList(r *http.Request, owner int64) (dto.List, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return dto.List{}, err
+	}
+	token, err := sharetoken.New()
+	if err != nil {
+		return dto.List{}, err
+	}
+	if err := a.store.SetShareToken(r.Context(), owner, id, token); err != nil {
+		return dto.List{}, fail(err)
+	}
+	list, err := a.store.List(r.Context(), owner, id)
+	if err != nil {
+		return dto.List{}, fail(err)
+	}
+	return listDTO(list), nil
+}
+
+// unshareList turns the guest link off. A list without a link stays so.
+func (a *API) unshareList(r *http.Request, owner int64) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	return fail(a.store.SetShareToken(r.Context(), owner, id, ""))
 }
 
 func (a *API) createWish(r *http.Request, owner int64) (dto.Wish, error) {

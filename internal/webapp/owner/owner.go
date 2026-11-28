@@ -48,6 +48,7 @@ type Store interface {
 	UpdateList(ctx context.Context, ownerID, listID int64, in store.ListInput) error
 	SetListArchived(ctx context.Context, ownerID, listID int64, archived bool) error
 	DeleteList(ctx context.Context, ownerID, listID int64) ([]string, error)
+	SetShareToken(ctx context.Context, ownerID, listID int64, token string) error
 	Wishes(ctx context.Context, ownerID, listID int64, includeArchived bool) ([]store.Wish, error)
 	Wish(ctx context.Context, ownerID, wishID int64) (store.Wish, error)
 	CreateWish(ctx context.Context, ownerID, listID int64, in store.WishInput) (store.Wish, error)
@@ -115,6 +116,8 @@ func (a *API) Routes() []Route {
 		endpoint(a, http.MethodPut, "/lists/{id}", http.StatusOK, a.updateList),
 		endpoint(a, http.MethodPut, "/lists/{id}/archived", http.StatusOK, a.archiveList),
 		action(a, http.MethodDelete, "/lists/{id}", a.deleteList),
+		endpoint(a, http.MethodPut, "/lists/{id}/share", http.StatusOK, a.shareList),
+		action(a, http.MethodDelete, "/lists/{id}/share", a.unshareList),
 		endpoint(a, http.MethodPost, "/lists/{id}/wishes", http.StatusCreated, a.createWish),
 		endpoint(a, http.MethodGet, "/wishes/{id}", http.StatusOK, a.getWish),
 		endpoint(a, http.MethodPut, "/wishes/{id}", http.StatusOK, a.updateWish),

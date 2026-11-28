@@ -62,6 +62,35 @@ describe('ListView', () => {
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
   })
 
+  it('creates a guest link and shows it', async () => {
+    const api = fakeApi({ list: two })
+    await renderApp(api, '/lists/1')
+    await screen.findByRole('heading', { name: 'Book' })
+    expect(screen.queryByRole('textbox', { name: 'Guest link' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create guest link' }))
+
+    await waitFor(() => expect(api.shareList).toHaveBeenCalledWith(1))
+    const field = await screen.findByRole('textbox', { name: 'Guest link' })
+    expect(field).toHaveValue(`${window.location.origin}/s/${'a'.repeat(32)}`)
+    expect(screen.getByRole('button', { name: 'Revoke link' })).toBeVisible()
+  })
+
+  it('replaces and revokes an existing guest link', async () => {
+    const shared = aList({ shared: true, share_token: 'b'.repeat(32) })
+    const api = fakeApi({ list: () => Promise.resolve({ list: shared, wishes: [aWish()] }) })
+    await renderApp(api, '/lists/1')
+    expect(await screen.findByRole('textbox', { name: 'Guest link' })).toHaveValue(
+      `${window.location.origin}/s/${'b'.repeat(32)}`,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create a new link' }))
+    await waitFor(() => expect(api.shareList).toHaveBeenCalledWith(1))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke link' }))
+    await waitFor(() => expect(api.unshareList).toHaveBeenCalledWith(1))
+  })
+
   it('asks for archived wishes only when the filter is on', async () => {
     const api = fakeApi({ list: two })
     await renderApp(api, '/lists/1')

@@ -68,6 +68,8 @@ describe('owner api', () => {
     await api.updateList(3, listBody)
     await api.archiveList(3, true)
     await api.deleteList(3)
+    await api.shareList(3)
+    await api.unshareList(3)
     await api.wish(4)
     await api.createWish(3, wishBody)
     await api.updateWish(4, wishBody)
@@ -86,6 +88,8 @@ describe('owner api', () => {
       ['PUT', '/api/v1/owner/lists/3', listBody],
       ['PUT', '/api/v1/owner/lists/3/archived', { archived: true }],
       ['DELETE', '/api/v1/owner/lists/3', undefined],
+      ['PUT', '/api/v1/owner/lists/3/share', undefined],
+      ['DELETE', '/api/v1/owner/lists/3/share', undefined],
       ['GET', '/api/v1/owner/wishes/4', undefined],
       ['POST', '/api/v1/owner/lists/3/wishes', wishBody],
       ['PUT', '/api/v1/owner/wishes/4', wishBody],

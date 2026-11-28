@@ -58,6 +58,8 @@ type Config struct {
 	// It returns false for a request without a session, which carries no
 	// authority to borrow, and then only the origin check applies.
 	CSRFExpected csrf.Expected
+	// GuestAPI is the guest API, see internal/guest. Nil mounts no guest route.
+	GuestAPI GuestRoutes
 	// Auth is the sign in. Nil mounts no account route and reads no session,
 	// which only tests do.
 	Auth Auth
@@ -72,6 +74,14 @@ type Config struct {
 	// Dist is the built SPA.
 	Dist   fs.FS
 	Logger *slog.Logger
+}
+
+// GuestRoutes is what the public handler needs from the guest API. It is an
+// interface so nothing under this directory names the guest side of the store.
+type GuestRoutes interface {
+	// Register mounts the guest routes. wrap is the route chain, session
+	// included: the guest API reads it to refuse the owner of a list.
+	Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 }
 
 // Auth is what the public handler needs from the sign in, see internal/auth.
@@ -155,6 +165,13 @@ func Handler(cfg Config) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	ownerAPI.Register(mux, route)
+	if cfg.GuestAPI != nil {
+		// The token in the path is the only way in. The session is read for one
+		// purpose: the guest API refuses the owner of a list on its own link, so
+		// the owner testing the link cannot see what was taken. It is the same
+		// route chain as every other route, in the same order.
+		cfg.GuestAPI.Register(mux, route)
+	}
 	if cfg.Auth != nil {
 		// The stricter limit of the routes that check a password sits next
 		// to the general one, ahead of the protector and the session.
@@ -197,7 +214,7 @@ func Handler(cfg Config) (http.Handler, error) {
 // built file is a plain 404, so the public port never answers /metrics,
 // /healthz or an unknown path with an HTML page (the smoke test pins that).
 // TestSPARoutesCoverTheRouter keeps this list and the router in step.
-var spaRoutes = []string{"/lists", "/wishes", "/login", "/signup"}
+var spaRoutes = []string{"/lists", "/wishes", "/login", "/signup", "/s"}
 
 // isSPARoute compares without regard to case, because the router in
 // web/src/router.ts does: vue-router matches paths case insensitively unless a

@@ -56,10 +56,11 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
   may reach a type that carries a reservation, checked by a test over the Go types the JSON
   encoder serialises, in place of the old reflection test over Go template page data. See
   ADR 0001.
-- A guest's own identity is a signed, cookie-carried key minted on first visit to a share link, the
-  same shape `old_wishlist`'s guest key had, carried through govue's session codec instead of
-  `old_wishlist`'s own `internal/session`; it is what lets a guest release their own reservation or
-  delete their own comment on a later visit.
+- A guest's own identity is a random, unsigned key in an HttpOnly cookie of its own, minted on the
+  first visit to a share link; the store sees only its SHA-256 value. It is what lets a guest
+  release their own reservation or delete their own comment on a later visit. Decided in issue 7,
+  see `internal/guest/AGENTS.md`: a signature adds a key to deploy and rotate and gives nothing a
+  random key does not.
 - Link import stays an owner-only action, as `old_wishlist`'s `handlePreview` already was: the
   fetch keeps `old_wishlist`'s SSRF guard unchanged in meaning — scheme check, redirect
   re-validation, DNS-resolved address class check against private, loopback, link-local, CGNAT and
@@ -88,9 +89,6 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 
 ## Open questions
 
-- Whether the guest's identity is the cookie-bound key alone, or a signed token the SPA also
-  carries explicitly, since the API has no page render left to mint a cookie during — decide
-  before the guest API is implemented.
 - Whether an imported price is written to the wish only once the owner saves the form, matching
   `old_wishlist`, or earlier — decide in the link-import implementation issue.
 - What the SPA shows when a shop blocks or times out the import fetch: empty fields for the owner

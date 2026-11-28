@@ -25,9 +25,11 @@ type List struct {
 	// wishes. It is a setting, not data about what was taken.
 	ReserveOpen bool `json:"reserve_open"`
 	Archived    bool `json:"archived"`
-	// Shared says whether a guest link exists. The link itself is not part of
-	// this API yet.
-	Shared bool `json:"shared"`
+	// Shared says whether a guest link exists. ShareToken is the token in it,
+	// empty when there is none: the owner hands the link out, so the owner
+	// reads it.
+	Shared     bool   `json:"shared"`
+	ShareToken string `json:"share_token"`
 	// WishCount counts the live wishes, filled by the overview only.
 	WishCount int       `json:"wish_count"`
 	CreatedAt time.Time `json:"created_at"`

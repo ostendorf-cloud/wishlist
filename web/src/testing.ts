@@ -9,8 +9,9 @@ import { reactive } from 'vue'
 import { vi, type Mock } from 'vitest'
 
 import { authKey, type Auth, type AuthState } from './api/auth'
+import { guestApiKey, type GuestApi } from './api/guest'
 import { ownerApiKey, type OwnerApi } from './api/owner'
-import type { List, Wish } from './api/types'
+import type { GuestList, GuestWish, List, Wish } from './api/types'
 import App from './App.vue'
 import { localeOfPath } from './legal/site'
 import { createTestRouter } from './router'
@@ -25,6 +26,7 @@ export function aList(overrides: Partial<List> = {}): List {
     reserve_open: true,
     archived: false,
     shared: false,
+    share_token: '',
     wish_count: 2,
     created_at: '2030-01-01T00:00:00Z',
     updated_at: '2030-01-01T00:00:00Z',
@@ -65,6 +67,8 @@ export function fakeApi(
     updateList: vi.fn().mockResolvedValue(aList()),
     archiveList: vi.fn().mockResolvedValue(aList({ archived: true })),
     deleteList: vi.fn().mockResolvedValue(undefined),
+    shareList: vi.fn().mockResolvedValue(aList({ shared: true, share_token: 'a'.repeat(32) })),
+    unshareList: vi.fn().mockResolvedValue(undefined),
     wish: vi.fn().mockResolvedValue(aWish()),
     createWish: vi.fn().mockResolvedValue(aWish({ id: 11 })),
     updateWish: vi.fn().mockResolvedValue(aWish()),
@@ -89,6 +93,45 @@ export function fakeApi(
     target[name] = vi.fn(impl)
   }
   return api
+}
+
+export function aGuestList(overrides: Partial<GuestList> = {}): GuestList {
+  return {
+    title: 'Birthday',
+    occasion: 'Turning 40',
+    greeting: '',
+    event_date: '2030-05-01',
+    reserve_open: true,
+    owner_name: 'Alice',
+    returning: false,
+    wishes: [aGuestWish()],
+    ...overrides,
+  }
+}
+
+export function aGuestWish(overrides: Partial<GuestWish> = {}): GuestWish {
+  return {
+    id: 10,
+    title: 'Book',
+    description: '',
+    url: '',
+    shop: '',
+    price_cents: null,
+    currency: 'EUR',
+    priority: 1,
+    quantity: 1,
+    group_gift: false,
+    open: 1,
+    mine: false,
+    ...overrides,
+  }
+}
+
+/** A fake guest API whose call is a spy. */
+export function fakeGuestApi(
+  overrides: Partial<GuestApi> = {},
+): { list: ReturnType<typeof vi.fn> } & GuestApi {
+  return { list: vi.fn(overrides.list ?? (() => Promise.resolve(aGuestList()))) }
 }
 
 /** An error the way createClient throws it. */
@@ -145,7 +188,12 @@ export function fakeAuth(
 }
 
 /** Renders the whole app at a route with a fake API, signed in unless told otherwise. */
-export async function renderApp(api: OwnerApi, route = '/', auth = fakeAuth()) {
+export async function renderApp(
+  api: OwnerApi,
+  route = '/',
+  auth = fakeAuth(),
+  guestApi: GuestApi = fakeGuestApi(),
+) {
   const router = createTestRouter(auth)
   await router.push(route)
   // The language layer as main.ts installs it, without a stored choice: a legal
@@ -157,7 +205,7 @@ export async function renderApp(api: OwnerApi, route = '/', auth = fakeAuth()) {
   const result = render(App, {
     global: {
       plugins: [router, language],
-      provide: { [ownerApiKey]: api, [authKey]: auth },
+      provide: { [ownerApiKey]: api, [authKey]: auth, [guestApiKey]: guestApi },
     },
   })
   await router.isReady()
