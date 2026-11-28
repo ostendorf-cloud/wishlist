@@ -245,14 +245,15 @@ func (s *OwnerStore) CreateWish(ctx context.Context, ownerID, listID int64, in W
 	var wish Wish
 	err := scanWish(s.pool.QueryRow(ctx, `
 		insert into wishes (list_id, title, description, url, shop, price_cents, currency,
-		                    priority, quantity, group_gift, position)
-		select l.id, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+		                    priority, quantity, group_gift, image_url, position)
+		select l.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
 		       coalesce((select max(position) + 1 from wishes w where w.list_id = l.id), 0)
 		from lists l
 		where l.id = $1 and l.owner_id = $2
 		returning `+wishColumns,
 		listID, ownerID, in.Title, in.Description, in.URL, in.Shop, in.PriceCents,
-		currencyOrDefault(in.Currency), in.Priority, quantityOrOne(in.Quantity), in.GroupGift), &wish)
+		currencyOrDefault(in.Currency), in.Priority, quantityOrOne(in.Quantity), in.GroupGift,
+		in.ImageURL), &wish)
 	if err != nil {
 		return Wish{}, fmt.Errorf("create wish: %w", notFound(err))
 	}
@@ -264,10 +265,11 @@ func (s *OwnerStore) UpdateWish(ctx context.Context, ownerID, wishID int64, in W
 	tag, err := s.pool.Exec(ctx, `
 		update wishes
 		set title = $3, description = $4, url = $5, shop = $6, price_cents = $7, currency = $8,
-		    priority = $9, quantity = $10, group_gift = $11, updated_at = now()
+		    priority = $9, quantity = $10, group_gift = $11, image_url = $12, updated_at = now()
 		where id = $1 and list_id in (select id from lists where owner_id = $2)`,
 		wishID, ownerID, in.Title, in.Description, in.URL, in.Shop, in.PriceCents,
-		currencyOrDefault(in.Currency), in.Priority, quantityOrOne(in.Quantity), in.GroupGift)
+		currencyOrDefault(in.Currency), in.Priority, quantityOrOne(in.Quantity), in.GroupGift,
+		in.ImageURL)
 	if err != nil {
 		return fmt.Errorf("update wish: %w", err)
 	}

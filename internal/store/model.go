@@ -88,13 +88,15 @@ type Wish struct {
 // known.
 func (w Wish) HasImage() bool { return w.ImageKey != "" || w.ImageURL != "" }
 
-// WishInput is the editable part of a wish. The picture is not part of it:
-// it has its own write, which belongs to the image milestone.
+// WishInput is the editable part of a wish. An uploaded picture is not part of
+// it: it has its own write, which belongs to the image milestone. ImageURL is
+// the address of a shop's picture, kept as text and never fetched here.
 type WishInput struct {
 	Title       string
 	Description string
 	URL         string
 	Shop        string
+	ImageURL    string
 	PriceCents  *int64
 	Currency    string
 	Priority    int16

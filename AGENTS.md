@@ -344,8 +344,11 @@ form fields as plain text.
   too, because guessing EUR would put a wrong number on a wish. No per shop extractors exist
   yet: the fixtures are synthetic pages modelled on real markup, not captures.
 - The picture is an address only (`image_url`, http or https, no credentials, 2000 characters).
-  It is never fetched or stored: that is the image milestone (issue 6). The SPA does not use it,
-  and the page policy (`img-src 'self' data:`) would not show a remote image anyway.
+  The server never fetches it. The wish keeps it in the existing `wishes.image_url` column
+  (`store.WishInput.ImageURL`, `dto.WishRequest.ImageURL`, `dto.Wish.ImageURL`), validated like
+  the wish link, and an edit replaces it like every other field. Showing or storing the picture
+  itself is the image milestone (issue 6): no view has an image slot yet, and the page policy
+  (`img-src 'self' data:`) would not show a remote image anyway.
 - The endpoint does not tell why a fetch failed. A blocked address, a refused connection, a slow
   shop and an unreadable page are the same 200 with `fetched: false`, byte for byte, so it cannot
   be used to probe the network. A bad link is refused first with a field error on `url`. The log
@@ -494,7 +497,7 @@ A reservation is blind: the owner can never learn what was taken. That is a prop
 queries themselves, not of an authorization check, and it stays honest only because it has
 its own test proving it, the way `old_wishlist`'s own blind test did. Importing a wish from a
 link is built (see "Link import"), except that the picture is kept as an address until the
-image milestone stores it.
+image milestone stores and shows it.
 
 Neither OIDC nor an object store client exists in this repository yet.
 

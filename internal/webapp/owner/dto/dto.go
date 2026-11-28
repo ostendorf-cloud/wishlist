@@ -36,21 +36,24 @@ type List struct {
 
 // Wish is one wish of a list.
 type Wish struct {
-	ID          int64     `json:"id"`
-	ListID      int64     `json:"list_id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	URL         string    `json:"url"`
-	Shop        string    `json:"shop"`
-	PriceCents  *int64    `json:"price_cents"`
-	Currency    string    `json:"currency"`
-	Priority    int       `json:"priority"`
-	Quantity    int       `json:"quantity"`
-	GroupGift   bool      `json:"group_gift"`
-	Position    int       `json:"position"`
-	Archived    bool      `json:"archived"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          int64  `json:"id"`
+	ListID      int64  `json:"list_id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	URL         string `json:"url"`
+	Shop        string `json:"shop"`
+	PriceCents  *int64 `json:"price_cents"`
+	Currency    string `json:"currency"`
+	// ImageURL is the address of the shop's picture, or empty. It is text of
+	// an untrusted page: never fetched by the server, never rendered as HTML.
+	ImageURL  string    `json:"image_url"`
+	Priority  int       `json:"priority"`
+	Quantity  int       `json:"quantity"`
+	GroupGift bool      `json:"group_gift"`
+	Position  int       `json:"position"`
+	Archived  bool      `json:"archived"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // ListOverview answers GET /lists.
@@ -83,9 +86,12 @@ type WishRequest struct {
 	Shop        string `json:"shop"`
 	PriceCents  *int64 `json:"price_cents"`
 	Currency    string `json:"currency"`
-	Priority    *int   `json:"priority"`
-	Quantity    *int   `json:"quantity"`
-	GroupGift   bool   `json:"group_gift"`
+	// ImageURL is an absolute http or https address of at most 2000
+	// characters, or empty. The edit replaces it like every other field.
+	ImageURL  string `json:"image_url"`
+	Priority  *int   `json:"priority"`
+	Quantity  *int   `json:"quantity"`
+	GroupGift bool   `json:"group_gift"`
 }
 
 // ArchiveRequest sets or clears the archived flag.

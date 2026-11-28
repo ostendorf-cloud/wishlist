@@ -28,6 +28,7 @@ const (
 	maxWishTitle   = 300
 	maxDescription = 4000
 	maxURL         = 2000
+	maxImageURL    = 2000
 	maxShop        = 200
 	maxPriceCents  = 1_000_000_000
 	maxQuantity    = 99
@@ -46,7 +47,7 @@ var (
 	knownFields = map[string]bool{
 		"title": true, "occasion": true, "greeting": true, "event_date": true,
 		"description": true, "url": true, "shop": true, "price_cents": true,
-		"currency": true, "priority": true, "quantity": true,
+		"currency": true, "priority": true, "quantity": true, "image_url": true,
 		"direction": true, "list_id": true,
 	}
 	knownCodes = map[string]bool{codeRequired: true, codeTooLong: true, codeInvalid: true}
@@ -132,6 +133,7 @@ func wishInput(req dto.WishRequest) (store.WishInput, error) {
 		Description: text(f, "description", req.Description, maxDescription, false),
 		URL:         text(f, "url", req.URL, maxURL, false),
 		Shop:        text(f, "shop", req.Shop, maxShop, false),
+		ImageURL:    text(f, "image_url", req.ImageURL, maxImageURL, false),
 		GroupGift:   req.GroupGift,
 		Currency:    "EUR",
 		Priority:    1,
@@ -139,6 +141,11 @@ func wishInput(req dto.WishRequest) (store.WishInput, error) {
 	}
 	if _, bad := f["url"]; !bad && in.URL != "" && !webLink(in.URL) {
 		f["url"] = codeInvalid
+	}
+	// The address comes from a shop page the owner did not write, and a
+	// stored value is shown to people later: only a web address is kept.
+	if _, bad := f["image_url"]; !bad && in.ImageURL != "" && !webLink(in.ImageURL) {
+		f["image_url"] = codeInvalid
 	}
 	if req.PriceCents != nil {
 		if *req.PriceCents < 0 || *req.PriceCents > maxPriceCents {
