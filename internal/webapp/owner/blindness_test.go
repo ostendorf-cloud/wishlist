@@ -476,7 +476,7 @@ func TestEveryRegisteredPatternComesFromTheRouteTable(t *testing.T) {
 // cfg.Auth.Mount is the account routes of internal/auth, which holds no store
 // and answers account JSON only. It is matched by its full selector chain, so
 // no other x.y.Mount(mux, ...) passes.
-var allowedMuxHelpers = []string{"ownerAPI.Register", "legal.Register", "middleware.Chain", "cfg.Auth.Mount"}
+var allowedMuxHelpers = []string{"ownerAPI.Register", "cfg.GuestAPI.Register", "legal.Register", "middleware.Chain", "cfg.Auth.Mount"}
 
 // selectorChain spells a chain of identifiers and selectors as "a.b.c". Any
 // other shape (a call or an index in the chain) gives "".

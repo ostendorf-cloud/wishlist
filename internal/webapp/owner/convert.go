@@ -20,6 +20,7 @@ func listDTO(l store.List) dto.List {
 		ReserveOpen: l.ReserveOpen,
 		Archived:    l.Archived,
 		Shared:      l.Shared(),
+		ShareToken:  l.ShareToken,
 		WishCount:   l.WishCount,
 		CreatedAt:   l.CreatedAt,
 		UpdatedAt:   l.UpdatedAt,

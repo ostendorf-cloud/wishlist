@@ -152,9 +152,10 @@ func TestCountingReportsTheRoutePatternAndNeverAnIdATokenOrAQuery(t *testing.T) 
 		"/lists/4242/edit?a=needle-share&b=needle-reserve",
 		"/wishes/4242?c=needle-extra",
 		"/lists/needle-share",
+		"/s/needle-share?d=needle-extra",
 		"/en/privacy?a=needle-share",
 	}
-	want := []string{"/", "/", "/", "/en/privacy"}
+	want := []string{"/", "/", "/", "/", "/en/privacy"}
 	for _, target := range targets {
 		if rec := visit(t, h, http.MethodGet, target, http.Header{"Referer": {"https://other.example.test/p/needle-share?t=needle-extra"}}); rec.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200", target, rec.Code)
@@ -209,7 +210,6 @@ func TestCountingCountsOnlyPagesThroughTheRealChain(t *testing.T) {
 	visit(t, h, http.MethodGet, "/api/nothing", nil)                                // API miss
 	visit(t, h, http.MethodGet, "/assets/app.js", nil)                              // asset
 	visit(t, h, http.MethodGet, "/sitemap.xml", nil)                                // file, not HTML
-	visit(t, h, http.MethodGet, "/s/SHARETOKEN123", nil)                            // no such page
 	visit(t, h, http.MethodGet, "/index.html", nil)                                 // redirect
 	visit(t, h, http.MethodGet, "/privacy", http.Header{"Accept-Language": {"en"}}) // redirect
 	visit(t, h, http.MethodGet, "/impressum", nil)                                  // redirect

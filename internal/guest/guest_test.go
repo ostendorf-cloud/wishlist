@@ -1,0 +1,366 @@
+// Copyright 2026 Simon Ostendorf
+// SPDX-License-Identifier: Apache-2.0
+
+package guest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/wishlist/internal/sharetoken"
+	"github.com/ostendorf-cloud/wishlist/internal/store"
+)
+
+// fakeStore answers like the guest side of the store: a token that is not
+// shared (unknown, revoked or archived) is store.ErrNotFound.
+type fakeStore struct {
+	lists  map[string]store.GuestList
+	wishes []store.GuestWish
+	// mine is the key hash whose entries are marked as the viewer's own.
+	mine string
+	// seen records the key hash of every GuestWishes call.
+	seen []string
+	// listCalls counts lookups by token.
+	listCalls int
+	err       error
+}
+
+func (f *fakeStore) ListByToken(_ context.Context, token string) (store.GuestList, error) {
+	f.listCalls++
+	if f.err != nil {
+		return store.GuestList{}, f.err
+	}
+	l, ok := f.lists[token]
+	if !ok {
+		return store.GuestList{}, store.ErrNotFound
+	}
+	return l, nil
+}
+
+func (f *fakeStore) GuestWishes(_ context.Context, _ int64, guestKey string) ([]store.GuestWish, error) {
+	f.seen = append(f.seen, guestKey)
+	out := slices.Clone(f.wishes)
+	for i := range out {
+		if out[i].ID == 1 && guestKey == f.mine {
+			out[i].Mine = &store.Reservation{ID: 9, WishID: 1, Quantity: 1}
+		}
+	}
+	return out, nil
+}
+
+type world struct {
+	t     *testing.T
+	store *fakeStore
+	token string
+	mux   *http.ServeMux
+}
+
+func newWorld(t *testing.T, plain bool) *world {
+	t.Helper()
+	token, err := sharetoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2030, 5, 1, 0, 0, 0, 0, time.UTC)
+	price := int64(5000)
+	fs := &fakeStore{
+		lists: map[string]store.GuestList{token: {
+			List: store.List{
+				ID: 3, OwnerID: 77, Title: "Birthday", Occasion: "40th", Greeting: "Hello",
+				EventDate: &day, ReserveOpen: true, ShareToken: token,
+			},
+			OwnerName: "Alice",
+		}},
+		wishes: []store.GuestWish{
+			{
+				Wish: store.Wish{
+					ID: 1, ListID: 3, Title: "Bike", URL: "https://shop.example.invalid/bike",
+					PriceCents: &price, Currency: "EUR", Priority: 2, Quantity: 2,
+				},
+				TakenQuantity: 1,
+				Reservations:  []store.Reservation{{ID: 9, WishID: 1, GuestName: "Secret Santa", Quantity: 1}},
+			},
+			{Wish: store.Wish{ID: 2, ListID: 3, Title: "Book", Quantity: 1}},
+		},
+	}
+	a, err := New(Config{Store: fs, AllowPlainHTTP: plain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	a.Register(mux, func(h http.Handler) http.Handler { return h })
+	return &world{t: t, store: fs, token: token, mux: mux}
+}
+
+func (w *world) get(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	w.t.Helper()
+	r := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, path, nil)
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	w.mux.ServeHTTP(rec, r)
+	return rec
+}
+
+func (w *world) path(token string) string { return Prefix + "/lists/" + token }
+
+func guestCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == cookieName || c.Name == cookieNamePlain {
+			return c
+		}
+	}
+	t.Fatalf("no guest cookie in %v", rec.Header()["Set-Cookie"])
+	return nil
+}
+
+func TestAGuestReadsASharedListWithoutLogin(t *testing.T) {
+	w := newWorld(t, false)
+	rec := w.get(w.path(w.token))
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q, a guest page must not be cached", rec.Header().Get("Cache-Control"))
+	}
+	var got List
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Birthday" || got.OwnerName != "Alice" || got.EventDate == nil || *got.EventDate != "2030-05-01" ||
+		!got.ReserveOpen || got.Returning || len(got.Wishes) != 2 {
+		t.Fatalf("list = %+v", got)
+	}
+	bike := got.Wishes[0]
+	if bike.Title != "Bike" || bike.Quantity != 2 || bike.Open != 1 || bike.Mine {
+		t.Errorf("bike = %+v, want one of two still open and not mine", bike)
+	}
+}
+
+func TestAGuestIsRecognisedOnALaterVisit(t *testing.T) {
+	w := newWorld(t, false)
+	first := w.get(w.path(w.token))
+	cookie := guestCookie(t, first)
+
+	// The key of the first visit is the one that owns a reservation.
+	w.store.mine = keyHash(cookie.Value)
+	second := w.get(w.path(w.token), &http.Cookie{Name: cookie.Name, Value: cookie.Value})
+
+	var got List
+	if err := json.Unmarshal(second.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Returning || !got.Wishes[0].Mine || got.Wishes[1].Mine {
+		t.Errorf("second visit = %+v, want a returning guest holding the bike", got)
+	}
+	if reissued := guestCookie(t, second); reissued.Value != cookie.Value {
+		t.Error("a returning guest got another key")
+	}
+
+	// Another browser is another guest.
+	other := w.get(w.path(w.token))
+	var stranger List
+	if err := json.Unmarshal(other.Body.Bytes(), &stranger); err != nil {
+		t.Fatal(err)
+	}
+	if stranger.Returning || stranger.Wishes[0].Mine {
+		t.Errorf("a new browser = %+v, want a stranger", stranger)
+	}
+	if guestCookie(t, other).Value == cookie.Value {
+		t.Error("two guests got the same key")
+	}
+}
+
+func TestTheStoreSeesAHashAndNeverTheCookie(t *testing.T) {
+	w := newWorld(t, false)
+	cookie := guestCookie(t, w.get(w.path(w.token)))
+	if len(w.store.seen) != 1 {
+		t.Fatalf("store calls = %v", w.store.seen)
+	}
+	got := w.store.seen[0]
+	if got == cookie.Value || strings.Contains(got, cookie.Value) || got != keyHash(cookie.Value) || len(got) != 64 {
+		t.Errorf("the store got %q for the cookie %q, want its SHA-256 hex", got, cookie.Value)
+	}
+}
+
+func TestAMalformedCookieIsReplacedAndNeverTrusted(t *testing.T) {
+	w := newWorld(t, false)
+	for _, value := range []string{"", "short", strings.Repeat("a", keyLength+1), strings.Repeat("a", keyLength-1) + "=", strings.Repeat("é", keyLength)} {
+		rec := w.get(w.path(w.token), &http.Cookie{Name: cookieName, Value: value})
+		var got List
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != 200 || got.Returning {
+			t.Errorf("cookie %q: status %d returning %v, want a new guest", value, rec.Code, got.Returning)
+		}
+		if c := guestCookie(t, rec); !validKey(c.Value) || c.Value == value {
+			t.Errorf("cookie %q was kept or replaced by %q", value, c.Value)
+		}
+	}
+}
+
+func TestTheCookieIsHardened(t *testing.T) {
+	w := newWorld(t, false)
+	c := guestCookie(t, w.get(w.path(w.token)))
+	if c.Name != "__Host-guest" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" ||
+		c.Domain != "" || c.MaxAge != 365*24*60*60 {
+		t.Errorf("cookie = %+v", c)
+	}
+	plain := newWorld(t, true)
+	c = guestCookie(t, plain.get(plain.path(plain.token)))
+	if c.Name != "guest" || c.Secure || !c.HttpOnly {
+		t.Errorf("plain http cookie = %+v, want no prefix and no Secure, still HttpOnly", c)
+	}
+}
+
+// TestUnknownRevokedAndMalformedTokensAnswerIdentically is the proof of the
+// issue: a guest cannot tell the four cases apart.
+func TestUnknownRevokedAndMalformedTokensAnswerIdentically(t *testing.T) {
+	w := newWorld(t, false)
+	revoked, err := sharetoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The link works, then the owner revokes it: the store holds no row for the
+	// token any more, which is also what an archived list looks like.
+	w.store.lists[revoked] = w.store.lists[w.token]
+	if rec := w.get(w.path(revoked)); rec.Code != 200 {
+		t.Fatalf("the link before the revocation = %d, want 200", rec.Code)
+	}
+	delete(w.store.lists, revoked)
+	w.store.seen = nil
+	unknown, err := sharetoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name  string
+		token string
+		query bool // whether the store is asked at all
+	}{
+		{"unknown", unknown, true},
+		{"revoked", revoked, true},
+		{"malformed short", "abc", false},
+		{"malformed characters", strings.Repeat("!", sharetoken.Length), false},
+		{"malformed padded", w.token[1:] + "=", false},
+		{"malformed escape", "%2e%2e", false},
+	}
+	var want *httptest.ResponseRecorder
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			before := w.store.listCalls
+			rec := w.get(w.path(tt.token), &http.Cookie{Name: cookieName, Value: newKey()})
+			if rec.Code != 404 {
+				t.Fatalf("status = %d, want 404", rec.Code)
+			}
+			if got := rec.Header()["Set-Cookie"]; len(got) != 0 {
+				t.Errorf("a refusal set %v", got)
+			}
+			if asked := w.store.listCalls != before; asked != tt.query {
+				t.Errorf("store asked = %v, want %v", asked, tt.query)
+			}
+			if want == nil {
+				want = rec
+				return
+			}
+			if rec.Body.String() != want.Body.String() {
+				t.Errorf("body = %q, want %q", rec.Body, want.Body)
+			}
+			for _, h := range []string{"Content-Type", "Cache-Control", "Content-Length"} {
+				if rec.Header().Get(h) != want.Header().Get(h) {
+					t.Errorf("%s = %q, want %q", h, rec.Header().Get(h), want.Header().Get(h))
+				}
+			}
+		})
+	}
+	if want == nil || want.Body.Len() == 0 {
+		t.Fatal("no refusal to compare")
+	}
+	if len(w.store.seen) != 0 {
+		t.Errorf("the wishes were read for a refused token: %v", w.store.seen)
+	}
+}
+
+func TestARevokedLinkStopsWorkingForAKnownGuest(t *testing.T) {
+	w := newWorld(t, false)
+	cookie := guestCookie(t, w.get(w.path(w.token)))
+	delete(w.store.lists, w.token)
+	rec := w.get(w.path(w.token), cookie)
+	if rec.Code != 404 || len(rec.Header()["Set-Cookie"]) != 0 {
+		t.Errorf("revoked link = %d, cookies %v, want a plain 404", rec.Code, rec.Header()["Set-Cookie"])
+	}
+}
+
+func TestAStoreFailureIsNotARefusal(t *testing.T) {
+	w := newWorld(t, false)
+	w.store.err = errors.New("connection refused to 10.0.0.5")
+	rec := w.get(w.path(w.token))
+	if rec.Code != 500 || strings.Contains(rec.Body.String(), "10.0.0.5") || len(rec.Header()["Set-Cookie"]) != 0 {
+		t.Errorf("status %d body %q cookies %v, want a 500 without the cause and no cookie",
+			rec.Code, rec.Body, rec.Header()["Set-Cookie"])
+	}
+}
+
+func TestOnlyReadingIsAllowed(t *testing.T) {
+	w := newWorld(t, false)
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
+		r := httptest.NewRequestWithContext(t.Context(), method, w.path(w.token), strings.NewReader("{}"))
+		rec := httptest.NewRecorder()
+		w.mux.ServeHTTP(rec, r)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s = %d, want 405", method, rec.Code)
+		}
+	}
+}
+
+func TestNewNeedsAStore(t *testing.T) {
+	if _, err := New(Config{}); err == nil {
+		t.Error("a guest API without a store was built")
+	}
+}
+
+func TestTheAnswerHasExactlyTheseFields(t *testing.T) {
+	w := newWorld(t, false)
+	rec := w.get(w.path(w.token))
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &top); err != nil {
+		t.Fatal(err)
+	}
+	wantTop := []string{"event_date", "greeting", "occasion", "owner_name", "reserve_open", "returning", "title", "wishes"}
+	if got := sortedKeys(top); !slices.Equal(got, wantTop) {
+		t.Errorf("list keys = %v, want %v", got, wantTop)
+	}
+	var wishes []map[string]json.RawMessage
+	if err := json.Unmarshal(top["wishes"], &wishes); err != nil {
+		t.Fatal(err)
+	}
+	wantWish := []string{"currency", "description", "group_gift", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
+	if got := sortedKeys(wishes[0]); !slices.Equal(got, wantWish) {
+		t.Errorf("wish keys = %v, want %v", got, wantWish)
+	}
+	for _, leak := range []string{"Secret Santa", w.token, "77"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("the answer contains %q", leak)
+		}
+	}
+}
+
+func sortedKeys(m map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}

@@ -319,7 +319,8 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 bucket, so set it before the first deployment.
 
 Left out on purpose: images (the keys that delete returns are counted in a debug log line, the
-objects are not deleted: image milestone), share tokens, guest access, translations.
+objects are not deleted: image milestone), reserving, comments, translations. Share tokens and
+guest access: `internal/guest/AGENTS.md`.
 
 ## Link import
 
