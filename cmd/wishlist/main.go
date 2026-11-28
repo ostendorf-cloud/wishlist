@@ -30,6 +30,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/config"
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
 	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
@@ -97,7 +98,7 @@ func run() error {
 	// never a nil *objectstore.Client, which would look configured.
 	var pictures webapp.Pictures
 	if cfg.ObjectStore.Enabled() {
-		client, err := objectstore.New(cfg.ObjectStore.Client())
+		client, err := objectstore.New(pictureStoreConfig(cfg.ObjectStore))
 		if err != nil {
 			return fmt.Errorf("wishlist: %w", err)
 		}
@@ -255,6 +256,15 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		Dist:           dist,
 		Logger:         logger,
 	}, nil
+}
+
+// pictureStoreConfig is the client's config for the wish pictures. A Get reads
+// back at most picture.MaxBytes, the largest object an upload can have stored,
+// so no slack is needed.
+func pictureStoreConfig(s config.ObjectStore) objectstore.Config {
+	cfg := s.Client()
+	cfg.MaxObjectBytes = picture.MaxBytes
+	return cfg
 }
 
 // logPictureUploadOn names where pictures go. It takes the three plain fields
