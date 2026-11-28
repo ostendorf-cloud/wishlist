@@ -55,6 +55,7 @@ type Store interface {
 	UpdateWish(ctx context.Context, ownerID, wishID int64, in store.WishInput) error
 	SetWishArchived(ctx context.Context, ownerID, wishID int64, archived bool) error
 	DeleteWish(ctx context.Context, ownerID, wishID int64) (string, error)
+	SetWishPicture(ctx context.Context, ownerID, wishID int64, key string) (string, error)
 	MoveWish(ctx context.Context, ownerID, wishID int64, direction int) error
 	MoveWishToList(ctx context.Context, ownerID, wishID, listID int64) error
 }
@@ -67,6 +68,7 @@ type API struct {
 	owner     Resolver
 	logger    *slog.Logger
 	previewer Previewer
+	pictures  Pictures
 	previews  slots
 	// previewRate is the owner's budget of fetches over time, next to the
 	// slots that bound the fetches in flight.
@@ -123,6 +125,8 @@ func (a *API) Routes() []Route {
 		endpoint(a, http.MethodPut, "/wishes/{id}", http.StatusOK, a.updateWish),
 		endpoint(a, http.MethodPut, "/wishes/{id}/archived", http.StatusOK, a.archiveWish),
 		action(a, http.MethodDelete, "/wishes/{id}", a.deleteWish),
+		endpoint(a, http.MethodPut, "/wishes/{id}/picture", http.StatusOK, a.putPicture),
+		action(a, http.MethodDelete, "/wishes/{id}/picture", a.deletePicture),
 		action(a, http.MethodPost, "/wishes/{id}/move", a.moveWish),
 		endpoint(a, http.MethodPut, "/wishes/{id}/list", http.StatusOK, a.relocateWish),
 		endpoint(a, http.MethodPost, "/link-preview", http.StatusOK, a.linkPreview),

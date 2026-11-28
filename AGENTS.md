@@ -23,6 +23,8 @@ The global baseline already applies here and is not repeated below.
   `internal/webapp/owner` is the owner API, `owner/dto` its request and response types,
   `owner/ownertest` an in memory store for handler tests. See "The owner API".
 - `internal/preview` reads a product page for the link import, see "Link import".
+- `internal/objectstore` is a small S3 client (SigV4, path style) and `internal/picture` checks
+  and serves a wish's picture, see "Wish pictures".
 - `internal/secheaders` sends the security headers of the public handler, see "Security
   headers".
 - `internal/depsync` checks that `go.mod` and `web/package.json` pin the same govue version,
@@ -185,13 +187,14 @@ serialises, it needs no extra tool in `mise.toml`, and it fails in `go test` on 
 - `internal/legal` is the one writer outside the adapter on the public mux (the legal
   redirects and the four prerendered pages, no data). `TestOnlyKnownHelpersGetThePublicMux`
   allows exactly `ownerAPI.Register`, `cfg.GuestAPI.Register`, `legal.Register`,
-  `middleware.Chain` and the account routes' `cfg.Auth.Mount` (`internal/auth`, matched by the
-  full selector chain) to receive the mux in `internal/webapp`. `cfg.GuestAPI.Register` is the
-  guest API (`internal/guest`): it answers one JSON route from its own explicit response type,
-  and `internal/guest/boundary_test.go` keeps it off the owner side of the store and off
-  `internal/auth` and govue's session. `internal/legal/boundary_test.go` limits that package to
+  `picture.Register`, `middleware.Chain` and the account routes' `cfg.Auth.Mount`
+  (`internal/auth`, matched by the full selector chain) to receive the mux in
+  `internal/webapp`. `cfg.GuestAPI.Register` is the guest API (`internal/guest`): it answers one
+  JSON route from its own explicit response type, and `internal/guest/boundary_test.go` keeps it
+  off the owner side of the store and off `internal/auth` and govue's session.
+  `internal/legal/boundary_test.go` limits that package to
   the standard library, `govue/language` and `govue/themeboot`, so it can never reach the
-  store. A sixth helper or an import of this module there fails a test.
+  store. A seventh helper or an import of this module there fails a test.
 - `TestNothingUnderWebappReachesTheGuestSide` is the handler layer rule of the store boundary:
   code under `internal/webapp` may name only `OwnerStore`, `ErrNotFound`, `List`, `Wish`,
   `ListInput` and `WishInput` of the store, and never `Guests`, `Owners`, `Core` or
@@ -321,9 +324,8 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 `TRUSTED_PROXIES` names the proxy in front. Behind an ingress without it everyone shares one
 bucket, so set it before the first deployment.
 
-Left out on purpose: images (the keys that delete returns are counted in a debug log line, the
-objects are not deleted: image milestone), reserving, comments, translations. Share tokens and
-guest access: `internal/guest/AGENTS.md`.
+Left out on purpose: the guest view of a picture, reserving, comments, translations. Share
+tokens and guest access: `internal/guest/AGENTS.md`.
 
 ## Link import
 
@@ -357,9 +359,9 @@ form fields as plain text.
 - The picture is an address only (`image_url`, http or https, no credentials, 2000 characters).
   The server never fetches it. The wish keeps it in the existing `wishes.image_url` column
   (`store.WishInput.ImageURL`, `dto.WishRequest.ImageURL`, `dto.Wish.ImageURL`), validated like
-  the wish link, and an edit replaces it like every other field. Showing or storing the picture
-  itself is the image milestone (issue 6): no view has an image slot yet, and the page policy
-  (`img-src 'self' data:`) would not show a remote image anyway.
+  the wish link, and an edit replaces it like every other field. The page policy
+  (`img-src 'self' data:`) would not show a remote image. A stored upload wins over the
+  address, see "Wish pictures".
 - A failed fetch is a 200 with `fetched: false` and a `reason`, so the owner sees why nothing was
   filled in (owner decision 2026-11-28). The reasons are the stable keys of
   `internal/preview/reason.go`, never free text: `unreachable`, `timeout`, `status`,
@@ -385,6 +387,41 @@ form fields as plain text.
   server) and `internal/webapp/owner/linkpreview_test.go`. Tests use an unexported constructor
   that allows only the loopback port of an `httptest` server, and `New` is tested to refuse
   loopback. No test uses the network.
+
+## Wish pictures
+
+The owner uploads a picture for a wish. It lives in an S3 compatible object store (the
+SeaweedFS gateway: the concept's non goal is "no new object store"), and the app serves it from
+its own origin, so `img-src 'self'` stays as it is. No outbound fetch exists: the upload is the
+only input, so there is no SSRF path.
+
+- `internal/objectstore`: `Put`, `Get`, `Delete` over SigV4, path style, no SDK. Errors wrap
+  `ErrConfig`, `ErrKey` or `ErrNotFound` and never repeat a credential.
+- `internal/picture` may import the standard library, govue `api` and `internal/objectstore`
+  only. `Inspect` reads at most 5 MiB and sniffs the bytes: PNG, JPEG, GIF and WebP only, never
+  a filename or the client's content type. At most 6000 pixels a side and 24 million pixels,
+  and a header only file is refused. SVG and HTML are refused. The stored type is the sniffed
+  one. `Handler` answers with `nosniff` and `Cache-Control: private, no-cache` plus an `ETag`.
+- Routes, in the owner API, enabled only when `webapp.Config.Pictures` is set (cmd/wishlist
+  builds it from `OBJECT_STORE_*`, off when `OBJECT_STORE_ENDPOINT` is unset): `PUT` and
+  `DELETE /api/v1/owner/wishes/{id}/picture`. The `GET` route is registered by
+  `picture.Register` with `owner.PicturePattern`, outside `Routes()`, because its response is
+  bytes and not a typed value. `dto.Wish.HasPicture` (`has_picture`) is the only trace in a
+  response, never the key. A foreign, a missing and a malformed id are one 404.
+- The upload clears `image_url`: the picture wins, and the old object is deleted after the row
+  is updated. A failed row update deletes the new object and keeps the old one. Deleting a wish
+  or a list deletes its objects, and a failed delete is logged and does not fail the request.
+- Config: `OBJECT_STORE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY` (keys have
+  `_FILE` twins). All or none. Chart: `objectStore.*`, keys mounted as files.
+- Not built yet: the guest route and the test that no guest view leaves a trace the owner can
+  read. The guest read (`internal/guest`) carries no picture, so a picture reaches the owner
+  only. `picture.Handler` and `picture.Register` are meant to be reused for the guest route,
+  and the privacy text then changes in the same pull request. The access log must not record
+  the share token, and a view writes nothing.
+- Tests: `internal/objectstore`, `internal/picture`, `internal/webapp/owner/upload_test.go`
+  and `internal/webapp/pictures_test.go` run against an in memory store
+  (`internal/picture/picturetest`) and `httptest`. Three store tests need PostgreSQL. A test
+  against a real gateway is not built.
 
 ## Security headers
 
@@ -510,7 +547,6 @@ embedded SPA shell and the Go entry point serving it, with health, readiness and
 govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
 on top of it. Left out, tracked as later milestones:
 
-- images, kept in an object store
 - the HTTP API for reserving and comments (share tokens and the guest read are built, see
   `internal/guest/AGENTS.md`)
 - two languages
@@ -518,10 +554,9 @@ on top of it. Left out, tracked as later milestones:
 A reservation is blind: the owner can never learn what was taken. That is a property of the
 queries themselves, not of an authorization check, and it stays honest only because it has
 its own test proving it, the way `old_wishlist`'s own blind test did. Importing a wish from a
-link is built (see "Link import"), except that the picture is kept as an address until the
-image milestone stores and shows it.
+link is built (see "Link import"), and a wish picture can be uploaded (see "Wish pictures").
 
-An object store client does not exist in this repository yet. OIDC is done.
+OIDC and the object store client are done.
 
 ## License
 

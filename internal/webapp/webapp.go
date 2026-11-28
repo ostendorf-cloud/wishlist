@@ -31,6 +31,7 @@ import (
 	"github.com/ostendorf-cloud/govue/themeboot"
 
 	"github.com/ostendorf-cloud/wishlist/internal/legal"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/secheaders"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
 )
@@ -54,6 +55,9 @@ type Config struct {
 	// Previewer reads a product page for the link import. Nil turns the
 	// import off: the endpoint then finds nothing and fetches nothing.
 	Previewer owner.Previewer
+	// Pictures is the object store that keeps the uploaded pictures. Nil turns
+	// the upload off: the two picture routes then refuse like a missing wish.
+	Pictures Pictures
 	// CSRFExpected derives the token a request must carry from its session.
 	// It returns false for a request without a session, which carries no
 	// authority to borrow, and then only the origin check applies.
@@ -82,6 +86,14 @@ type GuestRoutes interface {
 	// Register mounts the guest routes. wrap is the route chain, session
 	// included: the guest API reads it to refuse the owner of a list.
 	Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
+}
+
+// Pictures is the object store of the uploaded pictures: the owner API writes
+// through it, internal/picture reads through it. *objectstore.Client satisfies
+// it.
+type Pictures interface {
+	owner.Pictures
+	picture.Reader
 }
 
 // Auth is what the public handler needs from the sign in, see internal/auth.
@@ -128,6 +140,9 @@ func Handler(cfg Config) (http.Handler, error) {
 	if cfg.Previewer != nil {
 		ownerOpts = append(ownerOpts, owner.WithPreviewer(cfg.Previewer))
 	}
+	if cfg.Pictures != nil {
+		ownerOpts = append(ownerOpts, owner.WithPictures(cfg.Pictures))
+	}
 	ownerAPI, err := owner.New(cfg.Store, cfg.Owner, logger, ownerOpts...)
 	if err != nil {
 		return nil, err
@@ -171,6 +186,12 @@ func Handler(cfg Config) (http.Handler, error) {
 		// the owner testing the link cannot see what was taken. It is the same
 		// route chain as every other route, in the same order.
 		cfg.GuestAPI.Register(mux, route)
+	}
+	if cfg.Pictures != nil {
+		// The bytes of a picture are written by internal/picture, which can
+		// not reach the store: the owner API only says which object the
+		// signed in owner may read.
+		picture.Register(mux, route, owner.PicturePattern, cfg.Pictures, ownerAPI.PictureKey, logger)
 	}
 	if cfg.Auth != nil {
 		// The stricter limit of the routes that check a password sits next

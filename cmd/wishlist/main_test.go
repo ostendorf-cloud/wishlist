@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ostendorf-cloud/govue/health"
@@ -20,8 +21,64 @@ import (
 
 	"github.com/ostendorf-cloud/wishlist/internal/accounts"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
 )
+
+func TestLogPictureUploadOnNamesTheStoreAndNeverTheKeys(t *testing.T) {
+	t.Parallel()
+
+	const accessKey, secretKey = "dummy-access-key-not-real", "dummy-secret-key-not-real"
+	store := config.ObjectStore{
+		Endpoint: "http://s3.example.invalid:8333", Region: "ac1", Bucket: "wishlist",
+		AccessKey: accessKey, SecretKey: secretKey,
+	}
+	var buf bytes.Buffer
+	logPictureUploadOn(slog.New(slog.NewJSONHandler(&buf, nil)), store.Endpoint, store.Region, store.Bucket)
+
+	out := buf.String()
+	for _, want := range []string{store.Endpoint, store.Region, store.Bucket} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log line %q lacks %q", out, want)
+		}
+	}
+	for _, secret := range []string{accessKey, secretKey} {
+		if strings.Contains(out, secret) {
+			t.Errorf("log line %q contains a key", out)
+		}
+	}
+}
+
+// TestPictureStoreConfigReadsBackNoMoreThanAnUploadMayStore proves the client
+// refuses an object larger than the largest picture, not only one over its own
+// default of 16 MiB.
+func TestPictureStoreConfigReadsBackNoMoreThanAnUploadMayStore(t *testing.T) {
+	t.Parallel()
+
+	var size atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, size.Load()))
+	}))
+	t.Cleanup(srv.Close)
+	cfg := pictureStoreConfig(config.ObjectStore{
+		Endpoint: srv.URL, Region: "ac1", Bucket: "wishlist",
+		AccessKey: "dummy-access-key-not-real", SecretKey: "dummy-secret-key-not-real",
+	})
+	client, err := objectstore.New(cfg)
+	if err != nil {
+		t.Fatalf("objectstore.New() error = %v", err)
+	}
+
+	size.Store(picture.MaxBytes)
+	if _, err := client.Get(t.Context(), "k"); err != nil {
+		t.Errorf("Get() of exactly picture.MaxBytes error = %v, want nil", err)
+	}
+	size.Store(picture.MaxBytes + 1)
+	if _, err := client.Get(t.Context(), "k"); err == nil {
+		t.Error("Get() of picture.MaxBytes+1 error = nil, want the limit")
+	}
+}
 
 // A missed shutdown deadline is a warning and no failure. Other errors pass.
 func TestCloseResult(t *testing.T) {

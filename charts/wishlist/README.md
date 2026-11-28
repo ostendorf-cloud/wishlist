@@ -166,6 +166,11 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `config.umami.url` | `UMAMI_URL`: Umami base URL; counting is on only with the website id too. Not a secret | `""` |
 | `config.umami.websiteId` | `UMAMI_WEBSITE_ID`: Umami website id, a UUID. Not a secret | `""` |
 | `config.siteUrl` | `SITE_URL`: public origin; its host is sent to Umami and the OIDC callback URL is built from it. Empty keeps `https://my-wishes.de`, and is refused when OIDC is set | `""` |
+| `objectStore.endpoint` | `OBJECT_STORE_ENDPOINT`: S3 compatible gateway (SeaweedFS) with a scheme, no bucket. Empty turns the picture upload off. When set, the region, the bucket and the Secret are required and the render fails without them | `""` |
+| `objectStore.region` | `OBJECT_STORE_REGION`: part of every request signature | `""` |
+| `objectStore.bucket` | `OBJECT_STORE_BUCKET`: the bucket must exist, the chart never creates it | `""` |
+| `objectStore.existingSecret.name` | Secret in the release namespace with the access key and the secret key. Mounted read only as files, read through `OBJECT_STORE_ACCESS_KEY_FILE` and `OBJECT_STORE_SECRET_KEY_FILE`, never as environment values | `""` |
+| `objectStore.existingSecret.accessKeyKey`, `.secretKeyKey` | Keys in that Secret. Only these two are projected | `access-key`, `secret-key` |
 
 ## Upgrading
 

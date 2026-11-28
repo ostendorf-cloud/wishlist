@@ -1,0 +1,186 @@
+suite: object store of the wish pictures
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: is off by default
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OBJECT_STORE_ENDPOINT")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OBJECT_STORE_ACCESS_KEY_FILE")]
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "object-store")]
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[?(@.name == "object-store")]
+
+  - it: wires the gateway as plain values and the keys as files
+    set:
+      objectStore:
+        endpoint: http://seaweedfs-s3.seaweedfs.svc.cluster.local:8333
+        region: ac1
+        bucket: wishlist
+        existingSecret:
+          name: wishlist-pictures
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_ENDPOINT
+            value: http://seaweedfs-s3.seaweedfs.svc.cluster.local:8333
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_REGION
+            value: ac1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_BUCKET
+            value: wishlist
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_ACCESS_KEY_FILE
+            value: /etc/wishlist/object-store/access-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_SECRET_KEY_FILE
+            value: /etc/wishlist/object-store/secret-key
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OBJECT_STORE_ACCESS_KEY")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OBJECT_STORE_SECRET_KEY")]
+
+  - it: mounts the Secret read only with the two keys only
+    set:
+      objectStore:
+        endpoint: http://seaweedfs-s3.seaweedfs.svc.cluster.local:8333
+        region: ac1
+        bucket: wishlist
+        existingSecret:
+          name: wishlist-pictures
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: object-store
+            mountPath: /etc/wishlist/object-store
+            readOnly: true
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "object-store")].secret.secretName
+          value: wishlist-pictures
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "object-store")].secret.items
+          value:
+            - key: access-key
+              path: access-key
+            - key: secret-key
+              path: secret-key
+
+  - it: follows the key names from the values
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        region: eu-central-1
+        bucket: wishlist
+        existingSecret:
+          name: other
+          accessKeyKey: id
+          secretKeyKey: token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_ACCESS_KEY_FILE
+            value: /etc/wishlist/object-store/id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OBJECT_STORE_SECRET_KEY_FILE
+            value: /etc/wishlist/object-store/token
+
+  - it: keeps the database volumes first, so the database tests keep their indexes
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        region: eu-central-1
+        bucket: wishlist
+        existingSecret:
+          name: other
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: database
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].name
+          value: database
+
+  - it: refuses an endpoint without a region
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        bucket: wishlist
+        existingSecret:
+          name: other
+    asserts:
+      - failedTemplate:
+          errorPattern: objectStore.region is required
+
+  - it: refuses an endpoint without a bucket
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        region: ac1
+        existingSecret:
+          name: other
+    asserts:
+      - failedTemplate:
+          errorPattern: objectStore.bucket is required
+
+  - it: refuses an endpoint without a Secret
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        region: ac1
+        bucket: wishlist
+    asserts:
+      - failedTemplate:
+          errorPattern: objectStore.existingSecret.name is required
+
+  - it: refuses a bucket without an endpoint
+    set:
+      objectStore:
+        bucket: wishlist
+    asserts:
+      - failedTemplate:
+          errorPattern: objectStore.endpoint is required
+
+  - it: refuses a Secret without an endpoint
+    set:
+      objectStore:
+        existingSecret:
+          name: other
+    asserts:
+      - failedTemplate:
+          errorPattern: objectStore.endpoint is required
+
+  - it: rejects an endpoint that is no http address through the values schema
+    set:
+      objectStore:
+        endpoint: s3.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: /objectStore/endpoint
+
+  - it: rejects a bucket with a slash through the values schema
+    set:
+      objectStore:
+        endpoint: https://s3.example.com
+        region: ac1
+        bucket: a/b
+        existingSecret:
+          name: other
+    asserts:
+      - failedTemplate:
+          errorPattern: /objectStore/bucket

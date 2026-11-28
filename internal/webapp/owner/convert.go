@@ -43,6 +43,7 @@ func wishDTO(w store.Wish) dto.Wish {
 		PriceCents:  w.PriceCents,
 		Currency:    w.Currency,
 		ImageURL:    w.ImageURL,
+		HasPicture:  w.ImageKey != "",
 		Priority:    int(w.Priority),
 		Quantity:    w.Quantity,
 		GroupGift:   w.GroupGift,

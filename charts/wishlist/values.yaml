@@ -192,6 +192,25 @@ database:
     name: wishlist-postgres-app
     passwordKey: password
 
+# The object store of the wish pictures, any S3 compatible gateway such as
+# SeaweedFS. Off unless endpoint is set, and then the region, the bucket and
+# the Secret are required. The chart never creates the bucket or the keys.
+objectStore:
+  # Gateway with a scheme and without a bucket, for example
+  # http://seaweedfs-s3.seaweedfs.svc.cluster.local:8333. It is signed path
+  # style, so the bucket never becomes part of the host name.
+  endpoint: ""
+  # Part of every request signature: a wrong one fails every upload.
+  region: ""
+  bucket: ""
+  existingSecret:
+    # A Secret in this release's namespace. Mounted as files and read through
+    # OBJECT_STORE_ACCESS_KEY_FILE and OBJECT_STORE_SECRET_KEY_FILE, never
+    # exposed as environment variables.
+    name: ""
+    accessKeyKey: access-key
+    secretKeyKey: secret-key
+
 resources:
   requests:
     cpu: 50m
@@ -199,8 +218,9 @@ resources:
   limits:
     # No CPU limit: serving the SPA bundle is bursty on a page load, not
     # broken for being briefly busy. A memory limit stays in place as a
-    # safety net against a genuine leak.
-    memory: 128Mi
+    # safety net against a genuine leak. A picture is read whole into memory
+    # (5 MiB at most), and a list page asks for many at once.
+    memory: 256Mi
 
 startupProbe:
   # Disabled by default: startup only loads the embedded frontend, which is

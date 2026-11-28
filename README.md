@@ -53,6 +53,9 @@ The binary reads its configuration from the environment; see the Configuration t
 | `UMAMI_TIMEOUT`, `UMAMI_QUEUE_SIZE` | Optional govue settings: post timeout and queue size | `5s`, `256` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | OIDC provider and client. Off unless these and the client secret are all set; a partial setting stops the start | unset |
 | `OIDC_CLIENT_SECRET` or `OIDC_CLIENT_SECRET_FILE` | The client secret, directly or from a file. Never both | unset |
+| `OBJECT_STORE_ENDPOINT` | S3 compatible gateway (SeaweedFS) with a scheme and no bucket, for example `http://seaweedfs-s3:8333`. Unset turns the picture upload off. When any `OBJECT_STORE_` variable is set, all five are required | unset |
+| `OBJECT_STORE_REGION`, `OBJECT_STORE_BUCKET` | Signing region and the existing bucket | unset |
+| `OBJECT_STORE_ACCESS_KEY` or `OBJECT_STORE_ACCESS_KEY_FILE`, `OBJECT_STORE_SECRET_KEY` or `OBJECT_STORE_SECRET_KEY_FILE` | The gateway's keys, directly or from a file. Never both | unset |
 
 A deployment should use `DB_SSLMODE=verify-full` with `DB_SSLROOTCERT`: the service then checks
 that the server's certificate is signed by that root and names the host it connects to. `require`
@@ -77,6 +80,20 @@ client secret the login page offers the own account only.
 - A signed in owner can link an identity through the API (`POST oidc/link`) only. No page starts
   it until the account settings page exists. Two accounts never merge by email.
 - An unknown identity creates a new owner only while `REGISTRATION_OPEN` is `true`.
+
+## Wish pictures
+
+The owner can upload one picture per wish, kept in an S3 compatible object store (the SeaweedFS
+gateway) and served from this origin.
+
+- Off unless `OBJECT_STORE_ENDPOINT` is set. The bucket must exist, the service never creates it.
+- PNG, JPEG, GIF and WebP, 5 MiB at most, 6000 pixels a side at most. The server checks the
+  bytes, never the file name or the browser's content type.
+- `PUT` and `DELETE /api/v1/owner/wishes/{id}/picture`, and `GET` on the same path for the owner.
+  An upload replaces the wish's `image_url`.
+- The picture is stored unchanged, so metadata inside it, such as EXIF, stays.
+- The guest view of a picture is not built yet. The guest page shows no picture, and only the
+  owner can read one.
 
 ## Page view counting
 

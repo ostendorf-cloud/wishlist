@@ -48,7 +48,7 @@ var (
 		"title": true, "occasion": true, "greeting": true, "event_date": true,
 		"description": true, "url": true, "shop": true, "price_cents": true,
 		"currency": true, "priority": true, "quantity": true, "image_url": true,
-		"direction": true, "list_id": true,
+		"direction": true, "list_id": true, "picture": true,
 	}
 	knownCodes = map[string]bool{codeRequired: true, codeTooLong: true, codeInvalid: true}
 )
