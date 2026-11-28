@@ -74,6 +74,21 @@ export interface WishRequest {
   group_gift: boolean
 }
 
+/**
+ * What a product page said about itself. The texts are those of an untrusted
+ * page: they go into form fields as plain text and nowhere else. image_url is
+ * an address the server does not fetch or store, and the app does not show it.
+ */
+export interface LinkPreview {
+  fetched: boolean
+  title: string
+  description: string
+  image_url: string
+  shop: string
+  price_cents: number | null
+  currency: string
+}
+
 export type Direction = 'up' | 'down'
 
 /** The fields a form can show an error under. */

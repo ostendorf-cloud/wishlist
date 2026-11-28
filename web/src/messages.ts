@@ -137,6 +137,13 @@ export const messages = {
     priorityIdea: 'An idea',
     priorityNormal: 'Normal',
     priorityMost: 'Most wanted',
+    importLink: 'Fill in from the link',
+    importing: 'Reading the page',
+    importNeedsLink: 'Enter a web address starting with http:// or https:// first.',
+    importDone: 'Filled in from the page',
+    importDoneMessage: 'Empty fields were filled in. Check them before you save.',
+    importNothing: 'Nothing found on that page',
+    importNothingMessage: 'Fill in the wish by hand.',
   },
 
   fields: {

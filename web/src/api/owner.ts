@@ -10,6 +10,7 @@ import type {
   List,
   ListDetail,
   ListOverview,
+  LinkPreview,
   ListRequest,
   Wish,
   WishRequest,
@@ -30,6 +31,8 @@ export interface OwnerApi {
   deleteWish(id: number): Promise<void>
   moveWish(id: number, direction: Direction): Promise<void>
   relocateWish(id: number, listId: number): Promise<Wish>
+  /** Reads a product page on the server. A page it cannot read is fetched: false, not an error. */
+  previewLink(url: string): Promise<LinkPreview>
 }
 
 export const ownerApiKey: InjectionKey<OwnerApi> = Symbol('owner-api')
@@ -52,6 +55,7 @@ export function createOwnerApi(client: ApiClient): OwnerApi {
     deleteWish: (id) => client.del(`${base}/wishes/${id}`),
     moveWish: (id, direction) => client.post(`${base}/wishes/${id}/move`, { direction }),
     relocateWish: (id, listId) => client.put(`${base}/wishes/${id}/list`, { list_id: listId }),
+    previewLink: (url) => client.post(`${base}/link-preview`, { url }),
   }
 }
 

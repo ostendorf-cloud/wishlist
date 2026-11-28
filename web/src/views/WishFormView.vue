@@ -22,7 +22,14 @@ import { useRouter } from 'vue-router'
 
 import { useOwnerApi } from '../api/owner'
 import type { WishField, WishRequest } from '../api/types'
-import { centsToInput, describeError, inputToCents, renameDetails, type Problem } from '../format'
+import {
+  centsToInput,
+  describeError,
+  fillFromPreview,
+  inputToCents,
+  renameDetails,
+  type Problem,
+} from '../format'
 import { fieldError, messages } from '../messages'
 
 // A new wish is added to listId, an existing one is edited by id.
@@ -181,6 +188,45 @@ function errorOf(field: WishField): string | undefined {
   return fieldError(form.errorOf(field))
 }
 
+const importing = ref(false)
+
+// Asks the server to read the product page and fills the empty fields. The
+// form stays usable whatever happens: a page that gives nothing, or a failed
+// call, only says so. The picture address is not used, because no picture is
+// stored yet and the policy of the page allows no remote image.
+async function importFromLink(): Promise<void> {
+  const link = form.values.url.trim()
+  if (!isWebLink(link) || link.length > 2000) {
+    notify({ kind: 'error', title: messages.wishForm.importNeedsLink })
+    return
+  }
+  importing.value = true
+  try {
+    const preview = await api.previewLink(link)
+    if (preview.fetched && fillFromPreview(form.values, preview)) {
+      notify({
+        kind: 'success',
+        title: messages.wishForm.importDone,
+        message: messages.wishForm.importDoneMessage,
+      })
+    } else {
+      notify({
+        kind: 'info',
+        title: messages.wishForm.importNothing,
+        message: messages.wishForm.importNothingMessage,
+      })
+    }
+  } catch (error) {
+    notify({
+      kind: 'error',
+      title: messages.errors.actionFailed,
+      message: describeError(error).message,
+    })
+  } finally {
+    importing.value = false
+  }
+}
+
 function cancel(): void {
   void (listOfWish.value > 0
     ? router.push({ name: 'list', params: { id: listOfWish.value } })
@@ -220,6 +266,16 @@ function cancel(): void {
         >
           <GovueInput v-model="form.values.url" type="url" @blur="form.blur('url')" />
         </GovueField>
+
+        <div>
+          <GovueButton
+            :loading="importing"
+            :loading-label="messages.wishForm.importing"
+            @click="importFromLink"
+          >
+            {{ messages.wishForm.importLink }}
+          </GovueButton>
+        </div>
 
         <GovueField :label="messages.fields.shop" :error="errorOf('shop')">
           <GovueInput v-model="form.values.shop" @blur="form.blur('shop')" />

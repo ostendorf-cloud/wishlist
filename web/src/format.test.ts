@@ -3,8 +3,93 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { centsToInput, formatDate, formatPrice, inputToCents } from './format'
+import type { LinkPreview } from './api/types'
+import { centsToInput, fillFromPreview, formatDate, formatPrice, inputToCents } from './format'
 import { fieldError, messages } from './messages'
+
+const aPreview = (overrides: Partial<LinkPreview> = {}): LinkPreview => ({
+  fetched: true,
+  title: 'Desk lamp',
+  description: 'Warm light',
+  image_url: 'https://shop.example/lamp.jpg',
+  shop: 'Shop',
+  price_cents: 4999,
+  currency: 'CHF',
+  ...overrides,
+})
+
+const empty = () => ({ title: '', description: '', shop: '', price: '', currency: 'EUR' })
+
+describe('filling a form from a link preview', () => {
+  it('fills every empty field and takes the currency with the price', () => {
+    const target = empty()
+    expect(fillFromPreview(target, aPreview())).toBe(true)
+    expect(target).toEqual({
+      title: 'Desk lamp',
+      description: 'Warm light',
+      shop: 'Shop',
+      price: '49.99',
+      currency: 'CHF',
+    })
+  })
+
+  it('never overwrites what was typed', () => {
+    const target = {
+      title: 'My lamp',
+      description: 'mine',
+      shop: 'Corner',
+      price: '5',
+      currency: 'USD',
+    }
+    expect(fillFromPreview(target, aPreview())).toBe(false)
+    expect(target).toEqual({
+      title: 'My lamp',
+      description: 'mine',
+      shop: 'Corner',
+      price: '5',
+      currency: 'USD',
+    })
+  })
+
+  it('treats a field of spaces as empty', () => {
+    const target = { ...empty(), title: '   ' }
+    fillFromPreview(target, aPreview())
+    expect(target.title).toBe('Desk lamp')
+  })
+
+  it('keeps the currency when the page gave a price without one', () => {
+    const target = empty()
+    fillFromPreview(target, aPreview({ currency: '' }))
+    expect(target.price).toBe('49.99')
+    expect(target.currency).toBe('EUR')
+  })
+
+  it('leaves the price alone when the page had none', () => {
+    const target = empty()
+    fillFromPreview(target, aPreview({ price_cents: null, currency: '' }))
+    expect(target.price).toBe('')
+    expect(target.currency).toBe('EUR')
+  })
+
+  it('reports nothing filled for an empty preview', () => {
+    const target = empty()
+    const nothing = aPreview({
+      title: '',
+      description: '',
+      shop: '',
+      price_cents: null,
+      currency: '',
+    })
+    expect(fillFromPreview(target, nothing)).toBe(false)
+    expect(target).toEqual(empty())
+  })
+
+  it('puts markup in as text, unchanged', () => {
+    const target = empty()
+    fillFromPreview(target, aPreview({ title: '<img src=x onerror=alert(1)>' }))
+    expect(target.title).toBe('<img src=x onerror=alert(1)>')
+  })
+})
 
 describe('amounts', () => {
   it.each([

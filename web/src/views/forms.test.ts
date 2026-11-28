@@ -166,6 +166,76 @@ describe('the wish form', () => {
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/lists/1'))
   })
 
+  it('fills the empty fields from the link and keeps what was typed', async () => {
+    const api = fakeApi({
+      previewLink: () =>
+        Promise.resolve({
+          fetched: true,
+          title: 'Desk lamp',
+          description: 'Warm light',
+          image_url: 'https://shop.example/lamp.jpg',
+          shop: 'Shop',
+          price_cents: 4999,
+          currency: 'CHF',
+        }),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'My lamp')
+    await userEvent.type(screen.getByRole('textbox', { name: /Link/ }), 'https://shop.example/p/1')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Shop/ })).toHaveValue('Shop'))
+    expect(api.previewLink).toHaveBeenCalledWith('https://shop.example/p/1')
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('My lamp')
+    expect(screen.getByRole('textbox', { name: /Price/ })).toHaveValue('49.99')
+    expect(screen.getByRole('textbox', { name: /Currency/ })).toHaveValue('CHF')
+    expect(api.createWish).not.toHaveBeenCalled()
+  })
+
+  it('does not call the server for a link that is not http or https', async () => {
+    const api = fakeApi()
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'javascript:alert(1)',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText(/Enter a web address/)).toBeVisible()
+    expect(api.previewLink).not.toHaveBeenCalled()
+  })
+
+  it('says nothing was found and leaves the form as it was', async () => {
+    const api = fakeApi()
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: /Link/ }),
+      'https://shop.example/p/1',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText('Nothing found on that page')).toBeVisible()
+    expect(screen.getByRole('textbox', { name: /Title/ })).toHaveValue('')
+  })
+
+  it('keeps the form usable when the call fails', async () => {
+    const api = fakeApi({
+      previewLink: () => Promise.reject(apiError(ErrorCode.tooManyRequests, 429)),
+    })
+    await renderApp(api, '/lists/1/wishes/new')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), 'Book')
+    await userEvent.type(screen.getByRole('textbox', { name: /Link/ }), 'https://shop.example/p/1')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill in from the link' }))
+
+    expect(await screen.findByText('That did not work')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.createWish).toHaveBeenCalled())
+  })
+
   it('says so when the wish to edit is not there', async () => {
     const api = fakeApi({
       wish: () => Promise.reject(apiError(ErrorCode.notFound, 404)),
