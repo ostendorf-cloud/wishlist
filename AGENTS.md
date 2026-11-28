@@ -358,8 +358,9 @@ form fields as plain text.
 - A failed fetch is a 200 with `fetched: false` and a `reason`, so the owner sees why nothing was
   filled in (owner decision 2026-11-28). The reasons are the stable keys of
   `internal/preview/reason.go`, never free text: `unreachable`, `timeout`, `status`,
-  `not_a_page`, `nothing_found` and `failed` (`preview.ReasonOf` maps an error to one). A blocked address, an invalid or refused redirect,
-  a refused connection and a DNS failure are ONE reason, `unreachable`, with the same body, so
+  `not_a_page`, `nothing_found` and `failed` (`preview.ReasonOf` maps an error to one). A blocked
+  address, an invalid or refused redirect, a refused connection and a DNS failure are ONE
+  reason, `unreachable`, with the same body, so
   the endpoint still cannot tell an internal host from a closed port and cannot be used to probe
   the network. A timeout can only come from a public host, because the guard refuses an internal
   address at dial time. Add a reason only if it separates no internal from external answer. A
