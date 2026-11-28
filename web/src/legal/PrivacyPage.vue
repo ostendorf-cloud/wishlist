@@ -209,9 +209,9 @@ const { locale } = useLanguage()
       <p>
         Scheitert der Abruf, schreibt der Server eine Zeile in sein Protokoll mit dem Namen des
         Rechners aus dem Link (der Host) und einem groben Grund, zum Beispiel Zeitüberschreitung
-        oder abgelehnte Adresse. Pfad, Parameter und Inhalt der Seite stehen nicht darin. Für diese
-        Abrufe zählt der Server außerdem je Konto die Anfragen (höchstens 10 pro Minute). Er hält
-        dafür die Kontonummer, bis zu 10000 Einträge, nur im Arbeitsspeicher. Ein Neustart des
+        oder Adresse nicht erreichbar. Pfad, Parameter und Inhalt der Seite stehen nicht darin. Für
+        diese Abrufe zählt der Server außerdem je Konto die Anfragen (höchstens 10 pro Minute). Er
+        hält dafür die Kontonummer, bis zu 10000 Einträge, nur im Arbeitsspeicher. Ein Neustart des
         Servers setzt die Zähler zurück.
       </p>
       <p>
@@ -410,8 +410,8 @@ const { locale } = useLanguage()
       </p>
       <p>
         If the fetch fails, the server writes one line to its log with the host name from the link
-        (the host) and a coarse reason, for example a timeout or a refused address. The path, the
-        parameters and the content of the page are not in it. For these fetches the server also
+        (the host) and a coarse reason, for example a timeout or an unreachable address. The path,
+        the parameters and the content of the page are not in it. For these fetches the server also
         counts the requests per account (at most 10 per minute). For that it keeps the account
         number, up to 10000 entries, in memory only. A restart of the server resets the counters.
       </p>
