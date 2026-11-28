@@ -1,11 +1,15 @@
 # internal/guest
 
-The guest API: `GET /api/v1/guest/lists/{token}` and the picture of a wish,
-`GET /api/v1/guest/lists/{token}/wishes/{id}/picture` (`PicturePattern`). A guest is whoever
-holds the share link of a list. The owner side lives in `internal/webapp/owner` and creates
-the link there
-(`PUT` and `DELETE /api/v1/owner/lists/{id}/share`). Reserving, releasing and comments are not
-built yet.
+The guest API. A guest is whoever holds the share link of a list. The owner side lives in
+`internal/webapp/owner` and creates the link there (`PUT` and `DELETE
+/api/v1/owner/lists/{id}/share`). Routes, all under `/api/v1/guest/lists/{token}`:
+
+- `GET` the list (`guest.go`).
+- `PUT` and `DELETE .../wishes/{id}/reservation`: take (optional `quantity`, default 1, at most
+  99, a repeat sets it again) and release (`actions.go`).
+- `POST .../wishes/{id}/comments` (`body` up to 2000, optional `author` up to 60) and `DELETE
+  .../comments/{id}`.
+- `GET .../wishes/{id}/picture` (`PicturePattern`, `picture.go`).
 
 ## Guest identity (decision, issue 7)
 
@@ -53,5 +57,26 @@ add a key and nothing a random key does not already give.
   guest key, writes nothing and logs the route pattern only. The bytes come from
   `picture.Register`, which answers 304 before the store is read.
   `TestAPictureViewLeavesNoGuestKey` pins that `picture.go` names no key or cookie helper.
-- A new route needs an entry in `boundary_test.go` (`Pattern`) and a handler test that includes
-  the refusals.
+- A new route needs an entry in `boundary_test.go` (`Pattern*`, pinned by
+  `TestEveryGuestRouteHasAMethodAndATokenPath`) and a handler test that includes the refusals.
+
+## Writes (issue 8)
+
+- Every write goes through `enter`, so a bad, unknown or own token is the one 404 `refusal`
+  and writes nothing. The wish must belong to the list of the token, else the same refusal.
+- A reservation or comment the guest does not hold is a 404, never a 403, so a guest cannot
+  probe what another guest holds. `release` and `uncomment` act on the key hash of this guest.
+- Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
+  guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
+  (list closed for reserving) and `group_gift` (the pledge flow is not built, so a group gift
+  cannot be taken). The reasons are listed in `web/src/api/codes.json` (`conflicts`), and
+  `owner/codes_test.go` keeps them equal to the `reason*` constants.
+- Field errors are `required`, `too_long` and `invalid` under `details`, never text.
+- Bodies are strict JSON, 8 KiB at most, `application/json` only (else 415).
+- Comments are stored with visibility `guests`. The owner API has no route that reads them and
+  no type that carries them. Whether the owner may read comments and reply is an open owner
+  decision: it needs new `dto` types and routes and a review of the blindness allow list.
+- Blindness test: `cmd/wishlist/guest_test.go`
+  `TestGuestsReserveAndCommentAndTheOwnerSeesNothing` takes, comments and releases through the
+  real handler and requires the owner's answers to be byte identical before and after.
+  `internal/webapp/owner/blindness_test.go` is the type level half.

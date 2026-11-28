@@ -306,9 +306,9 @@ is a foreign key violation (23503) and answers the same 404.
 A move keeps the wish row, so the reservations of that wish move along with it: they hang on the
 wish id and nothing in the move touches them. The owner cannot see that, and the guests' lists
 change under them. Whether a move should keep, refuse or drop reservations is decided by the
-guest milestone ("the HTTP API for reserving and comments" under "Scope of this
-milestone"), which records it in `docs/adr/0001-blind-reservations.md` or a successor. Until
-then the move is unchanged.
+guest milestone, which records it in `docs/adr/0001-blind-reservations.md` or a successor. The
+guest write API (issue 8) did not decide it, so the move is still unchanged and the question is
+open.
 
 The public listener serves built files, and `index.html` only for GET and HEAD of the SPA's
 own routes (`spaRoutes` in `webapp.go`, kept in step with `web/src/router.ts` by a test).
@@ -324,8 +324,8 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 `TRUSTED_PROXIES` names the proxy in front. Behind an ingress without it everyone shares one
 bucket, so set it before the first deployment.
 
-Left out on purpose: reserving, comments. Share tokens, guest access and the guest view of a
-picture: `internal/guest/AGENTS.md`.
+Left out on purpose: any owner view of comments or replies. Share tokens, guest access, the
+guest view of a picture, reserving and comments: `internal/guest/AGENTS.md`.
 
 ## Language negotiation
 
@@ -586,8 +586,9 @@ embedded SPA shell and the Go entry point serving it, with health, readiness and
 govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
 on top of it. Left out, tracked as later milestones:
 
-- the HTTP API for reserving and comments (share tokens and the guest read are built, see
-  `internal/guest/AGENTS.md`)
+- an owner view of guest comments and replies (undecided, see `internal/guest/AGENTS.md`)
+
+Reserving, releasing and guest comments are built (`internal/guest/AGENTS.md`).
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the
 queries themselves, not of an authorization check, and it stays honest only because it has
