@@ -355,10 +355,18 @@ form fields as plain text.
   the wish link, and an edit replaces it like every other field. Showing or storing the picture
   itself is the image milestone (issue 6): no view has an image slot yet, and the page policy
   (`img-src 'self' data:`) would not show a remote image anyway.
-- The endpoint does not tell why a fetch failed. A blocked address, a refused connection, a slow
-  shop and an unreadable page are the same 200 with `fetched: false`, byte for byte, so it cannot
-  be used to probe the network. A bad link is refused first with a field error on `url`. The log
-  names the host and a coarse reason, never the path, the query or the body.
+- A failed fetch is a 200 with `fetched: false` and a `reason`, so the owner sees why nothing was
+  filled in (owner decision 2026-11-28). The reasons are the stable keys of
+  `internal/preview/reason.go`, never free text: `unreachable`, `timeout`, `status`,
+  `not_a_page`, `nothing_found` and `failed` (`preview.ReasonOf` maps an error to one). A blocked address, an invalid or refused redirect,
+  a refused connection and a DNS failure are ONE reason, `unreachable`, with the same body, so
+  the endpoint still cannot tell an internal host from a closed port and cannot be used to probe
+  the network. A timeout can only come from a public host, because the guard refuses an internal
+  address at dial time. Add a reason only if it separates no internal from external answer. A
+  page cut at the 2 MiB cap is not a reason: it is read as far as it goes. The SPA words each
+  key in `web/src/messages.ts` and shows `failed` for a key it does not know. A bad link is
+  refused first with a field error on `url`. The log names the host and the same reason key,
+  never the path, the query or the body.
 - At most 2 fetches in flight per owner and 8 in the process, then 429 with `Retry-After`. A
   rate limit per owner (govue's `ratelimit`, 10 a minute, a token only for a link that passes
   validation) comes first and answers the same way. The general rate limit of the route chain

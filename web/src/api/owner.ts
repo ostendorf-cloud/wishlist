@@ -31,7 +31,10 @@ export interface OwnerApi {
   deleteWish(id: number): Promise<void>
   moveWish(id: number, direction: Direction): Promise<void>
   relocateWish(id: number, listId: number): Promise<Wish>
-  /** Reads a product page on the server. A page it cannot read is fetched: false, not an error. */
+  /**
+   * Reads a product page on the server. A page it cannot read is fetched: false with a coarse
+   * reason, not an error.
+   */
   previewLink(url: string): Promise<LinkPreview>
 }
 
