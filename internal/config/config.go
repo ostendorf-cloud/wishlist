@@ -75,6 +75,20 @@ func (o OIDC) LogValue() slog.Value {
 	return slog.GroupValue(slog.String("issuer", o.Issuer), slog.String("client_id", o.ClientID))
 }
 
+// String prints the provider without its secret, so a "%v" in a log line or an
+// error message can never leak it.
+func (o OIDC) String() string {
+	return fmt.Sprintf("issuer=%s client_id=%s client_secret=%s", o.Issuer, o.ClientID, redacted)
+}
+
+// GoString keeps "%#v" and "%+v" from printing the secret field either.
+func (o OIDC) GoString() string { return o.String() }
+
+// Format makes every fmt verb print String, including "%+v" and "%#v".
+func (o OIDC) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprint(f, o.String())
+}
+
 // MarshalJSON keeps the secret out of JSON.
 func (o OIDC) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {

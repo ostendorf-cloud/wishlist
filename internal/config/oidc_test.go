@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -54,6 +55,29 @@ func TestTheOIDCSecretComesFromAFileToo(t *testing.T) {
 	})))
 	if err != nil || cfg.OIDC.ClientSecret != dummyOIDCSecret {
 		t.Fatalf("file: err %v, secret matches = %v", err, cfg.OIDC.ClientSecret == dummyOIDCSecret)
+	}
+}
+
+func TestTheOIDCSecretNeverReachesFmt(t *testing.T) {
+	t.Parallel()
+	o := OIDC{Issuer: "https://idp.example.invalid", ClientID: "wishlist", ClientSecret: dummyOIDCSecret}
+	cfg, err := Load(env(with(validEnv(), map[string]string{
+		"OIDC_ISSUER":        o.Issuer,
+		"OIDC_CLIENT_ID":     o.ClientID,
+		"OIDC_CLIENT_SECRET": dummyOIDCSecret,
+	})))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
+		for what, value := range map[string]any{"oidc": o, "oidc pointer": &o, "config": cfg, "config pointer": &cfg} {
+			if out := fmt.Sprintf(verb, value); strings.Contains(out, dummyOIDCSecret) {
+				t.Errorf("Sprintf(%q) of the %s leaks the client secret: %s", verb, what, out)
+			}
+		}
+	}
+	if out := fmt.Sprintf("%v", o); !strings.Contains(out, o.Issuer) || !strings.Contains(out, o.ClientID) {
+		t.Errorf("Sprintf(%%v) = %q, want the issuer and the client id", out)
 	}
 }
 
