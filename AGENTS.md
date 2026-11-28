@@ -22,6 +22,7 @@ The global baseline already applies here and is not repeated below.
 - `internal/webapp` builds the public handler (govue's middleware chain, the SPA).
   `internal/webapp/owner` is the owner API, `owner/dto` its request and response types,
   `owner/ownertest` an in memory store for handler tests. See "The owner API".
+- `internal/preview` reads a product page for the link import, see "Link import".
 - `internal/secheaders` sends the security headers of the public handler, see "Security
   headers".
 - `internal/depsync` checks that `go.mod` and `web/package.json` pin the same govue version,
@@ -142,7 +143,8 @@ a wrong host name are refused without a PostgreSQL. Client certificates are not 
 ## The owner API
 
 Endpoints under `/api/v1/owner`, in `internal/webapp/owner`. Lists and wishes: create, read,
-edit, archive, delete, order a wish up or down, move a wish to another list. The route table
+edit, archive, delete, order a wish up or down, move a wish to another list, read a product link
+(see "Link import"). The route table
 (`Routes()`) is the list of endpoints. Ids are in the path, JSON bodies are strict (unknown
 fields, a second value and a missing or wrong content type are refused, 64 KiB at most), field
 errors come as stable keys (`required`, `too_long`, `invalid`) in `error.details`, never as text.
@@ -316,8 +318,48 @@ resolver (`clientip`, built from `TRUSTED_PROXIES`): the connection address unle
 bucket, so set it before the first deployment.
 
 Left out on purpose: images (the keys that delete returns are counted in a debug log line, the
-objects are not deleted: image milestone), share tokens, guest access, translations, link
-import.
+objects are not deleted: image milestone), share tokens, guest access, translations.
+
+## Link import
+
+`POST /api/v1/owner/link-preview` with `{"url": ...}` reads a product page and answers
+`dto.LinkPreview`: title, description, shop, price in cents with its currency, and the address of
+the picture. The server fetches an address a person typed, so this is an SSRF surface. A page is
+untrusted data: its texts are cut to a length, never interpreted, and the SPA puts them into
+form fields as plain text.
+
+- The guard is `internal/preview/guard.go`. It runs in the dialer's `Control`, per candidate
+  address, after resolving, so it covers names, literals, redirects and DNS rebinding alike.
+  IPv4 follows the IANA special purpose list (loopback, private, link local, metadata, CGNAT,
+  multicast, reserved). IPv6 is allowed only inside `2000::/3`, minus the ranges listed in
+  `guard.go` (documentation, 6to4 and more). IPv4 mapped addresses are unmapped first, zoned
+  ones are refused.
+- Only the ports 80 and 443 are allowed, and only `http` and `https` (case insensitive). A link
+  with credentials is refused. No proxy is used, keep alive is off.
+- Limits: 3 redirects (every hop is checked again), 8 seconds for the whole fetch, 2 MiB of body
+  counted after decompression, 64 KiB of response headers. Content type must be HTML.
+- Extraction order: JSON-LD `Product`, then Open Graph and meta tags, then the document title.
+  A price is kept only together with a currency and comes from one source as a whole. A zero,
+  negative, unreadable or too large price is dropped. A price without a currency is dropped
+  too, because guessing EUR would put a wrong number on a wish. No per shop extractors exist
+  yet: the fixtures are synthetic pages modelled on real markup, not captures.
+- The picture is an address only (`image_url`, http or https, no credentials, 2000 characters).
+  It is never fetched or stored: that is the image milestone (issue 6). The SPA does not use it,
+  and the page policy (`img-src 'self' data:`) would not show a remote image anyway.
+- The endpoint does not tell why a fetch failed. A blocked address, a refused connection, a slow
+  shop and an unreadable page are the same 200 with `fetched: false`, byte for byte, so it cannot
+  be used to probe the network. A bad link is refused first with a field error on `url`. The log
+  names the host and a coarse reason, never the path, the query or the body.
+- At most 2 fetches in flight per owner and 8 in the process, then 429 with `Retry-After`. The
+  general rate limit of the route chain applies on top.
+- The price is stored when the wish is saved, not on import: the import only fills form fields
+  that are still empty. `owner.WithPreviewer` turns it on, `cmd/wishlist` passes
+  `preview.New(preview.Config{})`. Without a previewer the endpoint finds nothing and fetches
+  nothing.
+- Tests: `internal/preview` (guard table, redirects, caps, extraction, a gzip bomb, a silent
+  server) and `internal/webapp/owner/linkpreview_test.go`. Tests use an unexported constructor
+  that allows only the loopback port of an `httptest` server, and `New` is tested to refuse
+  loopback. No test uses the network.
 
 ## Security headers
 
@@ -445,13 +487,12 @@ on top of it. Left out, tracked as later milestones:
 - images, kept in an object store
 - the HTTP API for share tokens, reserving and comments
 - two languages
-- link previews when a wish is imported from a product link
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the
 queries themselves, not of an authorization check, and it stays honest only because it has
 its own test proving it, the way `old_wishlist`'s own blind test did. Importing a wish from a
-link is also planned to improve on the rewrite: a product link from a large shop should yield
-a usable title, picture and price, which `old_wishlist` did not do.
+link is built (see "Link import"), except that the picture is kept as an address until the
+image milestone stores it.
 
 Neither OIDC nor an object store client exists in this repository yet.
 
