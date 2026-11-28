@@ -31,6 +31,9 @@ export const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: LoginView, meta: { access: 'guest' } },
   { path: '/signup', name: 'signup', component: SignupView, meta: { access: 'guest' } },
   { path: '/', name: 'dashboard', component: DashboardView },
+  // The server redirects here after the identity provider (internal/auth/oidc.go),
+  // with a marker in the query that the dashboard turns into a message.
+  { path: '/lists', redirect: (to) => ({ name: 'dashboard', query: to.query }) },
   { path: '/lists/new', name: 'list-new', component: ListFormView },
   { path: '/lists/:id(\\d+)', name: 'list', component: ListView, props: true },
   { path: '/lists/:id(\\d+)/edit', name: 'list-edit', component: ListFormView, props: true },

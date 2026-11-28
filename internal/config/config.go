@@ -51,6 +51,77 @@ type Config struct {
 	// Umami is govue's page view counting. It is off unless UMAMI_URL and
 	// UMAMI_WEBSITE_ID are both set; one of the two alone is an error.
 	Umami analytics.Config
+	// OIDC is the optional second way to sign in. It is off unless its three
+	// settings are all set; one or two of them alone is an error.
+	OIDC OIDC
+}
+
+// OIDC is the identity provider of the second way in.
+type OIDC struct {
+	// Issuer is the provider's issuer URL.
+	Issuer string
+	// ClientID is the id this service is registered under.
+	ClientID string
+	// ClientSecret is the registered secret. It never leaves this struct in a
+	// log line or in JSON.
+	ClientSecret string
+}
+
+// Enabled says whether a provider is configured.
+func (o OIDC) Enabled() bool { return o.Issuer != "" }
+
+// LogValue keeps the secret out of structured logs.
+func (o OIDC) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("issuer", o.Issuer), slog.String("client_id", o.ClientID))
+}
+
+// String prints the provider without its secret, so a "%v" in a log line or an
+// error message can never leak it.
+func (o OIDC) String() string {
+	return fmt.Sprintf("issuer=%s client_id=%s client_secret=%s", o.Issuer, o.ClientID, redacted)
+}
+
+// GoString keeps "%#v" and "%+v" from printing the secret field either.
+func (o OIDC) GoString() string { return o.String() }
+
+// Format makes every fmt verb print String, including "%+v" and "%#v".
+func (o OIDC) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprint(f, o.String())
+}
+
+// MarshalJSON keeps the secret out of JSON.
+func (o OIDC) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Issuer   string `json:"issuer"`
+		ClientID string `json:"client_id"`
+	}{o.Issuer, o.ClientID})
+}
+
+// loadOIDC reads the provider settings. All three are set or none is, so a
+// half configured provider cannot fall back to the own account unnoticed.
+func loadOIDC(l *envconf.Loader) (OIDC, error) {
+	o := OIDC{
+		Issuer:       l.String("OIDC_ISSUER", ""),
+		ClientID:     l.String("OIDC_CLIENT_ID", ""),
+		ClientSecret: l.SecretOrFile("OIDC_CLIENT_SECRET"),
+	}
+	if o.Issuer == "" && o.ClientID == "" && o.ClientSecret == "" {
+		return OIDC{}, nil
+	}
+	var missing []string
+	if o.Issuer == "" {
+		missing = append(missing, "OIDC_ISSUER")
+	}
+	if o.ClientID == "" {
+		missing = append(missing, "OIDC_CLIENT_ID")
+	}
+	if o.ClientSecret == "" {
+		missing = append(missing, "OIDC_CLIENT_SECRET")
+	}
+	if len(missing) > 0 {
+		return OIDC{}, fmt.Errorf("envconf: OIDC: %s must be set together with the other OIDC settings", strings.Join(missing, ", "))
+	}
+	return o, nil
 }
 
 // defaultSiteURL is the public origin when SITE_URL is not set.
@@ -267,6 +338,12 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, err)
 	}
 	cfg.Umami = umami
+
+	oidcCfg, err := loadOIDC(l)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	cfg.OIDC = oidcCfg
 
 	// A session cookie over plain http travels in the clear, so it is opt in
 	// twice. The first variable turns it on. It is then honoured only when the

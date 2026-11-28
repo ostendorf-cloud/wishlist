@@ -51,6 +51,8 @@ The binary reads its configuration from the environment; see the Configuration t
 | `UMAMI_URL` | Base URL of a Umami instance; page views are reported to it from the server | unset |
 | `UMAMI_WEBSITE_ID` | Umami website id (a UUID) | unset |
 | `UMAMI_TIMEOUT`, `UMAMI_QUEUE_SIZE` | Optional govue settings: post timeout and queue size | `5s`, `256` |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | OIDC provider and client. Off unless these and the client secret are all set; a partial setting stops the start | unset |
+| `OIDC_CLIENT_SECRET` or `OIDC_CLIENT_SECRET_FILE` | The client secret, directly or from a file. Never both | unset |
 
 A deployment should use `DB_SSLMODE=verify-full` with `DB_SSLROOTCERT`: the service then checks
 that the server's certificate is signed by that root and names the host it connects to. `require`
@@ -61,8 +63,20 @@ Client certificates are not supported.
 
 Every secret-shaped variable has a `_FILE` twin. The schema is applied at startup, and
 `/readyz` stays unready until the database is reachable and the schema is applied.
-`WISHLIST_TEST_DATABASE_URL` is read by the tests only, see `AGENTS.md`. OIDC and everything
-else `AGENTS.md`'s "Scope of this milestone" lists stays out of scope.
+`WISHLIST_TEST_DATABASE_URL` is read by the tests only, see `AGENTS.md`. Everything else
+`AGENTS.md`'s "Scope of this milestone" lists stays out of scope.
+
+## OIDC sign in
+
+OIDC is a second way in beside the own account. Without `OIDC_ISSUER`, `OIDC_CLIENT_ID` and a
+client secret the login page offers the own account only.
+
+- Register `SITE_URL/api/v1/account/oidc/callback` as the redirect URL at the provider.
+- Register `SITE_URL/login` as the post logout redirect URL.
+- The owner row is matched by the issuer and the subject, never by the email address.
+- A signed in owner can link an identity through the API (`POST oidc/link`) only. No page starts
+  it until the account settings page exists. Two accounts never merge by email.
+- An unknown identity creates a new owner only while `REGISTRATION_OPEN` is `true`.
 
 ## Page view counting
 

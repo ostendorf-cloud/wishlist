@@ -106,7 +106,14 @@ export const notFound = (): ApiError => apiError(ErrorCode.notFound, 404)
  * An Auth whose answers a test controls. The client is a bare object whose calls
  * are spies, so a form posts into it and a test reads what was sent.
  */
-export function fakeAuth(options: { signedIn?: boolean; registrationOpen?: boolean } = {}): Auth & {
+export function fakeAuth(
+  options: {
+    signedIn?: boolean
+    registrationOpen?: boolean
+    oidcEnabled?: boolean
+    viaOidc?: boolean
+  } = {},
+): Auth & {
   client: { get: Mock; post: Mock; put: Mock; patch: Mock; del: Mock }
   refresh: Mock
   signOut: Mock
@@ -116,6 +123,8 @@ export function fakeAuth(options: { signedIn?: boolean; registrationOpen?: boole
     signedIn: options.signedIn ?? true,
     login: options.signedIn === false ? '' : 'alice@example.invalid',
     registrationOpen: options.registrationOpen ?? true,
+    oidcEnabled: options.oidcEnabled ?? false,
+    viaOidc: options.viaOidc ?? false,
   })
   return {
     state,
@@ -130,7 +139,7 @@ export function fakeAuth(options: { signedIn?: boolean; registrationOpen?: boole
     refresh: vi.fn().mockResolvedValue(undefined),
     signOut: vi.fn().mockImplementation(() => {
       state.signedIn = false
-      return Promise.resolve()
+      return Promise.resolve('')
     }),
   }
 }

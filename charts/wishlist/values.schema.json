@@ -14,7 +14,23 @@
       "type": "object",
       "properties": {
         "registrationOpen": { "type": "boolean" },
-        "trustedProxies": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "trustedProxies": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "issuer": { "type": "string", "pattern": "^(https://[^/@?# ]+(/[^?# ]*)?)?$" },
+            "clientId": { "type": "string" },
+            "existingSecret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "secretKey": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
       }
     },
     "config": {

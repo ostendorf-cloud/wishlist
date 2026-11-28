@@ -97,6 +97,8 @@ type Config struct {
 	CeilingPer   time.Duration
 	// Now is the clock. Nil is time.Now. Tests set it.
 	Now func() time.Time
+	// OIDC is the second way in. Nil offers the own account only.
+	OIDC *OIDCConfig
 }
 
 // Auth holds the parts of the sign in.
@@ -107,6 +109,9 @@ type Auth struct {
 	open     bool
 
 	clientIPs *clientip.Resolver
+
+	// oidc is nil without a provider.
+	oidc *flow
 
 	clientLimit  *middleware.RateLimit
 	loginLimit   *ratelimit.Limiter
@@ -209,6 +214,23 @@ func New(cfg Config) (*Auth, error) {
 	}
 	a.handlers = handlers
 
+	if cfg.OIDC != nil {
+		// The login cookie of a sign in in flight has its own key: it signs
+		// nothing but that, and a restart only loses a login in flight.
+		codecKey := make([]byte, session.MinKeyBytes)
+		if _, err := rand.Read(codecKey); err != nil {
+			return nil, fmt.Errorf("auth: login cookie key: %w", err)
+		}
+		codec, err := session.NewCodec(session.CodecConfig{Key: codecKey, AllowPlainHTTP: cfg.AllowPlainHTTP, Now: now})
+		if err != nil {
+			return nil, fmt.Errorf("auth: %w", err)
+		}
+		a.oidc, err = newFlow(*cfg.OIDC, sessions, codec, logger, cfg.RegistrationOpen)
+		if err != nil {
+			return nil, fmt.Errorf("auth: %w", err)
+		}
+	}
+
 	a.clientLimit, err = middleware.NewRateLimit(middleware.RateLimitConfig{
 		Limiter:  ratelimit.New(cfg.ClientBurst, cfg.ClientPer, maxKeys),
 		ClientIP: cfg.ClientIPs,
@@ -265,17 +287,7 @@ func (a *Auth) CSRFExpected() csrf.Expected {
 // OwnerID is the owner resolver: the owners row id of the signed in account.
 // A request without a session, with a session whose subject is not an own
 // account, or with an id that is not a plain row id is nobody.
-func (a *Auth) OwnerID(r *http.Request) (int64, bool) {
-	s, ok := session.FromContext(r.Context())
-	if !ok {
-		return 0, false
-	}
-	id, found := strings.CutPrefix(s.Subject, subjectPrefix)
-	if !found {
-		return 0, false
-	}
-	return accounts.OwnerID(id)
-}
+func (a *Auth) OwnerID(r *http.Request) (int64, bool) { return ownerOf(r) }
 
 // Mount registers the account routes. route is the chain every route runs in.
 // checked adds the stricter client limit and is used for the routes that cost
@@ -288,6 +300,12 @@ func (a *Auth) Mount(mux *http.ServeMux, route, checked func(http.Handler) http.
 	mux.Handle("POST "+Prefix+"/login", perLogin(a.handlers.Login()))
 	mux.Handle("POST "+Prefix+"/logout", route(a.handlers.Logout()))
 	mux.Handle("GET "+Prefix+"/session", route(api.Handle(a.whoami)))
+	if a.oidc != nil {
+		mux.Handle("GET "+Prefix+"/oidc/login", route(a.oidc.signIn.Login()))
+		mux.Handle("GET "+Prefix+"/oidc/callback", route(http.HandlerFunc(a.oidc.callback)))
+		mux.Handle("POST "+Prefix+"/oidc/link", route(api.Handle(a.oidc.startLink)))
+		mux.Handle("POST "+Prefix+"/oidc/logout", route(api.Handle(a.oidc.logout)))
+	}
 }
 
 // Info is the answer of GET /session: who is signed in, the CSRF token of that
@@ -297,6 +315,12 @@ type Info struct {
 	Login            string `json:"login,omitempty"`
 	CSRFToken        string `json:"csrf_token,omitempty"`
 	RegistrationOpen bool   `json:"registration_open"`
+	// OIDCEnabled says whether a provider is configured, so the login page
+	// offers the second way in only then.
+	OIDCEnabled bool `json:"oidc_enabled"`
+	// ViaOIDC is true for a session that came from the provider: its logout
+	// goes through POST oidc/logout.
+	ViaOIDC bool `json:"via_oidc,omitempty"`
 }
 
 // whoami answers 200 for everybody, so a page without a session costs no 401.
@@ -307,10 +331,11 @@ func (a *Auth) whoami(w http.ResponseWriter, r *http.Request) error {
 	if err := session.ErrorFromContext(r.Context()); err != nil {
 		return api.Unavailable("the session store is not available")
 	}
-	info := Info{RegistrationOpen: a.open}
+	info := Info{RegistrationOpen: a.open, OIDCEnabled: a.oidc != nil}
 	if s, ok := session.FromContext(r.Context()); ok {
 		info.SignedIn = true
 		info.Login = s.Username
+		info.ViaOIDC = s.Data[dataVia] == viaOIDC
 		info.CSRFToken = csrf.Token(a.csrfKey, s.ID)
 	}
 	return api.Write(w, http.StatusOK, info)

@@ -86,6 +86,33 @@ describe('legal pages', () => {
     },
   )
 
+  it.each(['/de/privacy', '/en/privacy'])(
+    'names the sign in cookie and the identity data of the provider on %s',
+    async (path) => {
+      await renderApp(fakeApi(), path)
+      const text = (await screen.findByRole('main')).textContent ?? ''
+
+      expect(text).toContain('__Host-login')
+      expect(text).toContain('__Host-session')
+      expect(text).toMatch(/Issuer/i)
+      expect(text).toMatch(/Subject/i)
+      expect(text).toMatch(/openid, profile/)
+      expect(text).toMatch(/owner_identities|owner-/)
+      // The first sentence of the storage section must no longer promise one cookie.
+      expect(text).not.toMatch(/ein einziges Cookie|a single cookie/)
+    },
+  )
+
+  it.each([
+    ['/de/privacy', /nur dann ein Konto für sie an, wenn die Registrierung geöffnet ist/],
+    ['/en/privacy', /creates an account for it only if\s+registration is open/],
+  ])('states the registration rule for an unknown identity on %s', async (path, rule) => {
+    await renderApp(fakeApi(), path)
+    const text = (await screen.findByRole('main')).textContent ?? ''
+
+    expect(text).toMatch(rule)
+  })
+
   it.each([
     ['/de/privacy', /bei der nächsten Anfrage entfernt/, /mindestens einmal pro Minute/],
     ['/en/privacy', /removed at the next request/, /at least once per minute/],

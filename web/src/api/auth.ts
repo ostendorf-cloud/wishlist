@@ -10,7 +10,19 @@ interface SessionInfo {
   login?: string
   csrf_token?: string
   registration_open: boolean
+  /** A provider is configured: the sign in page offers the second way in. */
+  oidc_enabled?: boolean
+  /** The session came from the provider, so its sign out goes through the provider too. */
+  via_oidc?: boolean
 }
+
+/** The answer of POST /account/oidc/logout. */
+interface OidcLogout {
+  redirect: string
+}
+
+/** Where the browser starts a sign in at the identity provider. A page navigation, not a fetch. */
+export const oidcLoginPath = '/api/v1/account/oidc/login'
 
 export interface AuthState {
   /** False until the first answer of the server. */
@@ -18,6 +30,9 @@ export interface AuthState {
   signedIn: boolean
   login: string
   registrationOpen: boolean
+  oidcEnabled: boolean
+  /** The session came from the identity provider. */
+  viaOidc: boolean
 }
 
 /**
@@ -31,8 +46,12 @@ export interface Auth {
   readonly client: ApiClient
   /** Asks the server who is signed in. A failure counts as signed out. */
   refresh(): Promise<void>
-  /** Ends the session on the server, then forgets it here. */
-  signOut(): Promise<void>
+  /**
+   * Ends the session on the server, then forgets it here. The answer is the
+   * address of the provider's end session page, which the browser has to visit
+   * to end the provider's own session, or '' when there is nothing more to do.
+   */
+  signOut(): Promise<string>
 }
 
 export const authKey: InjectionKey<Auth> = Symbol('auth')
@@ -43,6 +62,8 @@ export function createAuth(options: { fetch?: typeof globalThis.fetch } = {}): A
     signedIn: false,
     login: '',
     registrationOpen: false,
+    oidcEnabled: false,
+    viaOidc: false,
   })
   let token: string | undefined
 
@@ -50,6 +71,7 @@ export function createAuth(options: { fetch?: typeof globalThis.fetch } = {}): A
     token = undefined
     state.signedIn = false
     state.login = ''
+    state.viaOidc = false
   }
 
   const client = createClient({
@@ -70,6 +92,8 @@ export function createAuth(options: { fetch?: typeof globalThis.fetch } = {}): A
         state.signedIn = info.signed_in && token !== undefined
         state.login = state.signedIn ? (info.login ?? '') : ''
         state.registrationOpen = info.registration_open
+        state.oidcEnabled = info.oidc_enabled === true
+        state.viaOidc = state.signedIn && info.via_oidc === true
       } catch {
         // Fail closed: nothing proves a session, so nobody is signed in.
         forget()
@@ -78,8 +102,16 @@ export function createAuth(options: { fetch?: typeof globalThis.fetch } = {}): A
       }
     },
     async signOut() {
+      // A session from the provider ends through the provider's route, which
+      // also answers where the browser goes to end the provider's session.
+      if (state.viaOidc) {
+        const answer = await client.post<OidcLogout>('/account/oidc/logout')
+        forget()
+        return answer?.redirect ?? ''
+      }
       await client.post('/account/logout')
       forget()
+      return ''
     },
   }
 }

@@ -18,7 +18,7 @@ The global baseline already applies here and is not repeated below.
 - `internal/dbtest` gives a test its own database on a real PostgreSQL, see "Store tests".
 - `internal/accounts` adapts the credentials in `internal/store` to govue's `account.Store`.
   `internal/auth` is the owner's sign in: account handlers, session, CSRF token and sign in
-  limits. See "Own accounts".
+  limits, OIDC. See "Own accounts".
 - `internal/webapp` builds the public handler (govue's middleware chain, the SPA).
   `internal/webapp/owner` is the owner API, `owner/dto` its request and response types,
   `owner/ownertest` an in memory store for handler tests. See "The owner API".
@@ -212,9 +212,9 @@ authenticator app.
 
 ### Own accounts
 
-An owner signs in with an email address, a password and a TOTP code. OIDC is a later second way
-in: govue's `oidc` stays behind the same `account.Identity` shape (the owners row id) and is not
-wired. Passkeys and recovery are not built either. The account design assumes no single second
+An owner signs in with an email address, a password and a TOTP code. OIDC is a second way in,
+see `internal/auth/AGENTS.md`. It ends in the same session and the same owners row id.
+Passkeys and recovery are not built either. The account design assumes no single second
 factor: credentials are rows beside the owner, and a later factor adds a table that points at
 the same owners row.
 
@@ -232,7 +232,8 @@ the same owners row.
   must never see the login.
 - Unconfirmed accounts: every signup first deletes the owners from a local registration (subject
   `local:%`) whose TOTP counter is still 0, that are older than 24 hours and that have no list
-  (`lists` is the only table besides `owner_credentials` that references `owners`). Two
+  (`lists`, `owner_credentials` and `owner_identities` are the tables that reference `owners`;
+  an unconfirmed account cannot sign in, so it has no identity). Two
   statements in `AccountStore.CreateAccount`, in the same transaction as the insert: a `select
   ... for update of c` of the candidates, ordered by id, then a delete by id. A single delete
   with a subquery could race a concurrent confirm on READ COMMITTED. A login that was never
@@ -503,7 +504,6 @@ embedded SPA shell and the Go entry point serving it, with health, readiness and
 govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
 on top of it. Left out, tracked as later milestones:
 
-- owner login through OIDC as a second way in (own accounts are done, see "Own accounts")
 - images, kept in an object store
 - the HTTP API for share tokens, reserving and comments
 - two languages
@@ -514,7 +514,7 @@ its own test proving it, the way `old_wishlist`'s own blind test did. Importing 
 link is built (see "Link import"), except that the picture is kept as an address until the
 image milestone stores and shows it.
 
-Neither OIDC nor an object store client exists in this repository yet.
+An object store client does not exist in this repository yet. OIDC is done.
 
 ## License
 

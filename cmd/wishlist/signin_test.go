@@ -164,12 +164,19 @@ type rig struct {
 // and the limits given by the caller.
 func newRig(t *testing.T, backend accounts.Backend, open bool, tune func(*auth.Config)) rig {
 	t.Helper()
+	return newRigWith(t, backend, config.Config{RegistrationOpen: open, AllowPlainHTTP: true}, tune)
+}
+
+// newRigWith is newRig with the whole config, for a test that turns the
+// provider on. The tune function sees the rig's clock as cfg.Now.
+func newRigWith(t *testing.T, backend accounts.Backend, cfg config.Config, tune func(*auth.Config)) rig {
+	t.Helper()
 	c := &clock{t: time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)}
 	fake := ownertest.New()
 	deps := handlerDeps{
 		owners:   fake,
 		accounts: accounts.New(backend),
-		cfg:      config.Config{RegistrationOpen: open, AllowPlainHTTP: true},
+		cfg:      cfg,
 		tune: func(cfg *auth.Config) {
 			cfg.Now = c.Now
 			// Tests share one remote address: lift the limit unless a test
@@ -179,6 +186,9 @@ func newRig(t *testing.T, backend accounts.Backend, open bool, tune func(*auth.C
 				tune(cfg)
 			}
 		},
+	}
+	if ib, ok := backend.(accounts.IdentityBackend); ok {
+		deps.identities = accounts.NewIdentities(ib)
 	}
 	h, err := buildHandler(slog.New(slog.DiscardHandler), deps)
 	if err != nil {

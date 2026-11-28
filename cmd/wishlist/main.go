@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/govue/httpserver"
 	"github.com/ostendorf-cloud/govue/logging"
 	"github.com/ostendorf-cloud/govue/metrics"
+	"github.com/ostendorf-cloud/govue/oidc"
 
 	"github.com/ostendorf-cloud/wishlist/internal/accounts"
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
@@ -92,11 +94,12 @@ func run() error {
 	// The owner API gets the owner's side of the store and nothing else. The
 	// sign in gets the credentials side.
 	handler, err := buildHandler(logger, handlerDeps{
-		owners:   db.Owners(),
-		accounts: accounts.New(db.Accounts()),
-		cfg:      cfg,
-		ips:      ips,
-		views:    views,
+		owners:     db.Owners(),
+		accounts:   accounts.New(db.Accounts()),
+		identities: accounts.NewIdentities(db.Accounts()),
+		cfg:        cfg,
+		ips:        ips,
+		views:      views,
 	})
 	if err != nil {
 		return err
@@ -135,7 +138,10 @@ func closeResult(logger *slog.Logger, err error) error {
 type handlerDeps struct {
 	owners   owner.Store
 	accounts account.Store
-	cfg      config.Config
+	// identities maps a provider identity to an owner. Used only when cfg.OIDC
+	// is set.
+	identities auth.Identities
+	cfg        config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
@@ -162,6 +168,25 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		Logger:           logger,
 		RegistrationOpen: d.cfg.RegistrationOpen,
 		AllowPlainHTTP:   d.cfg.AllowPlainHTTP,
+	}
+	if d.cfg.OIDC.Enabled() {
+		provider, err := oidc.New(oidc.Config{
+			Issuer:       d.cfg.OIDC.Issuer,
+			ClientID:     d.cfg.OIDC.ClientID,
+			ClientSecret: d.cfg.OIDC.ClientSecret,
+			RedirectURL:  d.cfg.SiteURL + auth.Prefix + "/oidc/callback",
+		})
+		if err != nil {
+			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+		}
+		authCfg.OIDC = &auth.OIDCConfig{
+			Provider: provider,
+			// The same form oidc.New keeps: the issuer is half of every
+			// stored identity, so a trailing slash must not change it.
+			Issuer:        strings.TrimRight(d.cfg.OIDC.Issuer, "/"),
+			Identities:    d.identities,
+			PostLogoutURL: d.cfg.SiteURL + "/login",
+		}
 	}
 	if d.tune != nil {
 		d.tune(&authCfg)

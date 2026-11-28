@@ -144,6 +144,96 @@ func (s *AccountStore) CreateAccount(ctx context.Context, login, loginKey, passw
 	return a, nil
 }
 
+// IdentityOwner returns the owners row id of an OIDC identity, matched by the
+// issuer and the subject and by nothing else: an email address or a user name
+// never selects an owner. An identity of an owner whose credentials are
+// disabled is ErrNotFound. With create, an unknown identity gets a new owner
+// row of its own, in the same transaction as the identity row; without it an
+// unknown identity is ErrNotFound.
+//
+// The owner row keeps no name and no address of the provider: the neutral
+// username, like a registration, and an empty display name and email.
+func (s *AccountStore) IdentityOwner(ctx context.Context, issuer, subject string, create bool) (int64, error) {
+	var id int64
+	err := runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var disabled bool
+		err := tx.QueryRow(ctx, `
+			select i.owner_id, coalesce(c.disabled, false)
+			from owner_identities i
+			left join owner_credentials c on c.owner_id = i.owner_id
+			where i.issuer = $1 and i.subject = $2`,
+			issuer, subject,
+		).Scan(&id, &disabled)
+		switch {
+		case err == nil && disabled:
+			return ErrNotFound
+		case err == nil:
+			return nil
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("find identity: %w", err)
+		case !create:
+			return ErrNotFound
+		}
+		if err := tx.QueryRow(ctx, `
+			insert into owners (subject, username, display_name, email)
+			values ('oidc:' || gen_random_uuid()::text, '', '', '')
+			returning id`,
+		).Scan(&id); err != nil {
+			return fmt.Errorf("insert owner: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			update owners set username = 'owner-' || id::text where id = $1`,
+			id,
+		); err != nil {
+			return fmt.Errorf("name owner: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			insert into owner_identities (issuer, subject, owner_id) values ($1, $2, $3)`,
+			issuer, subject, id,
+		); err != nil {
+			return fmt.Errorf("insert identity: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && create {
+			// A concurrent first login of the same identity won: the row exists
+			// now and this transaction left no owner behind.
+			return s.IdentityOwner(ctx, issuer, subject, false)
+		}
+		if errors.Is(err, ErrNotFound) {
+			return 0, ErrNotFound
+		}
+		return 0, fmt.Errorf("identity owner: %w", err)
+	}
+	return id, nil
+}
+
+// LinkIdentity points an OIDC identity at an existing owner. It reports false
+// when the identity already belongs to another owner, and changes nothing then.
+// Linking an identity that is already this owner's is a no-op that reports true.
+func (s *AccountStore) LinkIdentity(ctx context.Context, ownerID int64, issuer, subject string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		insert into owner_identities (issuer, subject, owner_id) values ($1, $2, $3)
+		on conflict (issuer, subject) do nothing`,
+		issuer, subject, ownerID)
+	if err != nil {
+		return false, fmt.Errorf("link identity: %w", err)
+	}
+	if tag.RowsAffected() == 1 {
+		return true, nil
+	}
+	var current int64
+	if err := s.pool.QueryRow(ctx, `
+		select owner_id from owner_identities where issuer = $1 and subject = $2`,
+		issuer, subject,
+	).Scan(&current); err != nil {
+		return false, fmt.Errorf("link identity: %w", err)
+	}
+	return current == ownerID, nil
+}
+
 // affected turns a conditional write into ErrNotFound when no row changed.
 func affected(tag pgconn.CommandTag, err error, what string) error {
 	if err != nil {

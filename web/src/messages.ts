@@ -30,6 +30,16 @@ export const messages = {
     signOut: 'Sign out',
     signOutFailed: 'You could not be signed out',
     signOutFailedText: 'Please try again.',
+    // The second way in, through the identity provider of the operator. One
+    // failure text for every reason, like the server's one answer.
+    oidcSignIn: 'Sign in with single sign on',
+    oidcFailed: 'Sign in did not work',
+    oidcFailedText:
+      'The sign in through the identity provider failed. Try again, or use your own account.',
+    oidcLinked: 'Identity linked',
+    oidcLinkedText: 'You can now sign in with your identity provider too.',
+    oidcLinkFailed: 'The identity was not linked',
+    oidcLinkFailedText: 'It could not be added to your account. Please try again.',
   },
 
   common: {
