@@ -344,7 +344,9 @@ form fields as plain text.
   A price is kept only together with a currency and comes from one source as a whole. A zero,
   negative, unreadable or too large price is dropped. A price without a currency is dropped
   too, because guessing EUR would put a wrong number on a wish. No per shop extractors exist
-  yet: the fixtures are synthetic pages modelled on real markup, not captures.
+  yet: the table tests use synthetic pages. `internal/preview/testdata/thomann-product.html` is
+  a trimmed capture of a real product page (2026-11-28), run by `fixture_test.go`. The title
+  loses a leading emoji, because that shop puts a megaphone in its Open Graph title.
 - The picture is an address only (`image_url`, http or https, no credentials, 2000 characters).
   The server never fetches it. The wish keeps it in the existing `wishes.image_url` column
   (`store.WishInput.ImageURL`, `dto.WishRequest.ImageURL`, `dto.Wish.ImageURL`), validated like
