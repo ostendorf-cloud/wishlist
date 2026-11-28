@@ -281,17 +281,20 @@ const { locale } = useLanguage()
         Wer den Link zu einer geteilten Liste öffnet, braucht kein Konto und gibt nichts ein. Der
         Server zeigt die Liste mit ihren Wünschen: Titel, Anlass, Datum, Begrüßungstext, den Namen
         des Eigentümers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür nicht nötig, und
-        eine angemeldete Sitzung wird auf dieser Seite nicht gelesen.
+        eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um dem Eigentümer einer Liste
+        diese Liste unter seinem eigenen Link nicht zu zeigen.
       </p>
       <p>
         Damit der Server Sie bei einem späteren Besuch wiedererkennt, setzt er beim Öffnen einer
         gültigen Liste das Cookie __Host-guest. Es enthält nur einen zufällig erzeugten Schlüssel
         und keine Angabe zu Ihrer Person. Es ist für Skripte der Seite nicht lesbar (HttpOnly), wird
-        nur über HTTPS gesendet (Secure), gilt nur für diese Domain und hat SameSite Lax. Es läuft
-        nach 365 Tagen ab, und jeder erfolgreiche Besuch verlängert es. Ein Link, der nichts öffnet,
-        setzt kein Cookie. Den Schlüssel gibt der Server nur als SHA-256-Wert an die Datenbank
-        weiter. Derzeit speichert der Server dazu nichts. Sie können das Cookie jederzeit in Ihrem
-        Browser löschen, dann sieht Sie der Server beim nächsten Besuch als neuen Gast.
+        nur über HTTPS gesendet (Secure), gilt nur für diese Domain und hat SameSite Lax. Sein Pfad
+        ist /, deshalb gilt ein Schlüssel für alle geteilten Listen, die Sie mit diesem Browser
+        öffnen. Es läuft nach 365 Tagen ab, und jeder erfolgreiche Besuch verlängert es. Ein Link,
+        der nichts öffnet, setzt kein Cookie. Den Schlüssel gibt der Server nur als SHA-256-Wert an
+        die Datenbank weiter. Derzeit speichert der Server dazu nichts. Sie können das Cookie
+        jederzeit in Ihrem Browser löschen, dann sieht Sie der Server beim nächsten Besuch als neuen
+        Gast.
       </p>
       <p>
         Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
@@ -544,18 +547,19 @@ const { locale } = useLanguage()
       <p>
         Anyone who opens the link to a shared list needs no account and enters nothing. The server
         shows the list with its wishes: title, occasion, date, greeting, the name of the owner and
-        the details of the wishes. No sign in is needed for it, and a signed in session is not read
-        on that page.
+        the details of the wishes. No sign in is needed for it, and a signed in session is read on
+        that page only to keep the owner of a list from seeing that list under their own link.
       </p>
       <p>
         So that the server can recognise you on a later visit, it sets the cookie __Host-guest when
         you open a valid list. It holds only a randomly generated key and no detail about you. It
         cannot be read by scripts of the page (HttpOnly), is sent over HTTPS only (Secure), applies
-        to this domain only and has SameSite Lax. It expires after 365 days, and every successful
-        visit extends it. A link that opens nothing sets no cookie. The server passes the key on to
-        the database only as a SHA-256 value. At the moment the server stores nothing about it. You
-        can delete the cookie in your browser at any time, and the server then sees you as a new
-        guest on your next visit.
+        to this domain only and has SameSite Lax. Its path is /, so one key covers all shared lists
+        you open with this browser. It expires after 365 days, and every successful visit extends
+        it. A link that opens nothing sets no cookie. The server passes the key on to the database
+        only as a SHA-256 value. At the moment the server stores nothing about it. You can delete
+        the cookie in your browser at any time, and the server then sees you as a new guest on your
+        next visit.
       </p>
       <p>
         This processing is based on Art. 6(1)(f) GDPR. We have a legitimate interest in recognising

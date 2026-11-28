@@ -72,6 +72,20 @@ describe('legal pages', () => {
     expect(text).toMatch(/IP/)
   })
 
+  it.each([
+    ['/de/privacy', /Art\. 6 Abs\. 1 lit\. f DSGVO/, /ein Schlüssel für alle geteilten Listen/],
+    ['/en/privacy', /Art\. 6\(1\)\(f\) GDPR/, /one key covers all shared lists/],
+  ])(
+    'names the basis and the one key of all lists for the guest cookie on %s',
+    async (path, basis, allLists) => {
+      await renderApp(fakeApi(), path)
+      const text = (await screen.findByRole('main')).textContent ?? ''
+
+      expect(text).toMatch(basis)
+      expect(text).toMatch(allLists)
+    },
+  )
+
   it.each(['/de/privacy', '/en/privacy'])(
     'names the session cookie and the 24 hours of unconfirmed accounts on %s',
     async (path) => {
