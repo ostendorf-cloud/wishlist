@@ -413,11 +413,11 @@ const { locale } = useLanguage()
       <h2 class="text-xl font-semibold">Storage in your browser</h2>
       <p>
         This website loads no content from other websites. It sets cookies only when you sign in or
-        open the link to a shared list: the cookie __Host-session and, only during a sign in
-        through an external identity provider, briefly the cookie __Host-login, and, when you open
-        a shared list, the cookie __Host-guest (see below). When you switch the color mode or the
-        language, the page keeps that choice in the local storage of your browser, so it is still
-        there on your next visit. The server does not read these entries.
+        open the link to a shared list: the cookie __Host-session and, only during a sign in through
+        an external identity provider, briefly the cookie __Host-login, and, when you open a shared
+        list, the cookie __Host-guest (see below). When you switch the color mode or the language,
+        the page keeps that choice in the local storage of your browser, so it is still there on
+        your next visit. The server does not read these entries.
       </p>
 
       <h2 class="text-xl font-semibold">Account and sign in</h2>
