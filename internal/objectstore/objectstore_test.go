@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -374,5 +375,38 @@ func TestClient_TransportErrorDoesNotRepeatTheURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret-key-name") {
 		t.Fatalf("error repeats the key: %v", err)
+	}
+}
+
+// TestClient_RedirectIsNotFollowed proves a signed request is never replayed
+// to the host a gateway redirects to.
+func TestClient_RedirectIsNotFollowed(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		hits.Add(1)
+	}))
+	t.Cleanup(elsewhere.Close)
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+	c, err := New(Config{Endpoint: redirector.URL, Region: "ac1", Bucket: "wishes", AccessKey: testAccess, SecretKey: testSecret})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx := context.Background()
+	calls := map[string]func() error{
+		"put":    func() error { return c.Put(ctx, "k", "image/png", []byte("x")) },
+		"get":    func() error { _, err := c.Get(ctx, "k"); return err },
+		"delete": func() error { return c.Delete(ctx, "k") },
+	}
+	for name, call := range calls {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "status 307") {
+			t.Errorf("%s: error = %v, want status 307", name, err)
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the redirect target received %d requests, want 0", n)
 	}
 }

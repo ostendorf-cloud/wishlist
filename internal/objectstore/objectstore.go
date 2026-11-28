@@ -65,7 +65,8 @@ type Config struct {
 	// MaxObjectBytes bounds one Get, so a broken gateway answering an endless
 	// body cannot exhaust the pod's memory.
 	MaxObjectBytes int64
-	// HTTPClient replaces the default client with its 15 second timeout.
+	// HTTPClient replaces the default client with its 15 second timeout and
+	// its refusal to follow redirects. A replacement should refuse them too.
 	HTTPClient *http.Client
 	// Now is injected by the signature tests.
 	Now func() time.Time
@@ -135,7 +136,12 @@ func New(cfg Config) (*Client, error) {
 		c.maxBytes = DefaultMaxObjectBytes
 	}
 	if c.http == nil {
-		c.http = &http.Client{Timeout: 15 * time.Second}
+		c.http = &http.Client{
+			Timeout: 15 * time.Second,
+			// A redirect is an error status, never followed: the signed
+			// request must not be replayed to another host.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if c.now == nil {
 		c.now = time.Now
