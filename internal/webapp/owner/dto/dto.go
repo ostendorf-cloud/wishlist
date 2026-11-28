@@ -110,13 +110,17 @@ type LinkPreviewRequest struct {
 }
 
 // LinkPreview is what a product page said about itself. Fetched is false
-// when nothing usable came back, for whatever reason: the caller cannot tell a
-// blocked address from a slow shop, on purpose. Every text is data of an
+// when nothing usable came back, and Reason then holds one of a closed set of
+// keys (unreachable, timeout, status, not_a_page, nothing_found, failed),
+// never text. A blocked address and a refused connection are both
+// unreachable, on purpose: the caller cannot tell an internal host from a
+// closed port. Reason is empty when Fetched is true. Every text is data of an
 // untrusted page, bounded in length, and meant for a form field the owner
 // reviews. ImageURL is an address only: the picture is not fetched or stored.
 // PriceCents and Currency come together or not at all.
 type LinkPreview struct {
 	Fetched     bool   `json:"fetched"`
+	Reason      string `json:"reason"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	ImageURL    string `json:"image_url"`

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -122,27 +123,44 @@ func TestLinkPreviewIsNotFetchedWhenThePageHadNothing(t *testing.T) {
 	w := previewWorld(t, p, nil)
 
 	rec := w.do(t, previewCall(alice, "https://shop.example/p/1"))
-	if got := decodeBody[dto.LinkPreview](t, rec); rec.Code != 200 || got.Fetched {
-		t.Errorf("= %d %+v, want 200 with fetched false", rec.Code, got)
+	if got := decodeBody[dto.LinkPreview](t, rec); rec.Code != 200 || got.Fetched ||
+		got.Reason != preview.ReasonNothingFound {
+		t.Errorf("= %d %+v, want 200 with fetched false and reason %q",
+			rec.Code, got, preview.ReasonNothingFound)
 	}
 }
 
-// Every way a fetch can fail is the same 200 with nothing found, byte for
-// byte: a caller cannot use the endpoint to find out what the server reaches.
-func TestLinkPreviewDoesNotTellWhyAFetchFailed(t *testing.T) {
+func TestLinkPreviewOfAFoundPageHasNoReason(t *testing.T) {
+	p := &fakePreviewer{result: preview.Result{Title: "Desk lamp"}}
+	w := previewWorld(t, p, nil)
+
+	rec := w.do(t, previewCall(alice, "https://shop.example/p/1"))
+	if got := decodeBody[dto.LinkPreview](t, rec); !got.Fetched || got.Reason != "" {
+		t.Errorf("preview = %+v, want fetched with no reason", got)
+	}
+}
+
+// A failed fetch is a 200 with a reason from the closed set. The set is what
+// the SPA has a text for, so a new reason needs one there too.
+func TestLinkPreviewTellsWhyAFetchFailed(t *testing.T) {
 	failures := []struct {
 		name string
 		err  error
+		want string
 	}{
-		{"blocked address", fmt.Errorf("dial: %w", preview.ErrBlocked)},
-		{"invalid address", preview.ErrInvalidURL},
-		{"redirect", preview.ErrRedirect},
-		{"status", preview.ErrStatus},
-		{"content type", preview.ErrContentType},
-		{"deadline", context.DeadlineExceeded},
-		{"anything else", errors.New("connection refused")},
+		{"blocked address", fmt.Errorf("dial: %w", preview.ErrBlocked), "unreachable"},
+		{"invalid address", preview.ErrInvalidURL, "unreachable"},
+		{"redirect", preview.ErrRedirect, "unreachable"},
+		{"refused connection", &net.OpError{Op: "dial", Err: errors.New("connection refused")}, "unreachable"},
+		{"status", fmt.Errorf("%w: 403", preview.ErrStatus), "status"},
+		{"content type", preview.ErrContentType, "not_a_page"},
+		{"deadline", context.DeadlineExceeded, "timeout"},
+		{"anything else", errors.New("boom"), "failed"},
 	}
-	var want string
+	known := map[string]bool{
+		"unreachable": true, "timeout": true, "status": true,
+		"not_a_page": true, "nothing_found": true, "failed": true,
+	}
 	for _, tt := range failures {
 		t.Run(tt.name, func(t *testing.T) {
 			w := previewWorld(t, &fakePreviewer{err: tt.err}, nil)
@@ -150,16 +168,51 @@ func TestLinkPreviewDoesNotTellWhyAFetchFailed(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d %s, want 200", rec.Code, rec.Body)
 			}
-			if got := decodeBody[dto.LinkPreview](t, rec); got.Fetched {
-				t.Errorf("preview = %+v, want fetched false", got)
+			got := decodeBody[dto.LinkPreview](t, rec)
+			if got.Fetched || got.Reason != tt.want {
+				t.Errorf("preview = %+v, want fetched false and reason %q", got, tt.want)
 			}
-			if want == "" {
-				want = rec.Body.String()
-			}
-			if rec.Body.String() != want {
-				t.Errorf("body %q differs from %q", rec.Body, want)
+			if !known[got.Reason] {
+				t.Errorf("reason %q is not in the closed set", got.Reason)
 			}
 		})
+	}
+}
+
+// A blocked address and a refused connection are the same answer, byte for
+// byte: a caller cannot use the endpoint to tell an internal host from a
+// closed port.
+func TestLinkPreviewDoesNotTellABlockedAddressFromARefusedConnection(t *testing.T) {
+	answer := func(err error) string {
+		w := previewWorld(t, &fakePreviewer{err: err}, nil)
+		return w.do(t, previewCall(alice, "https://shop.example/p/1")).Body.String()
+	}
+	blocked := answer(fmt.Errorf("dial: %w", preview.ErrBlocked))
+	refused := answer(&net.OpError{Op: "dial", Err: errors.New("connection refused")})
+	unresolved := answer(&net.DNSError{Err: "no such host", Name: "shop.example", IsNotFound: true})
+	if blocked != refused || blocked != unresolved {
+		t.Errorf("blocked %q, refused %q, unresolved %q differ", blocked, refused, unresolved)
+	}
+}
+
+func TestLinkPreviewWithoutAPreviewerGivesAReason(t *testing.T) {
+	w := previewWorld(t, nil, nil)
+	rec := w.do(t, previewCall(alice, "https://shop.example/p/1"))
+	if got := decodeBody[dto.LinkPreview](t, rec); got.Fetched || got.Reason != preview.ReasonFailed {
+		t.Errorf("preview = %+v, want fetched false and reason %q", got, preview.ReasonFailed)
+	}
+}
+
+// The log line carries the value the owner is shown.
+func TestLinkPreviewLogsTheReasonTheOwnerSees(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	w := previewWorld(t, &fakePreviewer{err: fmt.Errorf("%w: 404", preview.ErrStatus)}, logger)
+
+	rec := w.do(t, previewCall(alice, "https://shop.example/p/1"))
+	got := decodeBody[dto.LinkPreview](t, rec)
+	if want := "reason=" + got.Reason; got.Reason == "" || !strings.Contains(buf.String(), want) {
+		t.Errorf("log %q lacks %q", buf.String(), want)
 	}
 }
 

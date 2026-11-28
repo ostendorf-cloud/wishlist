@@ -5,7 +5,6 @@ package owner
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -91,11 +90,12 @@ func (s *slots) acquire(owner int64) (release func(), ok bool) {
 // linkPreview answers what a product page says about itself.
 //
 // The link is validated before anything else, so a bad link is a 422 that
-// never depends on the network. Every failure after that is the same answer:
-// 200 with nothing found. A blocked address, a refused connection, a slow
-// shop, a wrong content type and an unreadable page cannot be told apart by
-// the caller, so the endpoint cannot be used to find out what the server can
-// reach. The reason goes to the log, with the host and nothing more.
+// never depends on the network. A failure after that is a 200 with nothing
+// found and a coarse reason, one of the preview.Reason keys, so the owner
+// knows what to try. A blocked address, a refused connection and a name that
+// does not resolve share one reason, so the endpoint cannot be used to find
+// out what the server can reach. The same reason goes to the log, with the
+// host and nothing more.
 func (a *API) linkPreview(r *http.Request, owner int64) (dto.LinkPreview, error) {
 	var req dto.LinkPreviewRequest
 	if err := decode(r, &req); err != nil {
@@ -110,7 +110,7 @@ func (a *API) linkPreview(r *http.Request, owner int64) (dto.LinkPreview, error)
 		return dto.LinkPreview{}, err
 	}
 	if a.previewer == nil {
-		return dto.LinkPreview{}, nil
+		return dto.LinkPreview{Reason: preview.ReasonFailed}, nil
 	}
 
 	// The rate is taken before the slot, so a refused request holds nothing.
@@ -127,13 +127,16 @@ func (a *API) linkPreview(r *http.Request, owner int64) (dto.LinkPreview, error)
 
 	res, err := a.previewer.Preview(r.Context(), link)
 	if err != nil {
+		reason := preview.ReasonOf(err)
 		a.logger.InfoContext(r.Context(), "link preview failed",
-			"host", hostOf(link), "reason", previewReason(err))
-		return dto.LinkPreview{}, nil
+			"host", hostOf(link), "reason", reason)
+		return dto.LinkPreview{Reason: reason}, nil
 	}
 	return linkPreviewDTO(res), nil
 }
 
+// linkPreviewDTO copies a page's result. A page that gave nothing usable is
+// not fetched and says so with ReasonNothingFound.
 func linkPreviewDTO(res preview.Result) dto.LinkPreview {
 	out := dto.LinkPreview{
 		Title:       res.Title,
@@ -144,6 +147,9 @@ func linkPreviewDTO(res preview.Result) dto.LinkPreview {
 		Currency:    res.Currency,
 	}
 	out.Fetched = out.Title != "" || out.Description != "" || out.ImageURL != "" || out.PriceCents != nil
+	if !out.Fetched {
+		out.Reason = preview.ReasonNothingFound
+	}
 	return out
 }
 
@@ -155,24 +161,4 @@ func hostOf(link string) string {
 		return ""
 	}
 	return u.Hostname()
-}
-
-// previewReason is a coarse cause for the log. It is never sent to a client.
-func previewReason(err error) string {
-	switch {
-	case errors.Is(err, preview.ErrBlocked):
-		return "blocked address"
-	case errors.Is(err, preview.ErrInvalidURL), errors.Is(err, preview.ErrRedirect):
-		return "refused address"
-	case errors.Is(err, preview.ErrStatus):
-		return "status"
-	case errors.Is(err, preview.ErrContentType):
-		return "content type"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "other"
-	}
 }
