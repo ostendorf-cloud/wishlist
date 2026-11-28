@@ -1,8 +1,9 @@
 # internal/guest
 
 The guest API: `GET /api/v1/guest/lists/{token}` and the picture of a wish,
-`GET /api/v1/guest/lists/{token}/wishes/{id}/picture` (`PicturePattern`). A guest is whoever holds the share link of a
-list. The owner side lives in `internal/webapp/owner` and creates the link there
+`GET /api/v1/guest/lists/{token}/wishes/{id}/picture` (`PicturePattern`). A guest is whoever
+holds the share link of a list. The owner side lives in `internal/webapp/owner` and creates
+the link there
 (`PUT` and `DELETE /api/v1/owner/lists/{id}/share`). Reserving, releasing and comments are not
 built yet.
 
