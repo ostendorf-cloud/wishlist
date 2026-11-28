@@ -19,9 +19,12 @@ import { useOwnerApi } from '../api/owner'
 import type { List } from '../api/types'
 import { describeError, formatDate, type Problem } from '../format'
 import { messages } from '../messages'
+import { useOidcLanding } from '../oidcLanding'
 
 const api = useOwnerApi()
 const router = useRouter()
+// The server lands a finished link here, see oidcLanding.ts.
+useOidcLanding()
 
 const lists = ref<List[]>([])
 const showArchived = ref(false)

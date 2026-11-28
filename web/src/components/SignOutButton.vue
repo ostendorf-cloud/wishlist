@@ -7,14 +7,16 @@ import { useRouter } from 'vue-router'
 
 import { useAuth } from '../api/auth'
 import { messages } from '../messages'
+import { isWebAddress, leaveTo } from '../navigate'
 
 const auth = useAuth()
 const router = useRouter()
 const { notify } = useToasts()
 
 async function signOut(): Promise<void> {
+  let providerPage = ''
   try {
-    await auth.signOut()
+    providerPage = (await auth.signOut()) ?? ''
   } catch {
     // The server may still hold the session: say so instead of pretending.
     notify({
@@ -22,6 +24,11 @@ async function signOut(): Promise<void> {
       title: messages.auth.signOutFailed,
       message: messages.auth.signOutFailedText,
     })
+    return
+  }
+  // The provider ends its own session and sends the browser back to /login.
+  if (isWebAddress(providerPage)) {
+    leaveTo(providerPage)
     return
   }
   await router.push({ name: 'login' })
