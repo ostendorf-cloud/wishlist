@@ -20,8 +20,9 @@ type List struct {
 	ReserveOpen bool `json:"reserve_open"`
 	// OwnerName is the name the owner shows to guests.
 	OwnerName string `json:"owner_name"`
-	// Returning is true when the browser sent the cookie of a guest this
-	// server has set before.
+	// Returning is true when the browser sent a guest key of the right shape.
+	// The server keeps no state for a key, so any such key counts, whether this
+	// server issued it or not.
 	Returning bool   `json:"returning"`
 	Wishes    []Wish `json:"wishes"`
 }
