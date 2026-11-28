@@ -59,6 +59,20 @@ token checks are govue's. The code is `oidc.go`, mounted by `Auth.Mount`.
 - `internal/config/oidc_test.go` covers the partial setting and the secret.
 - `charts/wishlist/tests/oidc_test.yaml` covers the chart wiring and its guards.
 
+## The SPA side
+
+- `GET session` answers `oidc_enabled` and, for a session from the provider, `via_oidc`. The
+  login page shows the button only for `oidc_enabled`. The button is a page navigation
+  (`leaveTo` in `web/src/navigate.ts`) to `GET login`, never a fetch.
+- `web/src/oidcLanding.ts` turns the landing markers (`/login?error=oidc`,
+  `/lists?oidc=linked`, `/lists?oidc=link-failed`) into one notice and clears the query. The SPA
+  has no `/lists` page: `router.ts` redirects it to the dashboard with the query kept.
+- Sign out of a `via_oidc` session posts to `oidc/logout` and follows the returned address only
+  when it is an absolute http or https URL (`isWebAddress`). The provider returns the browser to
+  `/login`.
+- No view starts `POST link` yet. The linked landings exist and nothing in the SPA triggers
+  them. An account settings page is a later change.
+
 ## Privacy
 
 The login cookie and the provider data flow belong in `web/src/legal/PrivacyPage.vue`, both

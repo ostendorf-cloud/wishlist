@@ -18,7 +18,15 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // 24 hours at the next registration, the cookie __Host-session and its
 // lifetimes (govue session defaults, internal/auth), the CSRF token held in
 // memory by web/src/api/auth.ts, and the rate limiters of internal/auth and
-// internal/webapp. Change a number here when its constant changes.
+// internal/webapp. The sign in through an identity provider (internal/auth/oidc.go,
+// internal/auth/AGENTS.md): the cookie __Host-login (govue session.Codec, 10
+// minutes), the table owner_identities (issuer, subject, migration 0003), the
+// scopes of govue's oidc.DefaultScopes, the provider's username or email and
+// the ID token in the memory of the session, and the rule that an unknown
+// identity creates an owner only while registration is open. The provider is
+// not named: it is the operator's choice, and its own privacy statement is the
+// operator's to link (open question in the pull request of issue 23).
+// Change a number here when its constant changes.
 // Sections that must grow with later issues are listed in the pull request,
 // never in this text. Both languages say the same.
 const { locale } = useLanguage()
@@ -121,10 +129,12 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Speicher in Ihrem Browser</h2>
       <p>
-        Diese Website lädt keine Inhalte von anderen Websites nach. Sie setzt ein einziges Cookie,
-        und zwar nur, wenn Sie sich anmelden (siehe unten). Wenn Sie den Farbmodus oder die Sprache
-        umschalten, speichert die Seite diese Auswahl im lokalen Speicher Ihres Browsers, damit sie
-        beim nächsten Besuch erhalten bleibt. Der Server liest diese Einträge nicht.
+        Diese Website lädt keine Inhalte von anderen Websites nach. Sie setzt Cookies nur, wenn Sie
+        sich anmelden: das Cookie __Host-session und, nur während einer Anmeldung über einen
+        externen Identitätsanbieter, kurzzeitig das Cookie __Host-login (siehe unten). Wenn Sie den
+        Farbmodus oder die Sprache umschalten, speichert die Seite diese Auswahl im lokalen Speicher
+        Ihres Browsers, damit sie beim nächsten Besuch erhalten bleibt. Der Server liest diese
+        Einträge nicht.
       </p>
 
       <h2 class="text-xl font-semibold">Konto und Anmeldung</h2>
@@ -167,6 +177,41 @@ const { locale } = useLanguage()
       <p>
         Die Seite hält ein CSRF-Token, das der Server für Ihre Sitzung erzeugt, nur im
         Arbeitsspeicher. Es wird nicht im Browser gespeichert.
+      </p>
+      <p>
+        Wenn der Betreiber einen externen Identitätsanbieter (OpenID Connect) eingerichtet hat,
+        bietet die Anmeldeseite zusätzlich die Anmeldung über diesen Anbieter an. Dann leitet Ihr
+        Browser Sie zur Anmeldung auf die Seite des Anbieters weiter. Dort geben Sie Ihre Daten beim
+        Anbieter ein, nicht bei uns. Der Server ruft den Anbieter außerdem selbst ab, um die
+        Anmeldung zu prüfen. Er fordert dabei die Angaben openid, profile und email an. Welche Daten
+        der Anbieter verarbeitet, regelt dessen eigene Datenschutzerklärung.
+      </p>
+      <p>
+        Für diese Anmeldung setzt der Server beim Start das Cookie __Host-login. Es ist technisch
+        notwendig, enthält einen signierten Zustand der Anmeldung (Prüfwerte gegen Fälschung und
+        Wiederholung), ist für Skripte der Seite nicht lesbar (HttpOnly), wird nur über HTTPS
+        gesendet (Secure), gilt nur für diese Domain und hat SameSite Lax. Es hat kein Ablaufdatum,
+        der Server akzeptiert es höchstens 10 Minuten und entfernt es, sobald der Anbieter Sie
+        zurückleitet. Danach setzt der Server das Cookie __Host-session wie oben beschrieben.
+      </p>
+      <p>
+        Meldet sich eine Identität erstmals an, legt der Server nur dann ein Konto für sie an, wenn
+        die Registrierung geöffnet ist. Ist sie geschlossen, wird die Anmeldung abgelehnt und nichts
+        gespeichert. Für ein solches Konto speichert der Server in der Datenbank den Aussteller
+        (Issuer) des Anbieters, die Kennung Ihrer Identität beim Anbieter (Subject) und den
+        Zeitpunkt der Verknüpfung, zusammen mit einer internen Kontonummer, einer zufälligen Kennung
+        und einem Benutzernamen der Form owner-Nummer. Ihre E-Mail-Adresse und Ihren Namen vom
+        Anbieter speichert der Server nicht in der Datenbank. Die Zuordnung erfolgt allein über
+        Aussteller und Subject, nie über die E-Mail-Adresse. Die Daten verarbeiten wir auf Grundlage
+        von Art. 6 Abs. 1 lit. b DSGVO. Sie werden mit dem Konto gelöscht.
+      </p>
+      <p>
+        Die Sitzung im Arbeitsspeicher des Servers enthält bei dieser Anmeldung zusätzlich den
+        Benutzernamen oder, falls er fehlt, die E-Mail-Adresse, die der Anbieter übermittelt, und
+        das ID-Token des Anbieters. Das ID-Token dient allein dazu, dem Anbieter beim Abmelden
+        mitzuteilen, welche Anmeldung endet. Es gelangt nie in Ihren Browser. Beim Abmelden entfernt
+        der Server die Sitzung, und Ihr Browser wird zur Abmeldeseite des Anbieters weitergeleitet,
+        soweit dieser eine hat. Die Abmeldung beim Anbieter selbst liegt in dessen Verantwortung.
       </p>
       <p>
         Für die Routen zum Registrieren, Bestätigen und Anmelden begrenzt der Server die Versuche
@@ -330,10 +375,11 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Storage in your browser</h2>
       <p>
-        This website loads no content from other websites. It sets a single cookie, and only when
-        you sign in (see below). When you switch the color mode or the language, the page keeps that
-        choice in the local storage of your browser, so it is still there on your next visit. The
-        server does not read these entries.
+        This website loads no content from other websites. It sets cookies only when you sign in:
+        the cookie __Host-session and, only during a sign in through an external identity provider,
+        briefly the cookie __Host-login (see below). When you switch the color mode or the language,
+        the page keeps that choice in the local storage of your browser, so it is still there on
+        your next visit. The server does not read these entries.
       </p>
 
       <h2 class="text-xl font-semibold">Account and sign in</h2>
@@ -373,6 +419,39 @@ const { locale } = useLanguage()
       <p>
         The page holds a CSRF token that the server creates for your session in memory only. It is
         not stored in the browser.
+      </p>
+      <p>
+        If the operator has set up an external identity provider (OpenID Connect), the sign in page
+        also offers signing in through that provider. Your browser then sends you to the page of the
+        provider, where you enter your details with the provider, not with us. The server also
+        contacts the provider itself to check the sign in. It asks for the scopes openid, profile
+        and email. The provider's own privacy statement governs what the provider processes.
+      </p>
+      <p>
+        For this sign in, the server sets the cookie __Host-login when it starts. It is strictly
+        necessary, holds a signed state of the sign in (check values against forgery and replay),
+        cannot be read by scripts of the page (HttpOnly), is sent over HTTPS only (Secure), applies
+        to this domain only and has SameSite Lax. It has no expiry date, the server accepts it for
+        10 minutes at most and removes it as soon as the provider sends you back. After that, the
+        server sets the cookie __Host-session as described above.
+      </p>
+      <p>
+        When an identity signs in for the first time, the server creates an account for it only if
+        registration is open. If it is closed, the sign in is refused and nothing is stored. For
+        such an account the server stores in the database the issuer of the provider, the identifier
+        of your identity at the provider (subject) and the time of the link, together with an
+        internal account number, a random identifier and a username of the form owner-number. The
+        server does not store your email address or your name from the provider in the database. An
+        identity is matched by issuer and subject only, never by email address. We process this data
+        on the basis of Art. 6(1)(b) GDPR. It is deleted with the account.
+      </p>
+      <p>
+        For this sign in, the session in the memory of the server also holds the username or, if
+        missing, the email address that the provider sends, and the ID token of the provider. The ID
+        token serves only to tell the provider at sign out which sign in ends. It never reaches your
+        browser. At sign out the server removes the session, and your browser is sent to the sign
+        out page of the provider, where the provider has one. Signing out at the provider itself is
+        the provider's responsibility.
       </p>
       <p>
         For the routes to register, confirm and sign in, the server limits attempts in several ways:
