@@ -350,8 +350,9 @@ const { locale } = useLanguage()
         SHA-256-Wert Ihres Schlüssels, den Wunsch, den Betrag in Cent, den Namen, den Sie freiwillig
         dazu angeben, und den Zeitpunkt. Andere Gäste derselben Liste sehen Betrag und Namen. Die
         Besitzerin oder der Besitzer der Liste erfährt weder, dass es Beteiligungen gibt, noch deren
-        Beträge, Namen oder Summe. Sie können Ihre Beteiligung jederzeit ändern oder zurücknehmen,
-        dann wird die Zeile gelöscht.
+        Beträge, Namen oder Summe. Solange die Liste offen ist, können Sie Ihre Beteiligung ändern.
+        Sie können sie jederzeit zurücknehmen, auch wenn die Liste geschlossen ist. Erst die
+        Rücknahme löscht die Zeile.
       </p>
       <p>
         Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
@@ -669,8 +670,9 @@ const { locale } = useLanguage()
         When you chip in for a group gift, the server stores the SHA-256 value of your key, the
         wish, the amount in cents, the name you may add voluntarily and the time. Other guests of
         the same list see the amount and the name. The owner of the list does not learn that pledges
-        exist, nor their amounts, names or sum. You can change or withdraw your pledge at any time,
-        and the row is then deleted.
+        exist, nor their amounts, names or sum. You can change your pledge while the list is open.
+        You can withdraw it at any time, also when the list is closed. Only the withdrawal deletes
+        the row.
       </p>
       <p>
         When you write a comment on a wish, the server stores the text, the name you may add
