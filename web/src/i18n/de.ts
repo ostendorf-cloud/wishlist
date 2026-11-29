@@ -142,6 +142,41 @@ export const de: Catalogue = {
     taken: 'Alles vergeben',
     mine: 'Du hast einen Teil davon übernommen',
     closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
+    reserve: 'Diesen Wunsch übernehmen',
+    release: 'Wieder freigeben',
+    change: 'Anzahl ändern',
+    quantity: 'Wie viele übernimmst du?',
+    groupGiftNote: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+    takenNote: 'Jemand hat diesen Wunsch ganz übernommen.',
+    reservedToast: 'Wunsch übernommen',
+    releasedToast: 'Wunsch freigegeben',
+    commentsHeading: 'Kommentare',
+    noComments: 'Noch keine Kommentare.',
+    commentBody: 'Dein Kommentar',
+    commentAuthor: 'Dein Name',
+    commentAuthorHint:
+      'Die Besitzerin oder der Besitzer und andere Gäste sehen ihn. Lass das Feld leer, um anonym zu bleiben.',
+    commentWarning:
+      'Achtung: Die Besitzerin oder der Besitzer der Liste kann diesen Kommentar lesen.',
+    commentNote:
+      'Andere Gäste können ihn auch lesen. Nur du siehst die Antwort der Besitzerin oder des Besitzers.',
+    fromOwner: 'Die Besitzerin oder der Besitzer',
+    commentSend: 'Kommentar senden',
+    commentDelete: 'Kommentar löschen',
+    commentDeleteFor: 'Kommentar von {name} löschen',
+    commentPosted: 'Kommentar gesendet',
+    commentDeleted: 'Kommentar gelöscht',
+    anonymous: 'Ein Gast',
+    you: 'Du',
+    actionFailed: 'Das hat nicht geklappt',
+    gone: 'Diese Liste oder dieser Wunsch ist nicht mehr verfügbar.',
+    reasons: {
+      taken: 'Jemand anderes hat diesen Wunsch in der Zwischenzeit übernommen.',
+      closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
+      group_gift: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+      comment_limit:
+        'Du hast schon viele Kommentare auf dieser Liste geschrieben. Versuche es später noch einmal.',
+    },
   },
 
   wish: {
@@ -169,6 +204,20 @@ export const de: Catalogue = {
     deleted: 'Wunsch gelöscht',
     forWish: '{action}: {title}',
     pictureAlt: 'Bild zu {title}',
+    comments: 'Kommentare',
+    commentsHide: 'Kommentare ausblenden',
+    commentsHeading: 'Kommentare zu diesem Wunsch',
+    commentsNote:
+      'Du liest, was Gäste geschrieben haben, und den Namen, den sie gewählt haben. Du siehst nie, wer welchen Wunsch übernommen hat. Die Gäste wissen, dass du ihre Kommentare lesen kannst.',
+    commentsEmpty: 'Zu diesem Wunsch gibt es noch keine Kommentare.',
+    commentsFailed: 'Die Kommentare konnten nicht geladen werden',
+    commentFrom: 'Von {name}',
+    commentAnonymous: 'Ein Gast',
+    yourAnswer: 'Du hast geantwortet',
+    replyLabel: 'Deine Antwort',
+    replyHint: 'Nur der Gast, der diesen Kommentar geschrieben hat, sieht deine Antwort.',
+    replySend: 'Antwort senden',
+    replySent: 'Antwort gesendet',
   },
 
   listForm: {

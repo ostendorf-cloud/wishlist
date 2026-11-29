@@ -11,7 +11,7 @@ import { vi, type Mock } from 'vitest'
 import { authKey, type Auth, type AuthState } from './api/auth'
 import { guestApiKey, type GuestApi } from './api/guest'
 import { ownerApiKey, type OwnerApi } from './api/owner'
-import type { GuestList, GuestWish, List, Wish } from './api/types'
+import type { GuestComment, GuestList, GuestWish, List, OwnerComment, Wish } from './api/types'
 import App from './App.vue'
 import { createAppI18n } from './i18n'
 import { localeOfPath } from './legal/site'
@@ -58,6 +58,18 @@ export function aWish(overrides: Partial<Wish> = {}): Wish {
   }
 }
 
+export function anOwnerComment(overrides: Partial<OwnerComment> = {}): OwnerComment {
+  return {
+    id: 1,
+    author: 'Bob',
+    body: 'Which colour?',
+    from_owner: false,
+    reply_to: 0,
+    created_at: '2030-02-03T10:00:00Z',
+    ...overrides,
+  }
+}
+
 /** A fake API whose every call is a spy that resolves to a sensible default. */
 export function fakeApi(
   overrides: Partial<OwnerApi> = {},
@@ -80,6 +92,8 @@ export function fakeApi(
     relocateWish: vi.fn().mockResolvedValue(aWish({ list_id: 2 })),
     uploadPicture: vi.fn().mockResolvedValue(aWish({ has_picture: true })),
     deletePicture: vi.fn().mockResolvedValue(undefined),
+    comments: vi.fn().mockResolvedValue({ comments: [] }),
+    reply: vi.fn().mockResolvedValue(anOwnerComment({ id: 99, from_owner: true, reply_to: 1 })),
     previewLink: vi.fn().mockResolvedValue({
       fetched: false,
       reason: 'nothing_found',
@@ -128,15 +142,34 @@ export function aGuestWish(overrides: Partial<GuestWish> = {}): GuestWish {
     has_picture: false,
     open: 1,
     mine: false,
+    comments: [],
     ...overrides,
   }
 }
 
-/** A fake guest API whose call is a spy. */
+export function aGuestComment(overrides: Partial<GuestComment> = {}): GuestComment {
+  return {
+    id: 1,
+    author: 'Bob',
+    body: 'Nice idea',
+    mine: false,
+    from_owner: false,
+    created_at: '2030-02-03T10:00:00Z',
+    ...overrides,
+  }
+}
+
+/** A fake guest API whose every call is a spy. The writes resolve to nothing. */
 export function fakeGuestApi(
   overrides: Partial<GuestApi> = {},
-): { list: ReturnType<typeof vi.fn> } & GuestApi {
-  return { list: vi.fn(overrides.list ?? (() => Promise.resolve(aGuestList()))) }
+): { [K in keyof GuestApi]: ReturnType<typeof vi.fn> } & GuestApi {
+  return {
+    list: vi.fn(overrides.list ?? (() => Promise.resolve(aGuestList()))),
+    reserve: vi.fn(overrides.reserve ?? (() => Promise.resolve())),
+    release: vi.fn(overrides.release ?? (() => Promise.resolve())),
+    addComment: vi.fn(overrides.addComment ?? (() => Promise.resolve())),
+    deleteComment: vi.fn(overrides.deleteComment ?? (() => Promise.resolve())),
+  }
 }
 
 /** An error the way createClient throws it. */

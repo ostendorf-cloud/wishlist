@@ -135,6 +135,31 @@ type LinkPreview struct {
 	Currency    string `json:"currency"`
 }
 
+// Comment is one message on a wish the owner reads: a guest's comment, or the
+// owner's own reply. Author is the name the guest typed, or empty, and it says
+// nothing the guest did not write. A comment carries no key of its writer and
+// no reservation, and the owner cannot tell which comments another guest saw.
+// ReplyTo is the id of the comment a reply answers, 0 for a guest's comment.
+type Comment struct {
+	ID        int64     `json:"id"`
+	Author    string    `json:"author"`
+	Body      string    `json:"body"`
+	FromOwner bool      `json:"from_owner"`
+	ReplyTo   int64     `json:"reply_to"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CommentList answers GET /wishes/{id}/comments: the comments of a wish,
+// oldest first.
+type CommentList struct {
+	Comments []Comment `json:"comments"`
+}
+
+// ReplyRequest answers a guest's comment.
+type ReplyRequest struct {
+	Body string `json:"body"`
+}
+
 // RelocateRequest moves a wish to the end of another list of the same owner.
 type RelocateRequest struct {
 	ListID int64 `json:"list_id"`

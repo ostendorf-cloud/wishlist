@@ -1,11 +1,15 @@
 # internal/guest
 
-The guest API: `GET /api/v1/guest/lists/{token}` and the picture of a wish,
-`GET /api/v1/guest/lists/{token}/wishes/{id}/picture` (`PicturePattern`). A guest is whoever
-holds the share link of a list. The owner side lives in `internal/webapp/owner` and creates
-the link there
-(`PUT` and `DELETE /api/v1/owner/lists/{id}/share`). Reserving, releasing and comments are not
-built yet.
+The guest API. A guest is whoever holds the share link of a list. The owner side lives in
+`internal/webapp/owner` and creates the link there (`PUT` and `DELETE
+/api/v1/owner/lists/{id}/share`). Routes, all under `/api/v1/guest/lists/{token}`:
+
+- `GET` the list (`guest.go`).
+- `PUT` and `DELETE .../wishes/{id}/reservation`: take (optional `quantity`, default 1, at most
+  99, a repeat sets it again) and release (`actions.go`).
+- `POST .../wishes/{id}/comments` (`body` up to 2000, optional `author` up to 60) and `DELETE
+  .../comments/{id}`.
+- `GET .../wishes/{id}/picture` (`PicturePattern`, `picture.go`).
 
 ## Guest identity (decision, issue 7)
 
@@ -53,5 +57,51 @@ add a key and nothing a random key does not already give.
   guest key, writes nothing and logs the route pattern only. The bytes come from
   `picture.Register`, which answers 304 before the store is read.
   `TestAPictureViewLeavesNoGuestKey` pins that `picture.go` names no key or cookie helper.
-- A new route needs an entry in `boundary_test.go` (`Pattern`) and a handler test that includes
-  the refusals.
+- A new route needs an entry in `boundary_test.go` (`Pattern*`, pinned by
+  `TestEveryGuestRouteHasAMethodAndATokenPath`) and a handler test that includes the refusals.
+
+## Writes (issue 8)
+
+- Every write goes through `enter`, so a bad, unknown or own token is the one 404 `refusal`
+  and writes nothing. The wish must belong to the list of the token, else the same refusal.
+- A reservation or comment the guest does not hold is a 404, never a 403, so a guest cannot
+  probe what another guest holds. `release` and `uncomment` act on the key hash of this guest.
+- Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
+  guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
+  (list closed for reserving), `group_gift` (the pledge flow is not built, so a group gift
+  cannot be taken) and `comment_limit` (below). The reasons are listed in
+  `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps them equal to the
+  `reason*` constants.
+- Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
+  within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
+  comments of that key on that list. Over it the answer is 409 `conflict` with reason
+  `comment_limit`, and nothing is stored. The numbers are a first choice and the owner reviews
+  them. Known limits: a guest who drops the cookie gets a fresh key, so the general per address
+  limit (300 a minute) is the only bound for that case. A deleted comment no longer counts. The
+  check and the insert are two statements, so requests in flight at the same moment may pass
+  together and overshoot by a few. Reserving and deleting are not capped.
+- Field errors are `required`, `too_long` and `invalid` under `details`, never text.
+- Bodies are strict JSON, 8 KiB at most, `application/json` only (else 415).
+- The owner reads and answers comments (owner decision 2026-11-28). A guest comment is stored
+  with visibility `owner`: the owner can read it, and other guests still see every guest comment.
+  The guest form shows a warning above the field that the owner can read the comment, in both
+  languages. The owner API has `GET /wishes/{id}/comments` and `POST /comments/{id}/reply`
+  (`internal/webapp/owner/comments.go`), with their own types `dto.Comment`, `dto.CommentList`
+  and `dto.ReplyRequest`. They carry no key, no reservation and no guest identity.
+- Who sees an answer: only the guest who wrote the comment it answers, not the other guests of
+  the list. That is the smaller exposure of the two the decision allowed. The answer is a
+  comment row of the owner with `reply_to` set to the guest's comment (migration 0004, delete
+  cascade). `GuestComments` joins the parent and shows an answer only when the parent's
+  non empty `guest_key` equals the key of the viewing guest. A guest who deletes the comment
+  deletes the answer with it. An answer to a guests only comment, to an answer, or to a foreign
+  or missing id is `ErrNotFound`, the same 404 as every foreign row. The guest `Comment` has
+  `from_owner` so the SPA can mark the answer.
+- No read marker: the owner's act of reading stores nothing, so a guest cannot tell which
+  comments the owner read. Do not add one without a decision.
+- Blindness test: `cmd/wishlist/guest_test.go`
+  `TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation` takes, comments and releases through
+  the real handler. It requires the owner's list and wish answers to be byte identical before and
+  after, reads the comments through the owner API and requires no reservation trace there, and
+  checks that an answer reaches only its author. `internal/webapp/owner/blindness_test.go` is the
+  type level half. The comment types needed no `allowedNames` entry, and a `Taken` field on
+  `dto.Wish` still fails the walk.

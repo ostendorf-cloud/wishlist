@@ -3,7 +3,11 @@
 
 package guest
 
-import "github.com/ostendorf-cloud/wishlist/internal/store"
+import (
+	"time"
+
+	"github.com/ostendorf-cloud/wishlist/internal/store"
+)
 
 const dateLayout = "2006-01-02"
 
@@ -46,9 +50,24 @@ type Wish struct {
 	Open int `json:"open"`
 	// Mine says whether this guest holds a part of the wish.
 	Mine bool `json:"mine"`
+	// Comments are the messages of the guests on this wish, oldest first.
+	Comments []Comment `json:"comments"`
 }
 
-func listResponse(l store.GuestList, wishes []store.GuestWish, returning bool) List {
+// Comment is a message on a wish. Author is the name its writer chose, or
+// empty. Mine marks the comments of this guest, the only ones they may delete.
+// FromOwner marks the owner's answer to a comment of this guest: no other guest
+// is sent it.
+type Comment struct {
+	ID        int64  `json:"id"`
+	Author    string `json:"author"`
+	Body      string `json:"body"`
+	Mine      bool   `json:"mine"`
+	FromOwner bool   `json:"from_owner"`
+	CreatedAt string `json:"created_at"`
+}
+
+func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int64][]store.Comment, returning bool) List {
 	out := List{
 		Title:       l.Title,
 		Occasion:    l.Occasion,
@@ -63,6 +82,17 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, returning bool) L
 		out.EventDate = &day
 	}
 	for _, w := range wishes {
+		thread := make([]Comment, 0, len(comments[w.ID]))
+		for _, c := range comments[w.ID] {
+			thread = append(thread, Comment{
+				ID:        c.ID,
+				Author:    c.Author,
+				Body:      c.Body,
+				Mine:      c.Mine,
+				FromOwner: c.FromOwner(),
+				CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
+			})
+		}
 		out.Wishes = append(out.Wishes, Wish{
 			ID:          w.ID,
 			Title:       w.Title,
@@ -77,6 +107,7 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, returning bool) L
 			HasPicture:  w.ImageKey != "",
 			Open:        w.Open(),
 			Mine:        w.Mine != nil,
+			Comments:    thread,
 		})
 	}
 	return out

@@ -8,6 +8,7 @@ import type { LinkPreview } from './api/types'
 import {
   centsToInput,
   describeError,
+  describeGuestFailure,
   describeSaveError,
   errorKey,
   fieldErrorKey,
@@ -222,5 +223,47 @@ describe('describing a failure', () => {
     const failure = describeSaveError(new TypeError('x is undefined'))
     expect(failure.messageKey).toBe('errors.generic')
     expect(failure.error.code).toBe(ErrorCode.internal)
+  })
+})
+
+describe('describeGuestFailure', () => {
+  const failure = (code: string, details: Record<string, string> = {}): ApiError =>
+    new ApiError({ code, message: 'server text', status: 400, details, requestId: 'req-1' })
+
+  it('words a conflict by its reason', () => {
+    expect(describeGuestFailure(failure(ErrorCode.conflict, { reason: 'taken' }))).toEqual({
+      messageKey: 'guest.reasons.taken',
+      fields: {},
+    })
+  })
+
+  it('falls back to the plain conflict text for a reason it does not know', () => {
+    expect(describeGuestFailure(failure(ErrorCode.conflict, { reason: 'later' })).messageKey).toBe(
+      'apiErrors.conflict',
+    )
+    expect(describeGuestFailure(failure(ErrorCode.conflict)).messageKey).toBe('apiErrors.conflict')
+  })
+
+  it('has one text for a refused link or wish', () => {
+    expect(describeGuestFailure(failure(ErrorCode.notFound)).messageKey).toBe('guest.gone')
+  })
+
+  it('keeps a field error under its field and drops a field it does not know', () => {
+    const result = describeGuestFailure(
+      failure(ErrorCode.invalidArgument, {
+        body: 'too_long',
+        author: 'required',
+        other: 'invalid',
+      }),
+    )
+    expect(result.messageKey).toBe('apiErrors.invalid_argument')
+    expect(result.fields).toEqual({ body: 'fieldErrors.too_long', author: 'fieldErrors.required' })
+  })
+
+  it('turns anything else into the generic error', () => {
+    expect(describeGuestFailure(new TypeError('x'))).toEqual({
+      messageKey: 'errors.generic',
+      fields: {},
+    })
   })
 })

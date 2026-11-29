@@ -116,6 +116,9 @@ type Comment struct {
 	// owner's side.
 	Mine      bool
 	CreatedAt time.Time
+	// ReplyTo is the id of the guest comment an owner's reply answers, and 0
+	// for every other comment.
+	ReplyTo int64
 }
 
 // Comment author kinds and visibilities.

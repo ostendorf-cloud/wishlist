@@ -21,8 +21,17 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // memory by web/src/api/auth.ts, and the rate limiters of internal/auth and
 // internal/webapp, and the guest cookie __Host-guest of internal/guest
 // (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
-// value reaches the store), and the guest delivery of an uploaded wish
-// picture (internal/guest/picture.go: no cookie, no write). The sign in through an identity provider (internal/auth/oidc.go,
+// value reaches the store), what a guest stores through it: a reservation
+// (key hash, wish, quantity, time) and a comment (text, optional author name,
+// time, key hash, visibility owner), both on delete cascade of the wish
+// (internal/guest/actions.go, internal/store/guest.go). The owner reads the
+// comments of a wish and answers one (internal/webapp/owner/comments.go): the
+// answer is a comment row of the owner with reply_to naming the guest's comment
+// (migration 0004, delete cascade), and the guest side shows it only to the
+// guest whose key hash is on that comment. The owner never gets the key hash.
+// The guest delivery of an uploaded wish picture (internal/guest/picture.go: no
+// cookie, no write) is part of the guest side too. The sign in through an
+// identity provider (internal/auth/oidc.go,
 // internal/auth/AGENTS.md): the cookie __Host-login (govue session.Codec, 10
 // minutes), the table owner_identities (issuer, subject, migration 0003), the
 // scopes of govue's oidc.DefaultScopes, the provider's username or email and
@@ -157,11 +166,11 @@ const { locale } = useLanguage()
 
       <h2 class="text-xl font-semibold">Konto und Anmeldung</h2>
       <p>
-        Wer Listen verwalten möchte, kann ein Konto als Eigentümer anlegen, solange die
-        Registrierung geöffnet ist. Sie kann geschlossen sein. Als Anmeldename fragt das Formular
-        nach Ihrer E-Mail-Adresse. Der Server prüft das Format nicht. Das Konto ist durch ein
-        Passwort und durch einen Code aus einer Authenticator-App (TOTP) gesichert. Ohne Konto ist
-        keine Anmeldung möglich.
+        Wer Listen verwalten möchte, kann ein Konto als Besitzerin oder Besitzer anlegen, solange
+        die Registrierung geöffnet ist. Sie kann geschlossen sein. Als Anmeldename fragt das
+        Formular nach Ihrer E-Mail-Adresse. Der Server prüft das Format nicht. Das Konto ist durch
+        ein Passwort und durch einen Code aus einer Authenticator-App (TOTP) gesichert. Ohne Konto
+        ist keine Anmeldung möglich.
       </p>
       <p>
         Die Daten Ihres Kontos verarbeiten wir auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO, zur
@@ -296,23 +305,23 @@ const { locale } = useLanguage()
         der letzten Nutzung und ihres Ablaufs.
       </p>
       <p>
-        Zu einer Liste kann der Eigentümer einen Link zum Teilen erzeugen. Der Link enthält eine
-        zufällige Kennung. Der Eigentümer kann ihn jederzeit widerrufen, und er kann eine neue
-        Kennung erzeugen, wodurch die alte ungültig wird.
+        Zu einer Liste kann die Besitzerin oder der Besitzer einen Link zum Teilen erzeugen. Der
+        Link enthält eine zufällige Kennung. Die Besitzerin oder der Besitzer kann ihn jederzeit
+        widerrufen und eine neue Kennung erzeugen, wodurch die alte ungültig wird.
       </p>
 
       <h2 class="text-xl font-semibold">Geteilte Listen als Gast</h2>
       <p>
         Wer den Link zu einer geteilten Liste öffnet, braucht kein Konto und gibt nichts ein. Der
         Server zeigt die Liste mit ihren Wünschen: Titel, Anlass, Datum, Begrüßungstext, den Namen
-        des Eigentümers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür nicht nötig, und
-        eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um dem Eigentümer einer Liste
-        diese Liste unter seinem eigenen Link nicht zu zeigen.
+        der Besitzerin oder des Besitzers und die Angaben zu den Wünschen. Eine Anmeldung ist dafür
+        nicht nötig, und eine angemeldete Sitzung wird auf dieser Seite nur gelesen, um der
+        Besitzerin oder dem Besitzer einer Liste diese Liste unter dem eigenen Link nicht zu zeigen.
       </p>
       <p>
-        Hat der Eigentümer zu einem Wunsch ein Bild hochgeladen, liefert der Server dieses Bild an
-        jeden aus, der den Link der Liste kennt. Der Abruf eines Bildes setzt kein Cookie und
-        schreibt nichts in die Datenbank.
+        Hat die Besitzerin oder der Besitzer zu einem Wunsch ein Bild hochgeladen, liefert der
+        Server dieses Bild an jeden aus, der den Link der Liste kennt. Der Abruf eines Bildes setzt
+        kein Cookie und schreibt nichts in die Datenbank.
       </p>
       <p>
         Damit der Server Sie bei einem späteren Besuch wiedererkennt, setzt er beim Öffnen einer
@@ -322,14 +331,37 @@ const { locale } = useLanguage()
         ist /, deshalb gilt ein Schlüssel für alle geteilten Listen, die Sie mit diesem Browser
         öffnen. Es läuft nach 365 Tagen ab, und jeder erfolgreiche Besuch verlängert es. Ein Link,
         der nichts öffnet, setzt kein Cookie. Den Schlüssel gibt der Server nur als SHA-256-Wert an
-        die Datenbank weiter. Derzeit speichert der Server dazu nichts. Sie können das Cookie
-        jederzeit in Ihrem Browser löschen, dann sieht Sie der Server beim nächsten Besuch als neuen
-        Gast.
+        die Datenbank weiter. Sie können das Cookie jederzeit in Ihrem Browser löschen, dann sieht
+        Sie der Server beim nächsten Besuch als neuen Gast und Sie können frühere Reservierungen und
+        Kommentare mit diesem Browser nicht mehr zurücknehmen oder löschen.
+      </p>
+      <p>
+        Wenn Sie einen Wunsch reservieren, speichert der Server in der Datenbank den SHA-256-Wert
+        Ihres Schlüssels, den Wunsch, die Anzahl und den Zeitpunkt. Einen Namen verlangt die
+        Reservierung nicht. Andere Gäste derselben Liste sehen nur, dass der Wunsch vergeben ist.
+        Die Besitzerin oder der Besitzer der Liste erfährt nicht, dass reserviert wurde und von wem,
+        und die Antworten für die Besitzerin oder den Besitzer enthalten keine Angabe dazu. Sie
+        können Ihre Reservierung jederzeit wieder freigeben, dann wird die Zeile gelöscht.
+      </p>
+      <p>
+        Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
+        Namen, den Sie freiwillig dazu angeben, den Zeitpunkt, den Wunsch und den SHA-256-Wert Ihres
+        Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Die Besitzerin
+        oder der Besitzer der Liste kann Ihren Kommentar lesen, mit dem Namen, den Sie angegeben
+        haben, und dem Zeitpunkt, aber ohne den Schlüssel und ohne zu erfahren, ob Sie einen Wunsch
+        reserviert haben. Die Besitzerin oder der Besitzer kann darauf antworten. Die Antwort wird
+        mit Bezug auf Ihren Kommentar gespeichert und nur dem Gast angezeigt, der den Kommentar
+        geschrieben hat, nicht den anderen Gästen. Das Formular weist vor dem Absenden darauf hin.
+        Geben Sie keine Angaben ein, die Sie nicht teilen möchten. Sie können Ihren Kommentar mit
+        diesem Browser jederzeit löschen, dann wird auch die Antwort darauf gelöscht. Reservierungen
+        und Kommentare werden außerdem gelöscht, wenn die Besitzerin oder der Besitzer den Wunsch
+        oder die Liste löscht.
       </p>
       <p>
         Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
         berechtigtes Interesse daran, Gäste einer geteilten Liste bei einem späteren Besuch
-        wiederzuerkennen. Ein Link, der unbekannt, widerrufen oder fehlerhaft ist, führt immer zur
+        wiederzuerkennen und ihnen zu ermöglichen, Wünsche abzustimmen und sich darüber
+        auszutauschen. Ein Link, der unbekannt, widerrufen oder fehlerhaft ist, führt immer zur
         selben Antwort, ohne Hinweis auf den Grund.
       </p>
 
@@ -612,14 +644,33 @@ const { locale } = useLanguage()
         to this domain only and has SameSite Lax. Its path is /, so one key covers all shared lists
         you open with this browser. It expires after 365 days, and every successful visit extends
         it. A link that opens nothing sets no cookie. The server passes the key on to the database
-        only as a SHA-256 value. At the moment the server stores nothing about it. You can delete
-        the cookie in your browser at any time, and the server then sees you as a new guest on your
-        next visit.
+        only as a SHA-256 value. You can delete the cookie in your browser at any time. The server
+        then sees you as a new guest on your next visit, and you can no longer release earlier
+        reservations or delete earlier comments with this browser.
+      </p>
+      <p>
+        When you reserve a wish, the server stores in the database the SHA-256 value of your key,
+        the wish, the quantity and the time. The reservation asks for no name. Other guests of the
+        same list see only that the wish is taken. The owner of the list does not learn that a
+        reservation exists or who made it, and the answers sent to the owner hold no detail about
+        it. You can release your reservation at any time, and the row is then deleted.
+      </p>
+      <p>
+        When you write a comment on a wish, the server stores the text, the name you may add
+        voluntarily, the time, the wish and the SHA-256 value of your key. Other guests of the same
+        list see the text, the name and the time. The owner of the list can read your comment, with
+        the name you gave and the time, but without your key and without learning whether you
+        reserved a wish. The owner can answer it. The answer is stored with a reference to your
+        comment and shown only to the guest who wrote the comment, not to the other guests. The form
+        points this out before you send. Do not enter anything you do not want to share. You can
+        delete your comment with this browser at any time, and the answer to it is deleted with it.
+        Reservations and comments are also deleted when the owner deletes the wish or the list.
       </p>
       <p>
         This processing is based on Art. 6(1)(f) GDPR. We have a legitimate interest in recognising
-        guests of a shared list on a later visit. A link that is unknown, revoked or malformed
-        always leads to the same answer, with no hint of the reason.
+        guests of a shared list on a later visit and in letting them coordinate on wishes and talk
+        about them. A link that is unknown, revoked or malformed always leads to the same answer,
+        with no hint of the reason.
       </p>
 
       <h2 class="text-xl font-semibold">Your rights</h2>

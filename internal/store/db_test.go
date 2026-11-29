@@ -238,6 +238,11 @@ func TestOwnerQueriesAreScopedToTheOwner(t *testing.T) {
 	if err := f.guests().AddGuestComment(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", "Question", VisibleToOwner); err != nil {
 		t.Fatalf("AddGuestComment() error = %v", err)
 	}
+	asked, err := o.OwnerComments(t.Context(), f.owner.ID, f.wish.ID)
+	if err != nil || len(asked) != 1 {
+		t.Fatalf("OwnerComments() = %v, %v, want the one question", asked, err)
+	}
+	question := asked[0].ID
 
 	cases := []struct {
 		name string
@@ -257,7 +262,8 @@ func TestOwnerQueriesAreScopedToTheOwner(t *testing.T) {
 		{"SetWishArchived", func() error { return o.SetWishArchived(t.Context(), other.ID, f.wish.ID, true) }},
 		{"DeleteWish", func() error { _, err := o.DeleteWish(t.Context(), other.ID, f.wish.ID); return err }},
 		{"MoveWish", func() error { return o.MoveWish(t.Context(), other.ID, f.wish.ID, 1) }},
-		{"AddOwnerReply", func() error { return o.AddOwnerReply(t.Context(), other.ID, f.wish.ID, "reply") }},
+		{"OwnerComments", func() error { _, err := o.OwnerComments(t.Context(), other.ID, f.wish.ID); return err }},
+		{"AddOwnerReply", func() error { _, err := o.AddOwnerReply(t.Context(), other.ID, question, "reply"); return err }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,15 +274,12 @@ func TestOwnerQueriesAreScopedToTheOwner(t *testing.T) {
 	}
 
 	// The two list reads answer with nothing, not with an error.
-	t.Run("Lists and Wishes and OwnerQuestions are empty", func(t *testing.T) {
+	t.Run("Lists and Wishes are empty", func(t *testing.T) {
 		if lists, err := o.Lists(t.Context(), other.ID, true); err != nil || len(lists) != 0 {
 			t.Errorf("Lists() = %v, %v, want none", lists, err)
 		}
 		if wishes, err := o.Wishes(t.Context(), other.ID, f.list.ID, true); err != nil || len(wishes) != 0 {
 			t.Errorf("Wishes() = %v, %v, want none", wishes, err)
-		}
-		if qs, err := o.OwnerQuestions(t.Context(), other.ID, f.list.ID); err != nil || len(qs) != 0 {
-			t.Errorf("OwnerQuestions() = %v, %v, want none", qs, err)
 		}
 	})
 
@@ -290,9 +293,9 @@ func TestOwnerQueriesAreScopedToTheOwner(t *testing.T) {
 		if err != nil || wish.Archived || wish.Title != "Book" {
 			t.Errorf("wish = %+v, %v, want it unchanged", wish, err)
 		}
-		qs, err := o.OwnerQuestions(t.Context(), f.owner.ID, f.list.ID)
-		if err != nil || len(qs[f.wish.ID]) != 1 {
-			t.Errorf("OwnerQuestions() = %v, %v, want the one question and no reply", qs, err)
+		qs, err := o.OwnerComments(t.Context(), f.owner.ID, f.wish.ID)
+		if err != nil || len(qs) != 1 {
+			t.Errorf("OwnerComments() = %v, %v, want the one question and no reply", qs, err)
 		}
 	})
 }
@@ -584,52 +587,101 @@ func TestCommentsReachTheRightSide(t *testing.T) {
 	if err := g.AddGuestComment(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", "For the owner", VisibleToOwner); err != nil {
 		t.Fatalf("AddGuestComment(owner) error = %v", err)
 	}
-	if err := o.AddOwnerReply(ctx, f.owner.ID, f.wish.ID, "An answer"); err != nil {
-		t.Fatalf("AddOwnerReply() error = %v", err)
+	if err := g.AddGuestComment(ctx, f.list.ID, f.wish.ID, "guest-2", "Carol", "Also for the owner", VisibleToOwner); err != nil {
+		t.Fatalf("AddGuestComment(owner, guest-2) error = %v", err)
 	}
 
-	questions, err := o.OwnerQuestions(ctx, f.owner.ID, f.list.ID)
+	// The owner reads the two comments written for them, not the one among guests.
+	asked, err := o.OwnerComments(ctx, f.owner.ID, f.wish.ID)
 	if err != nil {
-		t.Fatalf("OwnerQuestions() error = %v", err)
+		t.Fatalf("OwnerComments() error = %v", err)
 	}
-	if got := questions[f.wish.ID]; len(got) != 2 || got[0].Body != "For the owner" || !got[1].FromOwner() {
-		t.Errorf("owner sees %+v, want the question and the answer only", got)
+	if len(asked) != 2 || asked[0].Body != "For the owner" || asked[1].Body != "Also for the owner" {
+		t.Fatalf("owner sees %+v, want the two comments written for the owner", asked)
+	}
+	b, cc := asked[0], asked[1]
+
+	rb, err := o.AddOwnerReply(ctx, f.owner.ID, b.ID, "Answer to Bob")
+	if err != nil {
+		t.Fatalf("AddOwnerReply(b) error = %v", err)
+	}
+	if !rb.FromOwner() || rb.ReplyTo != b.ID || rb.WishID != f.wish.ID {
+		t.Errorf("reply = %+v, want an owner reply to comment %d on the wish", rb, b.ID)
+	}
+	if _, err := o.AddOwnerReply(ctx, f.owner.ID, cc.ID, "Answer to Carol"); err != nil {
+		t.Fatalf("AddOwnerReply(c) error = %v", err)
 	}
 
-	comments, err := g.GuestComments(ctx, f.list.ID, "guest-1")
+	// A comment among guests and a reply are not answered again.
+	thread, err := g.GuestComments(ctx, f.list.ID, "guest-1")
 	if err != nil {
 		t.Fatalf("GuestComments() error = %v", err)
 	}
-	thread := comments[f.wish.ID]
-	if len(thread) != 3 || !thread[0].Mine {
-		t.Fatalf("guest sees %+v, want all three comments with their own marked", thread)
+	var among Comment
+	for _, c := range thread[f.wish.ID] {
+		if c.Body == "Among us" {
+			among = c
+		}
+	}
+	for name, id := range map[string]int64{"a comment among guests": among.ID, "a reply": rb.ID} {
+		if _, err := o.AddOwnerReply(ctx, f.owner.ID, id, "no"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("AddOwnerReply() to %s = %v, want ErrNotFound", name, err)
+		}
 	}
 
-	// Another guest cannot delete it.
-	if err := g.DeleteComment(ctx, f.list.ID, thread[0].ID, "guest-2"); !errors.Is(err, ErrNotFound) {
+	// A guest sees every guest comment and only the answer to their own.
+	bodies := func(key string) []string {
+		t.Helper()
+		comments, err := g.GuestComments(ctx, f.list.ID, key)
+		if err != nil {
+			t.Fatalf("GuestComments(%q) error = %v", key, err)
+		}
+		var out []string
+		for _, c := range comments[f.wish.ID] {
+			out = append(out, c.Body)
+		}
+		return out
+	}
+	for key, want := range map[string][]string{
+		"guest-1": {"Among us", "For the owner", "Also for the owner", "Answer to Bob"},
+		"guest-2": {"Among us", "For the owner", "Also for the owner", "Answer to Carol"},
+		"guest-3": {"Among us", "For the owner", "Also for the owner"},
+		"":        {"Among us", "For the owner", "Also for the owner"},
+	} {
+		if got := bodies(key); !slices.Equal(got, want) {
+			t.Errorf("guest %q sees %v, want %v", key, got, want)
+		}
+	}
+	for _, c := range thread[f.wish.ID] {
+		if c.Body == "For the owner" && !c.Mine {
+			t.Errorf("guest-1 does not see their own comment marked: %+v", c)
+		}
+	}
+
+	// Another guest cannot delete a comment.
+	if err := g.DeleteComment(ctx, f.list.ID, b.ID, "guest-2"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteComment() by another guest = %v, want ErrNotFound", err)
 	}
 	// The owner's reply cannot be deleted by a guest, whatever key they send.
-	reply := thread[2]
-	if !reply.FromOwner() {
-		t.Fatalf("the third comment is not the owner's reply: %+v", reply)
-	}
 	for _, key := range []string{"guest-1", "guest-2", ""} {
-		if err := g.DeleteComment(ctx, f.list.ID, reply.ID, key); !errors.Is(err, ErrNotFound) {
+		if err := g.DeleteComment(ctx, f.list.ID, rb.ID, key); !errors.Is(err, ErrNotFound) {
 			t.Errorf("DeleteComment() of the owner's reply with key %q = %v, want ErrNotFound", key, err)
 		}
 	}
 	// The wrong list does not reach it either.
-	if err := g.DeleteComment(ctx, f.list.ID+999, thread[0].ID, "guest-1"); !errors.Is(err, ErrNotFound) {
+	if err := g.DeleteComment(ctx, f.list.ID+999, b.ID, "guest-1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteComment() with the wrong list id = %v, want ErrNotFound", err)
 	}
-	// The author can.
-	if err := g.DeleteComment(ctx, f.list.ID, thread[0].ID, "guest-1"); err != nil {
+	// The author can, and the answer to it goes with it.
+	if err := g.DeleteComment(ctx, f.list.ID, b.ID, "guest-1"); err != nil {
 		t.Fatalf("DeleteComment() by the author = %v", err)
 	}
-	after, _ := g.GuestComments(ctx, f.list.ID, "guest-1")
-	if got := after[f.wish.ID]; len(got) != 2 {
-		t.Errorf("%d comments after the delete, want 2", len(got))
+	if got, want := bodies("guest-1"), []string{"Among us", "Also for the owner"}; !slices.Equal(got, want) {
+		t.Errorf("guest-1 sees %v after the delete, want %v", got, want)
+	}
+	left, err := o.OwnerComments(ctx, f.owner.ID, f.wish.ID)
+	if err != nil || len(left) != 2 || left[0].ID != cc.ID {
+		t.Errorf("owner sees %+v, %v after the delete, want the other comment and its answer", left, err)
 	}
 }
 
@@ -1056,6 +1108,66 @@ func TestGuestCommentsHideCommentsOnArchivedWishes(t *testing.T) {
 	// A new comment on the archived wish is refused too.
 	if err := g.AddGuestComment(ctx, f.list.ID, second.ID, "guest-1", "Bob", "late", VisibleToGuests); !errors.Is(err, ErrNotFound) {
 		t.Errorf("AddGuestComment() on an archived wish = %v, want ErrNotFound", err)
+	}
+}
+
+func TestCountGuestCommentsCountsOneGuestOnOneListInsideTheWindow(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	g, o := f.guests(), f.owners()
+
+	other, err := o.CreateList(ctx, f.owner.ID, ListInput{Title: "Other", ReserveOpen: true})
+	if err != nil {
+		t.Fatalf("CreateList() error = %v", err)
+	}
+	elsewhere, err := o.CreateWish(ctx, f.owner.ID, other.ID, WishInput{Title: "Elsewhere", Quantity: 1})
+	if err != nil {
+		t.Fatalf("CreateWish() error = %v", err)
+	}
+	write := func(listID, wishID int64, key, body string) {
+		t.Helper()
+		if err := g.AddGuestComment(ctx, listID, wishID, key, "Bob", body, VisibleToOwner); err != nil {
+			t.Fatalf("AddGuestComment(%s) error = %v", body, err)
+		}
+	}
+	write(f.list.ID, f.wish.ID, "guest-1", "old")
+	write(f.list.ID, f.wish.ID, "guest-1", "new")
+	write(f.list.ID, f.wish.ID, "guest-2", "somebody else")
+	write(other.ID, elsewhere.ID, "guest-1", "another list")
+	if _, err := c.pool.Exec(ctx, "update comments set created_at = now() - interval '2 hours' where body = 'old'"); err != nil {
+		t.Fatalf("age a comment: %v", err)
+	}
+	// The owner's answer is no guest comment and never counts.
+	asked, err := o.OwnerComments(ctx, f.owner.ID, f.wish.ID)
+	if err != nil || len(asked) == 0 {
+		t.Fatalf("OwnerComments() = %v, %v", asked, err)
+	}
+	if _, err := o.AddOwnerReply(ctx, f.owner.ID, asked[0].ID, "Thanks"); err != nil {
+		t.Fatalf("AddOwnerReply() error = %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		listID int64
+		key    string
+		window time.Duration
+		want   int
+	}{
+		{"inside an hour", f.list.ID, "guest-1", time.Hour, 1},
+		{"inside a day", f.list.ID, "guest-1", 24 * time.Hour, 2},
+		{"another guest", f.list.ID, "guest-2", 24 * time.Hour, 1},
+		{"another list", other.ID, "guest-1", 24 * time.Hour, 1},
+		{"a guest who wrote nothing", f.list.ID, "guest-3", 24 * time.Hour, 0},
+		{"no key", f.list.ID, "", 24 * time.Hour, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := g.CountGuestComments(ctx, tt.listID, tt.key, tt.window)
+			if err != nil || got != tt.want {
+				t.Errorf("CountGuestComments() = %d, %v, want %d", got, err, tt.want)
+			}
+		})
 	}
 }
 

@@ -81,6 +81,26 @@ client secret the login page offers the own account only.
   it until the account settings page exists. Two accounts never merge by email.
 - An unknown identity creates a new owner only while `REGISTRATION_OPEN` is `true`.
 
+## Guests
+
+A guest opens the share link of a list, needs no account and can reserve a wish, release it
+again, and comment on it.
+
+- A guest is a random key in the cookie `__Host-guest`. The database holds only its SHA-256 value.
+- Routes: `PUT` and `DELETE /api/v1/guest/lists/{token}/wishes/{id}/reservation`, `POST
+  /api/v1/guest/lists/{token}/wishes/{id}/comments` and `DELETE
+  /api/v1/guest/lists/{token}/comments/{id}`.
+- A taken wish shows as taken to other guests. Two guests cannot hold the same wish: a unique
+  index in the database enforces it. A group gift cannot be taken yet.
+- The owner never learns that a wish is reserved or who reserved it, and the owner API sends no
+  reservation.
+- The owner can read the comments on a wish and answer one: `GET
+  /api/v1/owner/wishes/{id}/comments` and `POST /api/v1/owner/comments/{id}/reply`. The guest
+  form says so in a warning above the comment field. Other guests of the list see the guest
+  comments. An answer is shown only to the guest who wrote the comment it answers. The guest
+  sees no sign of which comments the owner read.
+- The privacy text names what a reservation and a comment store, see `PrivacyPage.vue`.
+
 ## Wish pictures
 
 The owner can upload one picture per wish, kept in an S3 compatible object store (the SeaweedFS

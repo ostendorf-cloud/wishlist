@@ -24,6 +24,7 @@ import { useRouter } from 'vue-router'
 import { useOwnerApi } from '../api/owner'
 import { ownerPictureUrl } from '../api/pictures'
 import type { Direction, List, Wish } from '../api/types'
+import WishComments from '../components/WishComments.vue'
 import WishPicture from '../components/WishPicture.vue'
 import { describeError, formatDate, formatPrice, type Problem } from '../format'
 import { useText, type MessageKey } from '../i18n'
@@ -380,6 +381,7 @@ function forWish(action: MessageKey, wish: Wish): string {
                   {{ t('wish.archivedBadge') }}
                 </GovueBadge>
               </div>
+              <WishComments :wish-id="wish.id" :title="wish.title" />
             </div>
             <template #footer>
               <GovueButton

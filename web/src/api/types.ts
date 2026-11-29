@@ -51,6 +51,28 @@ export interface Wish {
   updated_at: string
 }
 
+/**
+ * A comment on a wish the owner may read, or the owner's own answer to one. It names no
+ * guest and no reservation: the owner cannot tell who wrote it beyond the name the guest
+ * chose, or which other guests saw it.
+ */
+export interface OwnerComment {
+  id: number
+  /** The name its writer chose, or empty. */
+  author: string
+  body: string
+  /** Whether the owner wrote it, as an answer. */
+  from_owner: boolean
+  /** The id of the comment an answer replies to, 0 for a guest's comment. */
+  reply_to: number
+  /** RFC 3339. */
+  created_at: string
+}
+
+export interface CommentList {
+  comments: OwnerComment[]
+}
+
 export interface ListOverview {
   lists: List[]
 }
@@ -141,7 +163,32 @@ export interface GuestWish {
   open: number
   /** Whether this guest holds a part of the wish. */
   mine: boolean
+  /** The messages of the guests on this wish, oldest first. */
+  comments: GuestComment[]
 }
+
+/** A message on a wish: a guest's comment, or the owner's answer to one of this guest. */
+export interface GuestComment {
+  id: number
+  /** The name its writer chose, or empty. */
+  author: string
+  body: string
+  /** Whether this guest wrote it, the only ones they may delete. */
+  mine: boolean
+  /** Whether it is the owner's answer to a comment of this guest. */
+  from_owner: boolean
+  /** RFC 3339. */
+  created_at: string
+}
+
+/** What a guest sends to comment on a wish. */
+export interface GuestCommentRequest {
+  body: string
+  author: string
+}
+
+/** The fields of a guest write a server error can name. */
+export type GuestField = 'quantity' | 'body' | 'author'
 
 export type Direction = 'up' | 'down'
 

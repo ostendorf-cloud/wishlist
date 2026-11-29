@@ -45,6 +45,9 @@ type world struct {
 	aliceArchived          int64
 	malloryList            int64
 	malloryWish            int64
+	// aliceComment and malloryComment are guest comments written for each
+	// owner, on aliceWish1 and malloryWish.
+	aliceComment, malloryComment int64
 }
 
 const (
@@ -85,6 +88,8 @@ func newWorld(t *testing.T) *world {
 	_ = fake.SetWishArchived(ctx, alice, x.ID, true)
 	x, _ = fake.CreateWish(ctx, mallory, w.malloryList, in("Private"))
 	w.malloryWish = x.ID
+	w.aliceComment = fake.SeedComment(w.aliceWish1, "Aunt Emma", "Is it the blue one?", store.VisibleToOwner)
+	w.malloryComment = fake.SeedComment(w.malloryWish, "Eve", "Secret question", store.VisibleToOwner)
 	return w
 }
 
@@ -296,9 +301,10 @@ func TestEndpointsAnswerTheOwnerWhoOwnsTheRows(t *testing.T) {
 
 // routeCalls lists every route as a call by alice on her own rows, with the
 // foreign or missing id swapped in by the tests below.
-func routeCalls(w *world, listID, wishID int64) []call {
+func routeCalls(w *world, listID, wishID, commentID int64) []call {
 	l := strconv.FormatInt(listID, 10)
 	x := strconv.FormatInt(wishID, 10)
+	c := strconv.FormatInt(commentID, 10)
 	return []call{
 		{method: "GET", path: "/lists/" + l},
 		{method: "PUT", path: "/lists/" + l, body: `{"title":"x"}`},
@@ -315,13 +321,15 @@ func routeCalls(w *world, listID, wishID int64) []call {
 		{method: "DELETE", path: "/wishes/" + x + "/picture"},
 		{method: "POST", path: "/wishes/" + x + "/move", body: `{"direction":"up"}`},
 		{method: "PUT", path: "/wishes/" + x + "/list", body: `{"list_id":` + strconv.FormatInt(w.aliceOther, 10) + `}`},
+		{method: "GET", path: "/wishes/" + x + "/comments"},
+		{method: "POST", path: "/comments/" + c + "/reply", body: `{"body":"x"}`},
 	}
 }
 
 // Nobody signed in gets 401 on every route, before anything else is looked at.
 func TestEveryRouteRefusesWithoutAnOwner(t *testing.T) {
 	w := newWorld(t)
-	calls := append(routeCalls(w, w.aliceList, w.aliceWish1),
+	calls := append(routeCalls(w, w.aliceList, w.aliceWish1, w.aliceComment),
 		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`},
 		call{method: "POST", path: "/link-preview", body: `{"url":"https://shop.example/p/1"}`})
 	if len(calls) != len(w.routes(t)) {
@@ -359,8 +367,8 @@ func (w *world) routes(t *testing.T) []Route {
 func TestForeignAndMissingRowsAreRefusedIdentically(t *testing.T) {
 	w := newWorld(t)
 	const missing = 9999
-	foreign := routeCalls(w, w.malloryList, w.malloryWish)
-	absent := routeCalls(w, missing, missing)
+	foreign := routeCalls(w, w.malloryList, w.malloryWish, w.malloryComment)
+	absent := routeCalls(w, missing, missing, missing)
 
 	for i := range foreign {
 		c := foreign[i]
@@ -664,7 +672,7 @@ func TestAWishCarriesThePictureAddress(t *testing.T) {
 func TestAStoreFailureIsAnInternalErrorWithoutDetail(t *testing.T) {
 	w := newWorld(t)
 	w.fake.Err = errors.New("pq: connection to 10.1.2.3 refused, relation wishes")
-	for _, c := range routeCalls(w, w.aliceList, w.aliceWish1) {
+	for _, c := range routeCalls(w, w.aliceList, w.aliceWish1, w.aliceComment) {
 		c.owner = alice
 		rec := w.do(t, c)
 		if rec.Code != 500 && rec.Code != 400 {
