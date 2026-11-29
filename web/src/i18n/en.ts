@@ -153,7 +153,8 @@ export const en = {
     pledgeSummaryNoTarget: '{pledged} pledged',
     pledgeNameFor: '{name} pledged {amount}',
     pledgeAmount: 'Your amount',
-    pledgeAmountHint: 'For example 25.00. You can change or withdraw it later.',
+    pledgeAmountHint:
+      'For example 25.00. You can change it while the list is open and withdraw it at any time.',
     pledgeName: 'Your name',
     pledgeNameHint:
       'Other guests see your name and amount. Leave the name empty to stay anonymous. The owner sees nothing of it.',

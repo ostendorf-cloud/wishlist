@@ -152,7 +152,8 @@ export const de: Catalogue = {
     pledgeSummaryNoTarget: '{pledged} zugesagt',
     pledgeNameFor: '{name} hat {amount} zugesagt',
     pledgeAmount: 'Dein Betrag',
-    pledgeAmountHint: 'Zum Beispiel 25,00. Du kannst ihn später ändern oder zurücknehmen.',
+    pledgeAmountHint:
+      'Zum Beispiel 25,00. Du kannst ihn ändern, solange die Liste offen ist, und jederzeit zurücknehmen.',
     pledgeName: 'Dein Name',
     pledgeNameHint:
       'Andere Gäste sehen deinen Namen und deinen Betrag. Lass den Namen leer, um anonym zu bleiben. Die Besitzerin oder der Besitzer sieht nichts davon.',
