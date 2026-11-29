@@ -34,6 +34,10 @@ var ErrInvalidQuantity = errors.New("invalid quantity")
 // maxAmountCents.
 var ErrInvalidAmount = errors.New("invalid amount")
 
+// ErrNotGroupGift is returned when a pledge or a withdrawal names a wish that
+// is not a group gift.
+var ErrNotGroupGift = errors.New("wish is not a group gift")
+
 // ErrGuestKeyRequired is returned when a guest write comes without the
 // guest's key: the key is what lets a guest undo their own entry later.
 var ErrGuestKeyRequired = errors.New("guest key is required")
@@ -137,6 +141,9 @@ func (s *GuestStore) WishOnList(ctx context.Context, listID, wishID int64) (Wish
 
 // GuestWishes are the wishes of a list with every reservation on them. guestKey
 // marks the viewer's own entries, which are the only ones they may undo.
+//
+// On a group gift a reservation row is a pledge. It does not use up the quantity
+// of the wish, and the sum of the pledges is computed by the query.
 func (s *GuestStore) GuestWishes(ctx context.Context, listID int64, guestKey string) ([]GuestWish, error) {
 	rows, err := s.pool.Query(ctx, `
 		select `+wishColumns+`
@@ -167,7 +174,8 @@ func (s *GuestStore) GuestWishes(ctx context.Context, listID int64, guestKey str
 
 	reservations, err := s.pool.Query(ctx, `
 		select r.id, r.wish_id, r.guest_name, r.quantity, r.state, r.amount_cents,
-		       r.guest_key = $2, r.created_at, r.updated_at
+		       r.guest_key = $2, r.created_at, r.updated_at,
+		       coalesce(sum(r.amount_cents) over (partition by r.wish_id), 0)::bigint
 		from reservations r
 		join wishes w on w.id = r.wish_id
 		where w.list_id = $1
@@ -179,8 +187,9 @@ func (s *GuestStore) GuestWishes(ctx context.Context, listID int64, guestKey str
 
 	for reservations.Next() {
 		var r Reservation
+		var pledged int64
 		if err := reservations.Scan(&r.ID, &r.WishID, &r.GuestName, &r.Quantity, &r.State,
-			&r.AmountCents, &r.Mine, &r.CreatedAt, &r.UpdatedAt); err != nil {
+			&r.AmountCents, &r.Mine, &r.CreatedAt, &r.UpdatedAt, &pledged); err != nil {
 			return nil, fmt.Errorf("reservations: %w", err)
 		}
 		at, ok := index[r.WishID]
@@ -190,9 +199,11 @@ func (s *GuestStore) GuestWishes(ctx context.Context, listID int64, guestKey str
 		}
 		wish := &wishes[at]
 		wish.Reservations = append(wish.Reservations, r)
-		wish.TakenQuantity += r.Quantity
-		if r.AmountCents != nil {
-			wish.PledgedCents += *r.AmountCents
+		if wish.GroupGift {
+			// Several guests pay towards one present: nothing is used up.
+			wish.PledgedCents = pledged
+		} else {
+			wish.TakenQuantity += r.Quantity
 		}
 		if r.Mine {
 			mine := r
@@ -307,6 +318,77 @@ func (s *GuestStore) Release(ctx context.Context, listID, wishID int64, guestKey
 		wishID, guestKey, listID)
 	if err != nil {
 		return fmt.Errorf("release: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Pledge is what a guest pays towards a group gift: a free amount, set again by
+// a repeat. The unique index on (wish_id, guest_key) keeps it one row per guest
+// and wish, and one upsert writes it, so two guests pledging at the same moment
+// both succeed. Nothing reads the sum before writing: it is computed when the
+// list is read, and a pledge above the open rest is allowed.
+//
+// guestName is what other guests see next to the amount, and may be empty. The
+// list has to be open and the wish has to be a group gift on it.
+func (s *GuestStore) Pledge(ctx context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error {
+	if guestKey == "" {
+		return ErrGuestKeyRequired
+	}
+	if amountCents < 1 || amountCents > maxAmountCents {
+		return fmt.Errorf("%w: %d cents is not between 1 and %d", ErrInvalidAmount, amountCents, maxAmountCents)
+	}
+
+	return runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var open, groupGift bool
+		err := tx.QueryRow(ctx, `
+			select l.reserve_open, w.group_gift
+			from wishes w
+			join lists l on l.id = w.list_id
+			where w.id = $1 and w.list_id = $2 and not w.archived and not l.archived
+			for no key update of w`, wishID, listID).Scan(&open, &groupGift)
+		if err != nil {
+			return notFound(err)
+		}
+		if !open {
+			return ErrClosed
+		}
+		if !groupGift {
+			return ErrNotGroupGift
+		}
+		_, err = tx.Exec(ctx, `
+			insert into reservations (wish_id, guest_key, guest_name, quantity, state, amount_cents)
+			values ($1, $2, $3, 1, $4, $5)
+			on conflict (wish_id, guest_key) do update
+			set guest_name = excluded.guest_name,
+			    quantity = 1,
+			    state = excluded.state,
+			    amount_cents = excluded.amount_cents,
+			    updated_at = now()`,
+			wishID, guestKey, guestName, StateReserved, amountCents)
+		if err != nil {
+			return fmt.Errorf("pledge: %w", err)
+		}
+		return nil
+	})
+}
+
+// Withdraw takes a guest's own pledge back. Somebody else's, a missing one and a
+// wish that is not a group gift are ErrNotFound: the cookie is what identifies a
+// guest. It works on a closed list, like Release.
+func (s *GuestStore) Withdraw(ctx context.Context, listID, wishID int64, guestKey string) error {
+	if guestKey == "" {
+		return ErrNotFound
+	}
+	tag, err := s.pool.Exec(ctx, `
+		delete from reservations
+		where wish_id = $1 and guest_key = $2
+		  and wish_id in (select id from wishes where list_id = $3 and group_gift)`,
+		wishID, guestKey, listID)
+	if err != nil {
+		return fmt.Errorf("withdraw: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound

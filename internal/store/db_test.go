@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -442,6 +443,211 @@ func TestGroupGiftsAcceptSeveralPledges(t *testing.T) {
 	}
 	if wish.PledgedCents != 7500 || wish.OpenCents() != 2500 {
 		t.Errorf("pledged = %d, open = %d, want 7500 and 2500", wish.PledgedCents, wish.OpenCents())
+	}
+}
+
+// groupGift turns the wish of the fixture into a group gift that costs 100.00.
+func groupGift(t *testing.T, f fixture) {
+	t.Helper()
+	price := int64(10000)
+	if err := f.owners().UpdateWish(t.Context(), f.owner.ID, f.wish.ID, WishInput{
+		Title: "Bike", PriceCents: &price, Quantity: 1, Priority: 1, GroupGift: true,
+	}); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+}
+
+// Guests pledging at the same moment all succeed and the sum is every pledge:
+// the unique index keeps one row per guest and nothing reads the sum first.
+func TestConcurrentPledgesAllSucceedAndTheSumIsExact(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	groupGift(t, f)
+
+	const guests = 12
+	results := make(chan error, guests)
+	var wg sync.WaitGroup
+	for i := range guests {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			key := fmt.Sprintf("guest-%d", i)
+			results <- f.guests().Pledge(t.Context(), f.list.ID, f.wish.ID, key, key, int64(1000*(i+1)))
+		}()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Errorf("Pledge() error = %v, want every guest to succeed", err)
+		}
+	}
+
+	// 1000 + 2000 + ... + 12000, above the price of 10000: allowed.
+	want := int64(1000 * guests * (guests + 1) / 2)
+	got, err := f.guests().GuestWish(t.Context(), f.list.ID, f.wish.ID, "guest-0")
+	if err != nil {
+		t.Fatalf("GuestWish() error = %v", err)
+	}
+	if got.PledgedCents != want || len(got.Reservations) != guests || got.OpenCents() != 0 {
+		t.Errorf("pledged = %d in %d rows, open = %d, want %d in %d rows and nothing open",
+			got.PledgedCents, len(got.Reservations), got.OpenCents(), want, guests)
+	}
+	if got.TakenQuantity != 0 || got.Open() != 1 {
+		t.Errorf("taken = %d, open = %d: a pledge must not use up a group gift", got.TakenQuantity, got.Open())
+	}
+}
+
+// The same guest pledging at the same moment, over and over, leaves one row.
+func TestConcurrentPledgesOfOneGuestLeaveOneRow(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	groupGift(t, f)
+
+	const tries = 8
+	results := make(chan error, tries)
+	var wg sync.WaitGroup
+	for i := range tries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- f.guests().Pledge(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", int64(100*(i+1)))
+		}()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Errorf("Pledge() error = %v", err)
+		}
+	}
+	var rows int
+	if err := c.pool.QueryRow(t.Context(), "select count(*) from reservations").Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("%d reservation rows, %v, want exactly 1", rows, err)
+	}
+}
+
+func TestAPledgeIsChangedAndWithdrawnByItsOwnerOnly(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	groupGift(t, f)
+	ctx := t.Context()
+	g := f.guests()
+
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 2500); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-2", "", 1000); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 4000); err != nil {
+		t.Fatalf("a second Pledge() error = %v", err)
+	}
+	seen, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-2")
+	if err != nil || seen.PledgedCents != 5000 || len(seen.Reservations) != 2 {
+		t.Fatalf("GuestWish() = %d in %d rows, %v, want 5000 in 2 rows", seen.PledgedCents, len(seen.Reservations), err)
+	}
+	if first := seen.Reservations[0]; first.GuestName != "Bob" || first.Mine || first.AmountCents == nil || *first.AmountCents != 4000 {
+		t.Errorf("first pledge = %+v, want Bob's 4000, not mine for guest-2", first)
+	}
+
+	// A guest who holds nothing, and a key of nobody, withdraw nothing.
+	for _, key := range []string{"guest-3", ""} {
+		if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, key); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Withdraw() by %q = %v, want ErrNotFound", key, err)
+		}
+	}
+	if err := g.Withdraw(ctx, f.list.ID, f.wish.ID+1000, "guest-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Withdraw() of an unknown wish = %v, want ErrNotFound", err)
+	}
+	if err := g.Withdraw(ctx, f.list.ID+1000, f.wish.ID, "guest-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Withdraw() on another list = %v, want ErrNotFound", err)
+	}
+
+	if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, "guest-1"); err != nil {
+		t.Fatalf("Withdraw() error = %v", err)
+	}
+	left, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-2")
+	if err != nil || left.PledgedCents != 1000 || len(left.Reservations) != 1 {
+		t.Errorf("after the withdrawal = %d in %d rows, %v, want 1000 in 1 row", left.PledgedCents, len(left.Reservations), err)
+	}
+}
+
+func TestAPledgeIsRefusedBelowOneCentAboveTheRangeAndWithoutAKey(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	groupGift(t, f)
+	g := f.guests()
+
+	for _, tt := range []struct {
+		name   string
+		key    string
+		amount int64
+		want   error
+	}{
+		{"zero", "guest-1", 0, ErrInvalidAmount},
+		{"negative", "guest-1", -100, ErrInvalidAmount},
+		{"above the range", "guest-1", maxAmountCents + 1, ErrInvalidAmount},
+		{"no key", "", 100, ErrGuestKeyRequired},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := g.Pledge(t.Context(), f.list.ID, f.wish.ID, tt.key, "", tt.amount); !errors.Is(err, tt.want) {
+				t.Errorf("Pledge() = %v, want %v", err, tt.want)
+			}
+		})
+	}
+	var rows int
+	if err := c.pool.QueryRow(t.Context(), "select count(*) from reservations").Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("%d reservation rows, %v, want none", rows, err)
+	}
+}
+
+func TestAPledgeNeedsAnOpenListAndAGroupGiftOnIt(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	g := f.guests()
+
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "", 100); !errors.Is(err, ErrNotGroupGift) {
+		t.Errorf("Pledge() on a plain wish = %v, want ErrNotGroupGift", err)
+	}
+	groupGift(t, f)
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID+1000, "guest-1", "", 100); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Pledge() on an unknown wish = %v, want ErrNotFound", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID+1000, f.wish.ID, "guest-1", "", 100); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Pledge() on another list = %v, want ErrNotFound", err)
+	}
+	in := ListInput{Title: f.list.Title, ReserveOpen: false}
+	if err := f.owners().UpdateList(ctx, f.owner.ID, f.list.ID, in); err != nil {
+		t.Fatalf("UpdateList() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "", 100); !errors.Is(err, ErrClosed) {
+		t.Errorf("Pledge() on a closed list = %v, want ErrClosed", err)
+	}
+}
+
+// The owner's wish reads show no pledge: the pledge rows are a table the owner
+// side never names, so the wish list of the owner is the same before and after.
+func TestPledgesDoNotChangeWhatTheOwnerReads(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	groupGift(t, f)
+	ctx := t.Context()
+
+	before, err := f.owners().Wishes(ctx, f.owner.ID, f.list.ID, true)
+	if err != nil {
+		t.Fatalf("Wishes() error = %v", err)
+	}
+	if err := f.guests().Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 2500); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	after, err := f.owners().Wishes(ctx, f.owner.ID, f.list.ID, true)
+	if err != nil {
+		t.Fatalf("Wishes() error = %v", err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("the owner's wishes changed with a pledge:\nbefore %+v\nafter  %+v", before, after)
 	}
 }
 
