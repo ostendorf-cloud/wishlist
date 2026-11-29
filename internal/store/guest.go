@@ -31,7 +31,7 @@ var ErrTaken = errors.New("wish already taken")
 var ErrInvalidQuantity = errors.New("invalid quantity")
 
 // ErrInvalidAmount is returned for a pledge that is not between 1 and
-// maxAmountCents.
+// MaxAmountCents.
 var ErrInvalidAmount = errors.New("invalid amount")
 
 // ErrNotGroupGift is returned when a pledge or a withdrawal names a wish that
@@ -46,8 +46,12 @@ var ErrGuestKeyRequired = errors.New("guest key is required")
 // integer columns hold, so the database never answers with a raw check or
 // overflow error for a plausible mistake.
 const (
-	maxQuantity    = 10_000
-	maxAmountCents = int64(1_000_000_000_00)
+	maxQuantity = 10_000
+
+	// MaxAmountCents is the one limit of a pledge, as high as the owner may
+	// price a wish. The guest handler checks the same value, so the store
+	// tests pin the limit a guest can really reach.
+	MaxAmountCents = int64(1_000_000_000)
 )
 
 // Reservation states.
@@ -246,8 +250,8 @@ func (s *GuestStore) Reserve(ctx context.Context, listID, wishID int64, guestKey
 	if quantity < 1 || quantity > maxQuantity {
 		return fmt.Errorf("%w: %d is not between 1 and %d", ErrInvalidQuantity, quantity, maxQuantity)
 	}
-	if amountCents != nil && (*amountCents < 1 || *amountCents > maxAmountCents) {
-		return fmt.Errorf("%w: %d cents is not between 1 and %d", ErrInvalidAmount, *amountCents, maxAmountCents)
+	if amountCents != nil && (*amountCents < 1 || *amountCents > MaxAmountCents) {
+		return fmt.Errorf("%w: %d cents is not between 1 and %d", ErrInvalidAmount, *amountCents, MaxAmountCents)
 	}
 
 	return runTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -337,8 +341,8 @@ func (s *GuestStore) Pledge(ctx context.Context, listID, wishID int64, guestKey,
 	if guestKey == "" {
 		return ErrGuestKeyRequired
 	}
-	if amountCents < 1 || amountCents > maxAmountCents {
-		return fmt.Errorf("%w: %d cents is not between 1 and %d", ErrInvalidAmount, amountCents, maxAmountCents)
+	if amountCents < 1 || amountCents > MaxAmountCents {
+		return fmt.Errorf("%w: %d cents is not between 1 and %d", ErrInvalidAmount, amountCents, MaxAmountCents)
 	}
 
 	return runTx(ctx, s.pool, func(tx pgx.Tx) error {

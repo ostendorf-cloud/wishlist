@@ -25,9 +25,6 @@ const (
 	maxCommentLen = 2000
 	maxAuthorLen  = 60
 
-	// maxPledgeCents is as high as the owner may price a wish.
-	maxPledgeCents = 1_000_000_000
-
 	// A guest may write commentLimit comments on one list within commentWindow.
 	// The owner reviews the number, see AGENTS.md.
 	commentLimit  = 20
@@ -156,7 +153,7 @@ func (a *API) pledge(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case req.AmountCents == nil:
 		return invalid("amount_cents", codeRequired)
-	case *req.AmountCents < 1 || *req.AmountCents > maxPledgeCents:
+	case *req.AmountCents < 1 || *req.AmountCents > store.MaxAmountCents:
 		return invalid("amount_cents", codeInvalid)
 	case utf8.RuneCountInString(name) > maxAuthorLen:
 		return invalid("name", codeTooLong)

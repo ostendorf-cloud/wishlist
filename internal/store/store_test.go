@@ -359,7 +359,7 @@ func TestGuestWritesRefuseBadInput(t *testing.T) {
 	t.Parallel()
 
 	g := &GuestStore{}
-	zero, negative, huge := int64(0), int64(-5), maxAmountCents+1
+	zero, negative, huge := int64(0), int64(-5), MaxAmountCents+1
 
 	cases := []struct {
 		name string

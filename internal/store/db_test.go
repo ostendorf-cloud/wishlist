@@ -587,7 +587,7 @@ func TestAPledgeIsRefusedBelowOneCentAboveTheRangeAndWithoutAKey(t *testing.T) {
 	}{
 		{"zero", "guest-1", 0, ErrInvalidAmount},
 		{"negative", "guest-1", -100, ErrInvalidAmount},
-		{"above the range", "guest-1", maxAmountCents + 1, ErrInvalidAmount},
+		{"above the range", "guest-1", MaxAmountCents + 1, ErrInvalidAmount},
 		{"no key", "", 100, ErrGuestKeyRequired},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
