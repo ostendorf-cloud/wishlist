@@ -215,6 +215,28 @@ type (
 	groupGift struct {
 		GroupGift bool `json:"group_gift"`
 	}
+	// The group gift types of the guest API, mirrored by shape: this package
+	// may not import internal/guest. They fail by the name of the type, of a
+	// field and of the json key, each on its own.
+	Pledge        struct{ N int }
+	pledgeNamed   struct{ P Pledge }
+	pledgesField  struct{ Pledges []int }
+	pledgedTagged struct {
+		Sum int64 `json:"pledged_cents"`
+	}
+	pledgedField   struct{ PledgedCents int64 }
+	pledgeRequest  struct{ AmountCents *int64 }
+	guestWishShape struct {
+		ID           int64         `json:"id"`
+		GroupGift    bool          `json:"group_gift"`
+		PledgedCents int64         `json:"pledged_cents"`
+		Pledges      []pledgeShape `json:"pledges"`
+	}
+	pledgeShape struct {
+		Name        string `json:"name"`
+		AmountCents int64  `json:"amount_cents"`
+		Mine        bool   `json:"mine"`
+	}
 	rawBytes  struct{ Blob []byte }
 	stringMap struct{ Labels map[string]string }
 	fine      struct {
@@ -260,6 +282,12 @@ func TestTheWalkCatchesEveryWayAReservationCanGetOut(t *testing.T) {
 		{"field GiftBy", reflect.TypeFor[giftedBy](), true},
 		{"json name gift_by", reflect.TypeFor[giftBy](), true},
 		{"group_gift is a setting of the list, not a name of a giver", reflect.TypeFor[groupGift](), false},
+		{"type named Pledge", reflect.TypeFor[pledgeNamed](), true},
+		{"field Pledges", reflect.TypeFor[pledgesField](), true},
+		{"json name pledged_cents", reflect.TypeFor[pledgedTagged](), true},
+		{"field PledgedCents", reflect.TypeFor[pledgedField](), true},
+		{"field AmountCents on a pledge request", reflect.TypeFor[pledgeRequest](), true},
+		{"the guest wish with its pledges", reflect.TypeFor[guestWishShape](), true},
 		{"raw bytes", reflect.TypeFor[rawBytes](), true},
 		{"string map", reflect.TypeFor[stringMap](), true},
 		{"json dash hides the field from the wire", reflect.TypeFor[ignoredField](), false},
