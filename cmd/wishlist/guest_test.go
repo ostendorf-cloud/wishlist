@@ -40,8 +40,17 @@ type sharedLists struct {
 
 	mu      sync.Mutex
 	held    map[int64]map[string]int
+	pledges []sharedPledge
 	thread  []store.Comment
 	writers []string
+}
+
+// sharedPledge is what a guest pays towards a group gift.
+type sharedPledge struct {
+	wishID int64
+	key    string
+	name   string
+	cents  int64
 }
 
 func (s *sharedLists) ListByToken(ctx context.Context, token string) (store.GuestList, error) {
@@ -104,6 +113,19 @@ func (s *sharedLists) GuestWishes(ctx context.Context, listID int64, guestKey st
 				gw.Mine = &store.Reservation{WishID: w.ID, Quantity: n}
 			}
 		}
+		for _, p := range s.pledges {
+			if p.wishID != w.ID {
+				continue
+			}
+			cents := p.cents
+			gw.Reservations = append(gw.Reservations, store.Reservation{
+				WishID: w.ID, GuestName: p.name, Quantity: 1, AmountCents: &cents, Mine: p.key == guestKey,
+			})
+			gw.PledgedCents += cents
+			if p.key == guestKey {
+				gw.Mine = &gw.Reservations[len(gw.Reservations)-1]
+			}
+		}
 		out = append(out, gw)
 	}
 	return out, nil
@@ -143,6 +165,45 @@ func (s *sharedLists) Reserve(ctx context.Context, listID, wishID int64, guestKe
 	}
 	s.held[wishID][guestKey] = quantity
 	return nil
+}
+
+func (s *sharedLists) Pledge(ctx context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error {
+	list, _, err := s.listOf(ctx, listID)
+	if err != nil {
+		return err
+	}
+	wish, err := s.WishOnList(ctx, listID, wishID)
+	if err != nil {
+		return err
+	}
+	if !list.ReserveOpen {
+		return store.ErrClosed
+	}
+	if !wish.GroupGift {
+		return store.ErrNotGroupGift
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, p := range s.pledges {
+		if p.wishID == wishID && p.key == guestKey {
+			s.pledges[i].name, s.pledges[i].cents = guestName, amountCents
+			return nil
+		}
+	}
+	s.pledges = append(s.pledges, sharedPledge{wishID: wishID, key: guestKey, name: guestName, cents: amountCents})
+	return nil
+}
+
+func (s *sharedLists) Withdraw(_ context.Context, _, wishID int64, guestKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, p := range s.pledges {
+		if p.wishID == wishID && p.key == guestKey {
+			s.pledges = slices.Delete(s.pledges, i, i+1)
+			return nil
+		}
+	}
+	return store.ErrNotFound
 }
 
 func (s *sharedLists) Release(_ context.Context, _, wishID int64, guestKey string) error {
@@ -637,5 +698,138 @@ func TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation(t *testing.T) {
 	}
 	if after := ownerView(); after != before {
 		t.Errorf("the owner's answers changed after the release:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge pledges, changes and
+// withdraws through the whole public handler and requires every answer of the
+// owner API about the list, the wish and its comments to stay the same, byte
+// for byte, while another guest reads the names and amounts.
+func TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge(t *testing.T) {
+	t.Parallel()
+	r := guestRig(t)
+	o := newBrowser(t, r.h)
+	r.register(t, o, testLogin)
+	csrf := o.token()
+
+	if rec := o.do(http.MethodPost, owner.Prefix+"/lists", map[string]any{"title": "Birthday"}, csrf); rec.Code != http.StatusCreated {
+		t.Fatalf("create list = %d %s", rec.Code, rec.Body)
+	}
+	rec := o.do(http.MethodPost, owner.Prefix+"/lists/1/wishes",
+		map[string]any{"title": "Bike", "quantity": 1, "price_cents": 10000, "currency": "EUR", "group_gift": true}, csrf)
+	var wish struct {
+		ID int64 `json:"id"`
+	}
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &wish) != nil || wish.ID == 0 {
+		t.Fatalf("create wish = %d %s", rec.Code, rec.Body)
+	}
+	rec = o.do(http.MethodPut, owner.Prefix+"/lists/1/share", nil, csrf)
+	var shared struct {
+		ShareToken string `json:"share_token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &shared); err != nil || shared.ShareToken == "" {
+		t.Fatalf("share = %d %s", rec.Code, rec.Body)
+	}
+	path := guest.Prefix + "/lists/" + shared.ShareToken
+	wishPath := path + "/wishes/" + strconv.FormatInt(wish.ID, 10)
+	pledgePath := wishPath + "/pledge"
+
+	// Everything the owner can read about the list, the wish and its comments.
+	ownerView := func() string {
+		var all strings.Builder
+		wishOf := "/wishes/" + strconv.FormatInt(wish.ID, 10)
+		for _, p := range []string{"/lists", "/lists/1", wishOf, wishOf + "/comments"} {
+			rec := o.do(http.MethodGet, owner.Prefix+p, nil, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("owner GET %s = %d %s", p, rec.Code, rec.Body)
+			}
+			all.WriteString(rec.Body.String())
+		}
+		return all.String()
+	}
+	before := ownerView()
+
+	alice, bob, carol := newBrowser(t, r.h), newBrowser(t, r.h), newBrowser(t, r.h)
+	readGuest(t, alice, path)
+	readGuest(t, bob, path)
+	readGuest(t, carol, path)
+
+	// A write from another origin is refused by the guard chain and stores nothing.
+	rec = alice.do(http.MethodPut, pledgePath, map[string]any{"amount_cents": 123457}, "", "Origin", "https://evil.invalid")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("pledge from another origin = %d %s, want 403", rec.Code, rec.Body)
+	}
+	if got := readGuest(t, bob, path).Wishes[0]; got.PledgedCents != 0 || len(got.Pledges) != 0 {
+		t.Fatalf("a refused request stored a pledge: %+v", got)
+	}
+
+	rec = alice.do(http.MethodPut, pledgePath, map[string]any{"amount_cents": 2345, "name": "Aunt Emma"}, "", sameOrigin...)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("pledge = %d %s", rec.Code, rec.Body)
+	}
+	rec = bob.do(http.MethodPut, pledgePath, map[string]any{"amount_cents": 9876}, "", sameOrigin...)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("second pledge = %d %s", rec.Code, rec.Body)
+	}
+	got := readGuest(t, bob, path).Wishes[0]
+	if got.PledgedCents != 12221 || len(got.Pledges) != 2 || got.Pledges[0].Name != "Aunt Emma" ||
+		got.Pledges[0].AmountCents != 2345 || got.Pledges[0].Mine || !got.Pledges[1].Mine {
+		t.Fatalf("another guest sees %+v, want both pledges with names and amounts", got)
+	}
+
+	// A guest without a pledge cannot withdraw one of another.
+	if rec := carol.do(http.MethodDelete, pledgePath, nil, "", sameOrigin...); rec.Code != http.StatusNotFound {
+		t.Errorf("a foreign withdrawal = %d %s, want 404", rec.Code, rec.Body)
+	}
+	if got := readGuest(t, bob, path).Wishes[0]; got.PledgedCents != 12221 {
+		t.Errorf("a foreign withdrawal changed the sum: %+v", got)
+	}
+	if rec := alice.do(http.MethodPut, pledgePath, map[string]any{"amount_cents": 3000, "name": "Aunt Emma"}, "", sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Fatalf("change = %d %s", rec.Code, rec.Body)
+	}
+	if got := readGuest(t, bob, path).Wishes[0]; got.PledgedCents != 12876 || len(got.Pledges) != 2 {
+		t.Errorf("after a change another guest sees %+v, want one row per guest", got)
+	}
+
+	// A pledge never takes the wish as a reservation.
+	if rec := alice.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, "", sameOrigin...); rec.Code != http.StatusConflict {
+		t.Errorf("reserving a group gift = %d %s, want 409", rec.Code, rec.Body)
+	}
+
+	// The owner on their own link is refused like an unknown token and stores nothing.
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		var body any
+		if method == http.MethodPut {
+			body = map[string]any{"amount_cents": 777}
+		}
+		rec := o.do(method, pledgePath, body, csrf, sameOrigin...)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("owner %s pledge = %d %s, want 404", method, rec.Code, rec.Body)
+		}
+	}
+	if got := readGuest(t, bob, path).Wishes[0]; got.PledgedCents != 12876 {
+		t.Errorf("the owner changed the sum: %+v", got)
+	}
+
+	// Blindness: nothing the guests did changes a byte of what the owner reads,
+	// and nothing a guest typed appears there.
+	after := ownerView()
+	if after != before {
+		t.Errorf("the owner's answers changed after pledges:\nbefore %s\nafter  %s", before, after)
+	}
+	for _, leak := range []string{"Aunt Emma", "pledge", "amount_cents"} {
+		if strings.Contains(after, leak) {
+			t.Errorf("the owner's answers contain %q: %s", leak, after)
+		}
+	}
+
+	if rec := alice.do(http.MethodDelete, pledgePath, nil, "", sameOrigin...); rec.Code != http.StatusNoContent {
+		t.Fatalf("withdraw = %d %s", rec.Code, rec.Body)
+	}
+	if got := readGuest(t, bob, path).Wishes[0]; got.PledgedCents != 9876 || len(got.Pledges) != 1 {
+		t.Errorf("after the withdrawal another guest sees %+v", got)
+	}
+	if after := ownerView(); after != before {
+		t.Errorf("the owner's answers changed after the withdrawal:\nbefore %s\nafter  %s", before, after)
 	}
 }
