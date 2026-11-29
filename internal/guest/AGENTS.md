@@ -7,6 +7,8 @@ The guest API. A guest is whoever holds the share link of a list. The owner side
 - `GET` the list (`guest.go`).
 - `PUT` and `DELETE .../wishes/{id}/reservation`: take (optional `quantity`, default 1, at most
   99, a repeat sets it again) and release (`actions.go`).
+- `PUT` and `DELETE .../wishes/{id}/pledge`: pledge to a group gift (`amount_cents`, optional
+  `name`, a repeat changes it) and withdraw (`actions.go`).
 - `POST .../wishes/{id}/comments` (`body` up to 2000, optional `author` up to 60) and `DELETE
   .../comments/{id}`.
 - `GET .../wishes/{id}/picture` (`PicturePattern`, `picture.go`).
@@ -68,10 +70,22 @@ add a key and nothing a random key does not already give.
   probe what another guest holds. `release` and `uncomment` act on the key hash of this guest.
 - Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
   guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
-  (list closed for reserving), `group_gift` (the pledge flow is not built, so a group gift
-  cannot be taken) and `comment_limit` (below). The reasons are listed in
+  (list closed for reserving), `group_gift` (a group gift is pledged to, not taken),
+  `not_group_gift` (a pledge to a wish that is no group gift) and `comment_limit` (below). The reasons are listed in
   `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps them equal to the
   `reason*` constants.
+- Pledges (owner decision 2026-11-29): a pledge is a row of `reservations` with `amount_cents`,
+  one per guest and wish (the same unique index). `Pledge` is one upsert after a locked read of
+  the wish, so concurrent pledges all succeed and the sum, a window query in `GuestWishes`, stays
+  right. The amount is 1 to 1 000 000 000 cents (`maxPledgeCents`, the owner's price limit): zero,
+  negative and larger is `invalid`, a missing amount `required`. The name is optional, trimmed,
+  at most 60 runes (`too_long`). Guests see name, amount and a `mine` flag of every pledge
+  (`Wish.Pledges`, `Wish.PledgedCents`), never an id or a key. A pledge above `price_cents` is
+  allowed, the SPA shows the notice. A pledge does not raise `TakenQuantity`, so `open` of a group
+  gift stays the wish quantity. Withdraw works on a closed list and answers 404 for a pledge the
+  guest does not hold. `reserve` still refuses a group gift (`group_gift`), `Pledge` refuses
+  another wish (`not_group_gift`). The owner sees none of it: `TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge`
+  (`cmd/wishlist`) and the walk in `blindness_test.go`.
 - Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
   within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
   comments of that key on that list. Over it the answer is 409 `conflict` with reason

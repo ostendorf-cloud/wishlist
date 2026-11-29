@@ -72,6 +72,21 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 - Images, share tokens, reserving, releasing and comments carry over in meaning, as API endpoints
   in place of form posts.
 
+## Group gifts
+
+Decided on 2026-11-29 in issue 8. A wish marked as a group gift is pledged to, never taken.
+
+- A guest pledges a free amount in whole cents. The amounts of all guests add up against the
+  wish's price, the target. A guest may change or withdraw their own pledge, and nobody else's.
+- Guests see the optional name (at most 60 characters) and the amount of every pledge, so they can
+  tell what is still open. The pledge of the viewer is marked.
+- A pledge above the open rest is allowed. The guest sees a notice, nothing is refused. The sum is
+  a query over the pledges of the wish, so concurrent pledges cannot lose one.
+- The owner sees nothing of it: no name, amount, sum or fact that a pledge exists. A pledge is a
+  reservation row, so ADR 0001 covers it without a new mechanism. The reflection test and the
+  query file test cover the new types and queries.
+- A guest can withdraw a pledge on a closed list, because withdrawing only gives back.
+
 ## Alternatives
 
 - Render HTML server side and add a JSON API alongside it for interactivity: dropped, it keeps two
