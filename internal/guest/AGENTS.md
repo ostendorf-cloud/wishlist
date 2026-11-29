@@ -71,9 +71,9 @@ add a key and nothing a random key does not already give.
 - Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
   guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
   (list closed for reserving), `group_gift` (a group gift is pledged to, not taken),
-  `not_group_gift` (a pledge to a wish that is no group gift) and `comment_limit` (below). The reasons are listed in
-  `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps them equal to the
-  `reason*` constants.
+  `not_group_gift` (a pledge to a wish that is no group gift) and `comment_limit` (below). The
+  reasons are listed in `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps
+  them equal to the `reason*` constants.
 - Pledges (owner decision 2026-11-29): a pledge is a row of `reservations` with `amount_cents`,
   one per guest and wish (the same unique index). `Pledge` is one upsert after a locked read of
   the wish, so concurrent pledges all succeed and the sum, a window query in `GuestWishes`, stays
