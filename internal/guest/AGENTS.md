@@ -52,7 +52,9 @@ add a key and nothing a random key does not already give.
   `boundary_test.go` checks it. It sits outside `internal/webapp` because the owner handler
   layer may not reach `GuestStore` (see the root file, "The owner API").
 - Responses are explicit copies (`response.go`): no owner id, no share token, no login and no
-  name of another guest. `open` and `mine` are derived from the key of this guest only.
+  guest key or id. The one name of another guest is the optional name a guest typed on a pledge
+  or comment, which guests of the list see on purpose. `open` and `mine` are derived from the
+  key of this guest only.
 - The picture route (`picture.go`) takes the same way in and the same single `refusal`: token
   shape, list by token, owner refusal, then the wish must be on that list. A wish of another list,
   an unknown id and a wish without a picture are that same answer. It reads, makes and sets no
@@ -77,15 +79,18 @@ add a key and nothing a random key does not already give.
 - Pledges (owner decision 2026-11-29): a pledge is a row of `reservations` with `amount_cents`,
   one per guest and wish (the same unique index). `Pledge` is one upsert after a locked read of
   the wish, so concurrent pledges all succeed and the sum, a window query in `GuestWishes`, stays
-  right. The amount is 1 to 1 000 000 000 cents (`maxPledgeCents`, the owner's price limit): zero,
-  negative and larger is `invalid`, a missing amount `required`. The name is optional, trimmed,
-  at most 60 runes (`too_long`). Guests see name, amount and a `mine` flag of every pledge
-  (`Wish.Pledges`, `Wish.PledgedCents`), never an id or a key. A pledge above `price_cents` is
-  allowed, the SPA shows the notice. A pledge does not raise `TakenQuantity`, so `open` of a group
-  gift stays the wish quantity. Withdraw works on a closed list and answers 404 for a pledge the
-  guest does not hold. `reserve` still refuses a group gift (`group_gift`), `Pledge` refuses
-  another wish (`not_group_gift`). The owner sees none of it: `TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge`
-  (`cmd/wishlist`) and the walk in `blindness_test.go`.
+  right. The amount is 1 to 1 000 000 000 cents (`store.MaxAmountCents`, the owner's price limit,
+  checked by the handler and by the store alike): zero, negative and larger is `invalid`, a
+  missing amount `required`. A pledge is made or changed only on an open list (`closed`
+  otherwise). The name is optional, trimmed, at most 60 runes (`too_long`). Guests see name,
+  amount and a `mine` flag of every pledge (`Wish.Pledges`, `Wish.PledgedCents`), never an id or
+  a key. A pledge above `price_cents` is allowed, the SPA shows the notice. A pledge does not
+  raise `TakenQuantity`, so `open` of a group gift stays the wish quantity. Withdraw works on a
+  closed list, is the only delete, and answers 404 for a pledge the guest does not hold.
+  `reserve` still refuses a group gift (`group_gift`), `Pledge` refuses another wish
+  (`not_group_gift`). The owner sees none of it:
+  `TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge` (`cmd/wishlist`) and the walk in
+  `blindness_test.go`.
 - Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
   within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
   comments of that key on that list. Over it the answer is 409 `conflict` with reason
