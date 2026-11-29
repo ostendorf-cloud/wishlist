@@ -259,6 +259,7 @@ describe('what a guest does on a wish', () => {
   })
 
   it('offers no take button for a group gift, a closed list or a wish that is all taken', async () => {
+    // A group gift on a closed list shows no pledge form either, see GuestPledge.test.ts.
     const guestApi = fakeGuestApi({
       list: () =>
         Promise.resolve(
@@ -275,7 +276,7 @@ describe('what a guest does on a wish', () => {
     await screen.findByRole('heading', { name: 'Gift' })
 
     expect(screen.queryByRole('button', { name: en.guest.reserve })).toBeNull()
-    expect(screen.getByText(en.guest.groupGiftNote)).toBeVisible()
+    expect(screen.queryByRole('button', { name: en.guest.pledgeSend })).toBeNull()
     expect(screen.getByText(en.guest.takenNote)).toBeVisible()
   })
 

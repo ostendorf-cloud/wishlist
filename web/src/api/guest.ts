@@ -4,7 +4,7 @@
 import { createClient, type ApiClient } from '@ostendorf-cloud/govue'
 import { inject, type InjectionKey } from 'vue'
 
-import type { GuestCommentRequest, GuestList } from './types'
+import type { GuestCommentRequest, GuestList, GuestPledgeRequest } from './types'
 
 /**
  * The guest API. The share token in the path is the only way in. A guest has no
@@ -22,6 +22,10 @@ export interface GuestApi {
   reserve(token: string, wishId: number, quantity?: number): Promise<void>
   /** Gives back what this guest took of a wish. */
   release(token: string, wishId: number): Promise<void>
+  /** Pledges an amount to a group gift, or sets this guest's pledge again. */
+  pledge(token: string, wishId: number, pledge: GuestPledgeRequest): Promise<void>
+  /** Takes this guest's pledge back. */
+  withdraw(token: string, wishId: number): Promise<void>
   addComment(token: string, wishId: number, comment: GuestCommentRequest): Promise<void>
   /** Deletes a comment of this guest. */
   deleteComment(token: string, commentId: number): Promise<void>
@@ -50,6 +54,14 @@ export function createGuestApi(
     release: async (token, wishId) => {
       await beforeWrite()
       await client.del(`${list(token)}/wishes/${wishId}/reservation`)
+    },
+    pledge: async (token, wishId, pledge) => {
+      await beforeWrite()
+      await client.put(`${list(token)}/wishes/${wishId}/pledge`, pledge)
+    },
+    withdraw: async (token, wishId) => {
+      await beforeWrite()
+      await client.del(`${list(token)}/wishes/${wishId}/pledge`)
     },
     addComment: async (token, wishId, comment) => {
       await beforeWrite()

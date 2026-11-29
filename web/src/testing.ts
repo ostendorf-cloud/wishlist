@@ -11,7 +11,15 @@ import { vi, type Mock } from 'vitest'
 import { authKey, type Auth, type AuthState } from './api/auth'
 import { guestApiKey, type GuestApi } from './api/guest'
 import { ownerApiKey, type OwnerApi } from './api/owner'
-import type { GuestComment, GuestList, GuestWish, List, OwnerComment, Wish } from './api/types'
+import type {
+  GuestComment,
+  GuestList,
+  GuestPledge,
+  GuestWish,
+  List,
+  OwnerComment,
+  Wish,
+} from './api/types'
 import App from './App.vue'
 import { createAppI18n } from './i18n'
 import { localeOfPath } from './legal/site'
@@ -143,8 +151,14 @@ export function aGuestWish(overrides: Partial<GuestWish> = {}): GuestWish {
     open: 1,
     mine: false,
     comments: [],
+    pledged_cents: 0,
+    pledges: [],
     ...overrides,
   }
+}
+
+export function aGuestPledge(overrides: Partial<GuestPledge> = {}): GuestPledge {
+  return { name: 'Carol', amount_cents: 2500, mine: false, ...overrides }
 }
 
 export function aGuestComment(overrides: Partial<GuestComment> = {}): GuestComment {
@@ -167,6 +181,8 @@ export function fakeGuestApi(
     list: vi.fn(overrides.list ?? (() => Promise.resolve(aGuestList()))),
     reserve: vi.fn(overrides.reserve ?? (() => Promise.resolve())),
     release: vi.fn(overrides.release ?? (() => Promise.resolve())),
+    pledge: vi.fn(overrides.pledge ?? (() => Promise.resolve())),
+    withdraw: vi.fn(overrides.withdraw ?? (() => Promise.resolve())),
     addComment: vi.fn(overrides.addComment ?? (() => Promise.resolve())),
     deleteComment: vi.fn(overrides.deleteComment ?? (() => Promise.resolve())),
   }

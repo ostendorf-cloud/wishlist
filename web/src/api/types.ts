@@ -165,6 +165,25 @@ export interface GuestWish {
   mine: boolean
   /** The messages of the guests on this wish, oldest first. */
   comments: GuestComment[]
+  /** The sum of the pledges of a group gift in cents, 0 for any other wish. */
+  pledged_cents: number
+  /** What the guests pledged to a group gift, oldest first. Empty for any other wish. */
+  pledges: GuestPledge[]
+}
+
+/** One guest's share of a group gift. It carries no key and no id. */
+export interface GuestPledge {
+  /** The name its guest chose, or empty. */
+  name: string
+  amount_cents: number
+  /** Whether this guest made it, the only one they may change or withdraw. */
+  mine: boolean
+}
+
+/** What a guest sends to pledge to a group gift. The amount is whole cents, at least 1. */
+export interface GuestPledgeRequest {
+  amount_cents: number
+  name: string
 }
 
 /** A message on a wish: a guest's comment, or the owner's answer to one of this guest. */
@@ -188,7 +207,7 @@ export interface GuestCommentRequest {
 }
 
 /** The fields of a guest write a server error can name. */
-export type GuestField = 'quantity' | 'body' | 'author'
+export type GuestField = 'quantity' | 'body' | 'author' | 'amount_cents' | 'name'
 
 export type Direction = 'up' | 'down'
 

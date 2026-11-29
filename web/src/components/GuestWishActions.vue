@@ -13,8 +13,15 @@ import {
 import { computed, ref } from 'vue'
 
 import { useGuestApi } from '../api/guest'
-import type { GuestWish } from '../api/types'
-import { describeGuestFailure, formatDate, type GuestFailure } from '../format'
+import type { GuestField, GuestWish } from '../api/types'
+import {
+  centsToInput,
+  describeGuestFailure,
+  formatDate,
+  formatPrice,
+  inputToCents,
+  type GuestFailure,
+} from '../format'
 import { useText, type MessageKey } from '../i18n'
 
 // What a guest can do with one wish: take it, give it back, read and write
@@ -34,12 +41,52 @@ const quantity = ref('1')
 const body = ref('')
 const author = ref('')
 
+// The own pledge of a group gift, if any. The form starts with it, so a change
+// is an edit of what the guest sees.
+const own = computed(() => props.wish.pledges.find((pledge) => pledge.mine))
+const amount = ref(own.value ? centsToInput(own.value.amount_cents) : '')
+const pledgeName = ref(own.value?.name ?? '')
+
 const takeable = computed(() => props.reserveOpen && !props.wish.group_gift)
+const pledgeable = computed(() => props.reserveOpen && props.wish.group_gift)
+
+function money(cents: number): string {
+  return formatPrice(cents, props.wish.currency, locale.value)
+}
+
+// How far the pledges, with the amount typed in place of the own one, pass the
+// price. A group gift without a price has no target, so nothing is over.
+function overBy(sum: number): number {
+  const target = props.wish.price_cents
+  return target !== null && sum > target ? sum - target : 0
+}
+
+const summary = computed(() => {
+  const pledged = money(props.wish.pledged_cents)
+  const target = props.wish.price_cents
+  return target === null
+    ? t('guest.pledgeSummaryNoTarget', { pledged })
+    : t('guest.pledgeSummary', { pledged, target: money(target) })
+})
+
+// The notice shows before the guest sends: what the typed amount would add up
+// to, else what the pledges add up to now. It never blocks the pledge.
+const overNotice = computed(() => {
+  const typed = inputToCents(amount.value)
+  if (typeof typed === 'number' && typed > 0) {
+    const over = overBy(props.wish.pledged_cents - (own.value?.amount_cents ?? 0) + typed)
+    if (over > 0) {
+      return t('guest.pledgeOverTyped', { over: money(over) })
+    }
+  }
+  const over = overBy(props.wish.pledged_cents)
+  return over > 0 ? t('guest.pledgeOver', { over: money(over) }) : ''
+})
 // Everything is taken by somebody else: nothing is left to take.
 const allTaken = computed(() => props.wish.open === 0 && !props.wish.mine)
 const askQuantity = computed(() => props.wish.quantity > 1)
 
-function fieldError(field: 'quantity' | 'body' | 'author'): string | undefined {
+function fieldError(field: GuestField): string | undefined {
   const key = failure.value?.fields[field]
   return key ? t(key) : undefined
 }
@@ -86,6 +133,28 @@ async function release(): Promise<void> {
   await run(() => api.release(props.token, props.wish.id), 'guest.releasedToast')
 }
 
+async function pledge(): Promise<void> {
+  const cents = inputToCents(amount.value)
+  await run(
+    // Text that is no amount, and an empty field, go as 0, which the server
+    // refuses with a field error, the same way for every kind of mistake.
+    () =>
+      api.pledge(props.token, props.wish.id, {
+        amount_cents: typeof cents === 'number' ? cents : 0,
+        name: pledgeName.value,
+      }),
+    'guest.pledgedToast',
+  )
+}
+
+async function withdraw(): Promise<void> {
+  const ok = await run(() => api.withdraw(props.token, props.wish.id), 'guest.withdrawnToast')
+  if (ok) {
+    amount.value = ''
+    pledgeName.value = ''
+  }
+}
+
 async function send(): Promise<void> {
   const ok = await run(
     () => api.addComment(props.token, props.wish.id, { body: body.value, author: author.value }),
@@ -112,8 +181,7 @@ function day(createdAt: string): string {
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-col gap-2">
-      <p v-if="wish.group_gift" class="text-text-muted">{{ t('guest.groupGiftNote') }}</p>
-      <p v-else-if="allTaken" class="text-text-muted">{{ t('guest.takenNote') }}</p>
+      <p v-if="!wish.group_gift && allTaken" class="text-text-muted">{{ t('guest.takenNote') }}</p>
 
       <div v-if="takeable && (wish.mine || !allTaken)" class="flex flex-wrap items-end gap-2">
         <GovueField v-if="askQuantity" :label="t('guest.quantity')" :error="fieldError('quantity')">
@@ -136,6 +204,55 @@ function day(createdAt: string): string {
         {{ t('guest.actionFailed') }}: {{ t(failure.messageKey) }}
       </p>
     </div>
+
+    <section
+      v-if="wish.group_gift"
+      class="flex flex-col gap-3"
+      :aria-label="t('guest.pledgesHeading')"
+    >
+      <h3 class="text-lg font-semibold">{{ t('guest.pledgesHeading') }}</h3>
+      <p class="font-medium">{{ summary }}</p>
+      <p v-if="overNotice" role="status" class="text-warning-text">{{ overNotice }}</p>
+
+      <p v-if="wish.pledges.length === 0" class="text-text-muted">{{ t('guest.noPledges') }}</p>
+      <ul v-else class="flex flex-col gap-1">
+        <li
+          v-for="(entry, index) in wish.pledges"
+          :key="index"
+          class="flex flex-wrap items-center gap-2"
+        >
+          <span class="font-medium text-text">{{ writer(entry.name) }}</span>
+          <GovueBadge v-if="entry.mine" kind="info">{{ t('guest.you') }}</GovueBadge>
+          <span class="text-text-muted">{{ money(entry.amount_cents) }}</span>
+        </li>
+      </ul>
+
+      <form v-if="pledgeable" class="flex flex-col gap-3" @submit.prevent="pledge">
+        <GovueField
+          :label="t('guest.pledgeAmount')"
+          :hint="t('guest.pledgeAmountHint')"
+          :error="fieldError('amount_cents')"
+        >
+          <GovueInput v-model="amount" inputmode="decimal" />
+        </GovueField>
+        <GovueField
+          :label="`${t('guest.pledgeName')} (${t('common.optional')})`"
+          :hint="t('guest.pledgeNameHint')"
+          :error="fieldError('name')"
+        >
+          <GovueInput v-model="pledgeName" autocomplete="nickname" />
+        </GovueField>
+        <div class="flex flex-wrap gap-2">
+          <GovueButton type="submit" variant="primary" :loading="busy">
+            {{ own ? t('guest.pledgeChange') : t('guest.pledgeSend') }}
+          </GovueButton>
+        </div>
+      </form>
+      <!-- Withdrawing stays possible on a closed list: it only gives back. -->
+      <div v-if="own">
+        <GovueButton :loading="busy" @click="withdraw">{{ t('guest.pledgeWithdraw') }}</GovueButton>
+      </div>
+    </section>
 
     <section class="flex flex-col gap-3" :aria-label="t('guest.commentsHeading')">
       <h3 class="text-lg font-semibold">{{ t('guest.commentsHeading') }}</h3>

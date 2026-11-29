@@ -146,7 +146,25 @@ export const de: Catalogue = {
     release: 'Wieder freigeben',
     change: 'Anzahl ändern',
     quantity: 'Wie viele übernimmst du?',
-    groupGiftNote: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+    pledgesHeading: 'Beiträge',
+    noPledges: 'Noch niemand hat sich beteiligt.',
+    pledgeSummary: '{pledged} von {target} zugesagt',
+    pledgeSummaryNoTarget: '{pledged} zugesagt',
+    pledgeNameFor: '{name} hat {amount} zugesagt',
+    pledgeAmount: 'Dein Betrag',
+    pledgeAmountHint: 'Zum Beispiel 25,00. Du kannst ihn später ändern oder zurücknehmen.',
+    pledgeName: 'Dein Name',
+    pledgeNameHint:
+      'Andere Gäste sehen deinen Namen und deinen Betrag. Lass den Namen leer, um anonym zu bleiben. Die Besitzerin oder der Besitzer sieht nichts davon.',
+    pledgeSend: 'Beteiligen',
+    pledgeChange: 'Meinen Betrag ändern',
+    pledgeWithdraw: 'Meinen Beitrag zurücknehmen',
+    pledgedToast: 'Beitrag gespeichert',
+    withdrawnToast: 'Beitrag zurückgenommen',
+    pledgeOver:
+      'Die Beiträge liegen zusammen {over} über dem Preis. Das ist erlaubt, die Beträge bleiben wie sie sind.',
+    pledgeOverTyped:
+      'Mit diesem Betrag liegen die Beiträge zusammen {over} über dem Preis. Das ist erlaubt.',
     takenNote: 'Jemand hat diesen Wunsch ganz übernommen.',
     reservedToast: 'Wunsch übernommen',
     releasedToast: 'Wunsch freigegeben',
@@ -173,7 +191,10 @@ export const de: Catalogue = {
     reasons: {
       taken: 'Jemand anderes hat diesen Wunsch in der Zwischenzeit übernommen.',
       closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
-      group_gift: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+      group_gift:
+        'Ein gemeinsames Geschenk wird nicht übernommen, du beteiligst dich mit einem Betrag.',
+      not_group_gift:
+        'Dieser Wunsch ist kein gemeinsames Geschenk, deshalb nimmt er keinen Betrag an.',
       comment_limit:
         'Du hast schon viele Kommentare auf dieser Liste geschrieben. Versuche es später noch einmal.',
     },
