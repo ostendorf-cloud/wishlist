@@ -12,6 +12,6 @@
     "unsupported_media_type"
   ],
   "fields": ["invalid", "required", "too_long"],
-  "conflicts": ["closed", "comment_limit", "group_gift", "taken"],
+  "conflicts": ["closed", "comment_limit", "group_gift", "not_group_gift", "taken"],
   "previews": ["failed", "not_a_page", "nothing_found", "status", "timeout", "unreachable"]
 }

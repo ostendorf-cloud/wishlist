@@ -25,6 +25,9 @@ const (
 	maxCommentLen = 2000
 	maxAuthorLen  = 60
 
+	// maxPledgeCents is as high as the owner may price a wish.
+	maxPledgeCents = 1_000_000_000
+
 	// A guest may write commentLimit comments on one list within commentWindow.
 	// The owner reviews the number, see AGENTS.md.
 	commentLimit  = 20
@@ -38,9 +41,12 @@ const (
 	codeTooLong  = "too_long"
 	codeInvalid  = "invalid"
 
-	reasonTaken     = "taken"
-	reasonClosed    = "closed"
+	reasonTaken  = "taken"
+	reasonClosed = "closed"
+	// reasonGroupGift: a group gift is not taken, it is pledged to.
 	reasonGroupGift = "group_gift"
+	// reasonNotGroupGift: a pledge names a wish that is not a group gift.
+	reasonNotGroupGift = "not_group_gift"
 
 	// reasonCommentLimit: the guest wrote commentLimit comments on this list
 	// within commentWindow already.
@@ -50,6 +56,13 @@ const (
 // ReserveRequest is the body of a reservation. An absent quantity is one.
 type ReserveRequest struct {
 	Quantity *int `json:"quantity"`
+}
+
+// PledgeRequest is the body of a pledge. AmountCents is whole cents, at least 1.
+// Name is what the guest chose to show next to the amount, and may be empty.
+type PledgeRequest struct {
+	AmountCents *int64 `json:"amount_cents"`
+	Name        string `json:"name"`
 }
 
 // CommentRequest is the body of a comment. Author is the name the guest chose
@@ -87,7 +100,7 @@ func (a *API) reserve(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return a.fail(err)
 	}
-	// Several guests sharing one present need the pledge flow, which is not built.
+	// Several guests sharing one present pledge an amount instead, see pledge.
 	if wish.GroupGift {
 		return conflict(reasonGroupGift)
 	}
@@ -115,6 +128,62 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) error {
 	}
 	key, _ := a.recognise(r)
 	if err := a.store.Release(r.Context(), list.ID, wishID, keyHash(key)); err != nil {
+		return a.fail(err)
+	}
+	a.remember(w, key)
+	api.NoContent(w)
+	return nil
+}
+
+// pledge sets what the guest pays towards a group gift. A repeat sets it again:
+// the store keeps one row per guest and wish. The sum of the pledges is never
+// checked against the price, a pledge above the open rest is allowed and the
+// page says so. The name is shown to the other guests, see Pledge in response.go.
+func (a *API) pledge(w http.ResponseWriter, r *http.Request) error {
+	list, err := a.enter(r)
+	if err != nil {
+		return err
+	}
+	wishID, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	var req PledgeRequest
+	if err := decode(r, &req); err != nil {
+		return err
+	}
+	name := strings.TrimSpace(req.Name)
+	switch {
+	case req.AmountCents == nil:
+		return invalid("amount_cents", codeRequired)
+	case *req.AmountCents < 1 || *req.AmountCents > maxPledgeCents:
+		return invalid("amount_cents", codeInvalid)
+	case utf8.RuneCountInString(name) > maxAuthorLen:
+		return invalid("name", codeTooLong)
+	}
+
+	key, _ := a.recognise(r)
+	if err := a.store.Pledge(r.Context(), list.ID, wishID, keyHash(key), name, *req.AmountCents); err != nil {
+		return a.fail(err)
+	}
+	a.remember(w, key)
+	api.NoContent(w)
+	return nil
+}
+
+// withdraw takes the guest's own pledge back. Somebody else's, a missing one and
+// a wish that is no group gift are one answer.
+func (a *API) withdraw(w http.ResponseWriter, r *http.Request) error {
+	list, err := a.enter(r)
+	if err != nil {
+		return err
+	}
+	wishID, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	key, _ := a.recognise(r)
+	if err := a.store.Withdraw(r.Context(), list.ID, wishID, keyHash(key)); err != nil {
 		return a.fail(err)
 	}
 	a.remember(w, key)
@@ -201,8 +270,12 @@ func (a *API) fail(err error) error {
 		return conflict(reasonClosed)
 	case errors.Is(err, store.ErrTaken):
 		return conflict(reasonTaken)
+	case errors.Is(err, store.ErrNotGroupGift):
+		return conflict(reasonNotGroupGift)
 	case errors.Is(err, store.ErrInvalidQuantity):
 		return invalid("quantity", codeInvalid)
+	case errors.Is(err, store.ErrInvalidAmount):
+		return invalid("amount_cents", codeInvalid)
 	}
 	return err
 }

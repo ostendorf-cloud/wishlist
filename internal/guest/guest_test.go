@@ -37,6 +37,9 @@ type fakeStore struct {
 	// held is what guests took through Reserve: wish id, then key hash, to the
 	// quantity. It adds to the TakenQuantity the fixture wishes carry.
 	held map[int64]map[string]int
+	// pledges is what guests paid towards group gifts through Pledge, in the
+	// order they came.
+	pledges []fakePledge
 	// thread is every comment, with the key hash of its writer.
 	thread  []store.Comment
 	writers []string
@@ -46,6 +49,65 @@ type fakeStore struct {
 	writes int
 	// window is the window of the last CountGuestComments call.
 	window time.Duration
+}
+
+// fakePledge is one row of the pledges the fake holds.
+type fakePledge struct {
+	wishID int64
+	key    string
+	name   string
+	cents  int64
+}
+
+// Pledge keeps the rules of the real one: an open list, a group gift on it, an
+// amount of at least one cent, and one row per guest and wish.
+func (f *fakeStore) Pledge(_ context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error {
+	f.writes++
+	list, ok := f.listByID(listID)
+	if !ok {
+		return store.ErrNotFound
+	}
+	var wish *store.GuestWish
+	for i := range f.wishes {
+		if f.wishes[i].ID == wishID && f.wishes[i].ListID == listID {
+			wish = &f.wishes[i]
+		}
+	}
+	if wish == nil {
+		return store.ErrNotFound
+	}
+	if !list.ReserveOpen {
+		return store.ErrClosed
+	}
+	if !wish.GroupGift {
+		return store.ErrNotGroupGift
+	}
+	if amountCents < 1 {
+		return store.ErrInvalidAmount
+	}
+	for i, p := range f.pledges {
+		if p.wishID == wishID && p.key == guestKey {
+			f.pledges[i].name, f.pledges[i].cents = guestName, amountCents
+			return nil
+		}
+	}
+	f.pledges = append(f.pledges, fakePledge{wishID: wishID, key: guestKey, name: guestName, cents: amountCents})
+	return nil
+}
+
+func (f *fakeStore) Withdraw(_ context.Context, listID, wishID int64, guestKey string) error {
+	f.writes++
+	for i, p := range f.pledges {
+		if p.wishID == wishID && p.key == guestKey && f.onList(listID, wishID) {
+			f.pledges = slices.Delete(f.pledges, i, i+1)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (f *fakeStore) onList(listID, wishID int64) bool {
+	return slices.ContainsFunc(f.wishes, func(w store.GuestWish) bool { return w.ID == wishID && w.ListID == listID })
 }
 
 func (f *fakeStore) listByID(id int64) (store.GuestList, bool) {
@@ -179,6 +241,19 @@ func (f *fakeStore) GuestWishes(_ context.Context, listID int64, guestKey string
 			out[i].TakenQuantity += n
 			if key == guestKey {
 				out[i].Mine = &store.Reservation{WishID: out[i].ID, Quantity: n}
+			}
+		}
+		for _, p := range f.pledges {
+			if p.wishID != out[i].ID {
+				continue
+			}
+			cents := p.cents
+			mine := p.key == guestKey
+			out[i].Reservations = append(slices.Clone(out[i].Reservations),
+				store.Reservation{WishID: p.wishID, GuestName: p.name, Quantity: 1, AmountCents: &cents, Mine: mine})
+			out[i].PledgedCents += cents
+			if mine {
+				out[i].Mine = &store.Reservation{WishID: p.wishID, Quantity: 1, AmountCents: &cents, Mine: true}
 			}
 		}
 	}
@@ -604,7 +679,7 @@ func TestTheAnswerHasExactlyTheseFields(t *testing.T) {
 	if err := json.Unmarshal(top["wishes"], &wishes); err != nil {
 		t.Fatal(err)
 	}
-	wantWish := []string{"comments", "currency", "description", "group_gift", "has_picture", "id", "mine", "open", "price_cents", "priority", "quantity", "shop", "title", "url"}
+	wantWish := []string{"comments", "currency", "description", "group_gift", "has_picture", "id", "mine", "open", "pledged_cents", "pledges", "price_cents", "priority", "quantity", "shop", "title", "url"}
 	if got := sortedKeys(wishes[0]); !slices.Equal(got, wantWish) {
 		t.Errorf("wish keys = %v, want %v", got, wantWish)
 	}

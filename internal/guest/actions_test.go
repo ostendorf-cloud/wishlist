@@ -144,6 +144,10 @@ func (failingStore) Reserve(context.Context, int64, int64, string, string, strin
 	return errors.New("connection refused to 10.0.0.5")
 }
 
+func (failingStore) Pledge(context.Context, int64, int64, string, string, int64) error {
+	return errors.New("connection refused to 10.0.0.5")
+}
+
 func TestAGuestReservesAFreeWishAndASecondGuestSeesItTaken(t *testing.T) {
 	w := newWorld(t, false)
 	alice, bob := w.visit(), w.visit()
@@ -270,7 +274,7 @@ func TestAClosedListTakesNoReservation(t *testing.T) {
 	noCookie(t, rec)
 }
 
-func TestAGroupGiftIsRefusedUntilThePledgeFlowExists(t *testing.T) {
+func TestAGroupGiftIsPledgedToAndNeverReserved(t *testing.T) {
 	w := newWorld(t, false)
 	w.store.wishes[1].GroupGift = true
 	rec := w.visit().reserve(book, `{}`)
@@ -535,6 +539,9 @@ func TestEveryWriteRefusesABadTokenLikeTheListDoes(t *testing.T) {
 		{http.MethodDelete, "/wishes/2/reservation", ``},
 		{http.MethodPost, "/wishes/2/comments", `{"body":"x"}`},
 		{http.MethodPost, "/wishes/2/comments", `{"body":""}`},
+		{http.MethodPut, "/wishes/2/pledge", `{"amount_cents":500}`},
+		{http.MethodPut, "/wishes/2/pledge", `not json`},
+		{http.MethodDelete, "/wishes/2/pledge", ``},
 		{http.MethodDelete, "/comments/" + strconv.FormatInt(cid, 10), ``},
 	}
 	tokens := []struct {
@@ -661,6 +668,9 @@ func TestOtherMethodsOnTheWritePathsAreNotAllowed(t *testing.T) {
 		{http.MethodGet, "/wishes/2/reservation"},
 		{http.MethodPost, "/wishes/2/reservation"},
 		{http.MethodPatch, "/wishes/2/reservation"},
+		{http.MethodGet, "/wishes/2/pledge"},
+		{http.MethodPost, "/wishes/2/pledge"},
+		{http.MethodPatch, "/wishes/2/pledge"},
 		{http.MethodGet, "/wishes/2/comments"},
 		{http.MethodPut, "/wishes/2/comments"},
 		{http.MethodGet, "/comments/1"},

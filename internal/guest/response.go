@@ -50,8 +50,23 @@ type Wish struct {
 	Open int `json:"open"`
 	// Mine says whether this guest holds a part of the wish.
 	Mine bool `json:"mine"`
+	// PledgedCents is the sum of the pledges on a group gift, 0 on any other
+	// wish. It may be above the price: a pledge above the open rest is allowed.
+	PledgedCents int64 `json:"pledged_cents"`
+	// Pledges are the pledges on a group gift, oldest first, with the names the
+	// guests chose. Empty on any other wish.
+	Pledges []Pledge `json:"pledges"`
 	// Comments are the messages of the guests on this wish, oldest first.
 	Comments []Comment `json:"comments"`
+}
+
+// Pledge is what a guest pays towards a group gift. Name is what the guest chose
+// to show, or empty. Mine marks the pledge of this guest, the only one they may
+// change. No id and no key: nothing names a pledge to another guest.
+type Pledge struct {
+	Name        string `json:"name"`
+	AmountCents int64  `json:"amount_cents"`
+	Mine        bool   `json:"mine"`
 }
 
 // Comment is a message on a wish. Author is the name its writer chose, or
@@ -93,6 +108,15 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int6
 				CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
 			})
 		}
+		pledges := make([]Pledge, 0, len(w.Reservations))
+		if w.GroupGift {
+			for _, r := range w.Reservations {
+				if r.AmountCents == nil {
+					continue
+				}
+				pledges = append(pledges, Pledge{Name: r.GuestName, AmountCents: *r.AmountCents, Mine: r.Mine})
+			}
+		}
 		out.Wishes = append(out.Wishes, Wish{
 			ID:          w.ID,
 			Title:       w.Title,
@@ -108,6 +132,9 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int6
 			Open:        w.Open(),
 			Mine:        w.Mine != nil,
 			Comments:    thread,
+
+			PledgedCents: w.PledgedCents,
+			Pledges:      pledges,
 		})
 	}
 	return out
