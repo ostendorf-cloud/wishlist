@@ -742,11 +742,13 @@ import { OPERATOR, STORAGE } from './operator'
           gelöscht.
         </p>
         <p>
-          Der Server zeichnet jeden Aufruf des Tokens auf: den Zeitpunkt, das Token, den Namen des
-          Werkzeugs (etwa add_item), die Nummer der betroffenen Liste oder des Wunsches und das
-          Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Die Aufzeichnung enthält keine
-          IP-Adresse und keinen Inhalt eines Wunsches. Sie dient dazu nachzuvollziehen, was das
-          Token getan hat, wird in der App nicht angezeigt und nicht an Dritte weitergegeben.
+          Der Server zeichnet jeden Werkzeugaufruf eines gültigen Tokens auf: den Zeitpunkt, das
+          Token, den Namen des Werkzeugs (etwa add_item), die Nummer der betroffenen Liste oder des
+          Wunsches und das Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Eine Anfrage mit
+          einem widerrufenen oder abgelaufenen Token wird abgewiesen, bevor ein Werkzeug läuft, und
+          hinterlässt keine solche Aufzeichnung. Die Aufzeichnung enthält keine IP-Adresse und
+          keinen Inhalt eines Wunsches. Sie dient dazu nachzuvollziehen, was das Token getan hat,
+          wird in der App nicht angezeigt und nicht an Dritte weitergegeben.
         </p>
         <p>
           Zum Schutz des Zugangs zählt der Server die Aufrufe je Token (höchstens 60 pro Minute) und

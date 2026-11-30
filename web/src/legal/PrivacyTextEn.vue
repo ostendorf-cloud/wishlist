@@ -704,10 +704,12 @@ import { OPERATOR, STORAGE } from './operator'
           Deleting your account deletes them with it.
         </p>
         <p>
-          The server records every call of the token: the time, the token, the name of the tool
-          (such as add_item), the number of the list or wish concerned and the outcome (done,
-          refused or failed). The record holds no IP address and no content of a wish. It serves to
-          trace what the token did, is not shown in the app and is not passed on to third parties.
+          The server records every tool call of a valid token: the time, the token, the name of the
+          tool (such as add_item), the number of the list or wish concerned and the outcome (done,
+          refused or failed). A request with a revoked or expired token is refused before any tool
+          runs and leaves no such record. The record holds no IP address and no content of a wish.
+          It serves to trace what the token did, is not shown in the app and is not passed on to
+          third parties.
         </p>
         <p>
           To protect the endpoint, the server counts calls per token (at most 60 per minute) and

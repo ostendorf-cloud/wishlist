@@ -27,7 +27,9 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   SDK hands a tool, so the owner comes from the token only.
 - The adapter refuses what the SDK would take but this server must not: a batch and
   `subscriptions/listen`. It also caps the body at 64 KiB. A new protocol method that opens a
-  stream or fans one request out into many needs a refusal there.
+  stream or fans one request out into many needs a refusal there. The adapter reads the method
+  with the SDK's own decoder (`jsonrpc.DecodeMessage`), never with `encoding/json`, so both read
+  the same method from one body. `TestTheAdapterAndTheSDKReadTheMethodTheSameWay` holds that.
 - Never add protocol details to another file.
 
 ## Rules that keep the owner blind (ADR 0001)
@@ -47,9 +49,13 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
 
 ## Audit and limits
 
-- Every call that names a tool writes one `mcp_audit` row: token id, tool, subject id, outcome.
-  A change writes it in the transaction of the change (`CreateWishAudited` and its siblings), so
-  a change that cannot be recorded does not happen. No client address, no wish content.
+- Every tool call of a valid token writes one `mcp_audit` row: token id, tool, subject id,
+  outcome. A change writes it in the transaction of the change (`CreateWishAudited` and its
+  siblings), so a change that cannot be recorded does not happen. No client address, no wish
+  content.
+- A revoked or expired token is refused by govue's `mcpauth` guard before `invoke`, and the guard
+  has no audit hook. That attempt leaves no row. Only the in memory failed attempt budget sees
+  it. A govue hook for authentication failures would close the gap.
 - Limits are constants in `mcp.go`: 60 calls per minute per token, 10 failed attempts per 15
   minutes per client address. A body over 64 KiB is refused with 413.
 - Moving a limit or adding a stored field changes the privacy text in the same commit:

@@ -31,8 +31,10 @@ five tools run through the owner side of the store only.
   expiry, 90 days by default. Mint and revoke are owner API routes under the session.
 - The guard is govue's `mcpauth` (v0.13.0). The endpoint reaches the store through `OwnerStore`
   and `MCPTokenStore` only. The owner id of a call is the owner id of the token. No tool takes one.
-- Every call writes one `mcp_audit` row: token id, tool, id of the list or wish, outcome. A
-  change writes its row in the transaction of the change. The row holds no client address.
+- Every tool call of a valid token writes one `mcp_audit` row: token id, tool, id of the list or
+  wish, outcome. A change writes its row in the transaction of the change. The row holds no
+  client address. A request with an unknown, revoked or expired token never reaches a tool and
+  writes no row.
 - Limits are constants: 60 calls per minute per token, and 10 failed attempts per 15 minutes
   per client address. A request body is capped at 64 KiB.
 - The protocol handler sits behind one seam: `Server.describe` and `Server.invoke`. One file,
@@ -47,7 +49,8 @@ five tools run through the owner side of the store only.
     protocol version or one before 2025-06-18, and a batch would turn one counted request into
     many calls.
   - A `subscriptions/listen` request is refused with 400. Protocol 2026-07-28 answers it with a
-    stream that stays open.
+    stream that stays open. The adapter reads the method with the SDK's own decoder, so both
+    read the same method from one body.
   - The body is read once up to 64 KiB and answered with 413 above that. The SDK has the same
     cap as an option and is given it too.
   - A call to a name that is not a tool of the token's scope goes through `invoke`, so it gets
@@ -70,6 +73,10 @@ five tools run through the owner side of the store only.
 - Negative: no client address in the audit. An abusive address cannot be named from the table.
   This is an assumption for the owner to confirm. The address stays in the access log and in the
   failed attempt budget, which keeps it in memory only. The privacy text does not change.
+- Negative: an attempt with a revoked or expired token leaves no audit row. govue's `mcpauth`
+  (v0.13.0) refuses it in the guard before `invoke` runs, and the guard has no audit hook. Only
+  the failed attempt budget, which lives in memory, sees it. A hook for authentication failures
+  in govue would close the gap.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
   and is pruned only with its token, 90 days after revocation.

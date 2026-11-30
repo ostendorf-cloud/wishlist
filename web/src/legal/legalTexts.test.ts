@@ -235,6 +235,8 @@ describe('the privacy policy', () => {
       [
         'den SHA-256-Wert des Tokens, nie das Token selbst',
         'Der Assistent sieht keine Reservierungen, Beteiligungen, Kommentare oder Namen von Gästen.',
+        'jeden Werkzeugaufruf eines gültigen Tokens auf',
+        'mit einem widerrufenen oder abgelaufenen Token wird abgewiesen',
         'Die Aufzeichnung enthält keine IP-Adresse und keinen Inhalt eines Wunsches.',
         'je Token (höchstens 60 pro Minute)',
         'je IP-Adresse (höchstens 10 in 15 Minuten)',
@@ -246,6 +248,8 @@ describe('the privacy policy', () => {
       [
         'the SHA-256 value of the token, never the token itself',
         'The assistant cannot see reservations, contributions, comments or the names of guests.',
+        'every tool call of a valid token',
+        'A request with a revoked or expired token is refused before any tool runs',
         'The record holds no IP address and no content of a wish.',
         'per token (at most 60 per minute)',
         'per IP address (at most 10 in 15 minutes)',
