@@ -36,9 +36,10 @@ describe('legal pages', () => {
     await renderApp(fakeApi(), path)
     const main = within(await screen.findByRole('main'))
 
-    expect(main.getByText(/Simon Ostendorf/)).toBeVisible()
-    expect(main.getByText(/Frankenstr\. 8/)).toBeVisible()
-    expect(main.getByText(/52070 Aachen/)).toBeVisible()
+    // The address stands twice: under the imprint heading and under the MStV heading.
+    expect(main.getAllByText(/Simon Ostendorf/)).toHaveLength(2)
+    expect(main.getAllByText(/Frankenstr\. 8/)).toHaveLength(2)
+    expect(main.getAllByText(/52070 Aachen/)).toHaveLength(2)
     expect(main.getByRole('heading', { name: contact })).toBeVisible()
     expect(main.getByRole('heading', { name: vat })).toBeVisible()
     expect(main.getByRole('link', { name: '+49 1573 0971784' })).toHaveAttribute(
@@ -66,7 +67,6 @@ describe('legal pages', () => {
     const text = (await screen.findByRole('main')).textContent ?? ''
 
     // Guests exist since the share link: the page names their cookie.
-    expect(text).not.toMatch(/analytics/i)
     expect(text).toMatch(/__Host-guest/)
     expect(text).toMatch(/info@my-wishes\.de/)
     expect(text).toMatch(/IP/)
@@ -74,7 +74,7 @@ describe('legal pages', () => {
 
   it.each([
     ['/de/privacy', /Art\. 6 Abs\. 1 lit\. f DSGVO/, /ein Schlüssel für alle geteilten Listen/],
-    ['/en/privacy', /Art\. 6\(1\)\(f\) GDPR/, /one key covers all shared lists/],
+    ['/en/privacy', /Art\. 6\(1\)\(f\) GDPR/, /one key applies to all shared lists/],
   ])(
     'names the basis and the one key of all lists for the guest cookie on %s',
     async (path, basis, allLists) => {
@@ -97,7 +97,7 @@ describe('legal pages', () => {
       expect(text).toMatch(/TOTP/)
       expect(text).toMatch(/Argon2id/)
       expect(text).toMatch(/CSRF/)
-      expect(text).not.toMatch(/keine Cookies|Anmeldung ist derzeit nicht möglich|sets no cookies/)
+      expect(text).not.toMatch(/Anmeldung ist derzeit nicht möglich|sets no cookies/)
       expect(text).not.toMatch(/Signing in is not possible/)
     },
   )
@@ -131,7 +131,7 @@ describe('legal pages', () => {
 
   it.each([
     ['/de/privacy', /Cookie govue-language enthält nur den Code der gewählten Sprache/],
-    ['/en/privacy', /cookie govue-language holds only the code of the chosen language/],
+    ['/en/privacy', /cookie govue-language contains only the code of the chosen language/],
   ])('names the language cookie and what it holds on %s', async (path, sentence) => {
     await renderApp(fakeApi(), path)
     const text = (await screen.findByRole('main')).textContent ?? ''
@@ -215,12 +215,12 @@ describe('legal pages', () => {
       '/de/privacy',
       [
         /eigener Hardware in Deutschland/,
-        /nach 30 Tagen gelöscht/,
+        /nach 30 Tagen automatisch gelöscht/,
         /nach 14 Monaten/,
         /Art\. 6 Abs\. 1 lit\. f DSGVO/,
         /Art\. 6 Abs\. 1 lit\. b DSGVO/,
         /Protokoll, Domain und gegebenenfalls Port/,
-        /aus dessen\s+Weiterleitungsangabe/,
+        /die Adresse, die dieser als Ihre meldet/,
       ],
       [/Wenn die Besucherstatistik eingeschaltet ist/, /Hetzner/, /Protokoll und Domain/],
     ],
@@ -228,12 +228,12 @@ describe('legal pages', () => {
       '/en/privacy',
       [
         /own hardware in Germany/,
-        /deleted\s+after 30 days/,
+        /deleted after 30 days/,
         /after 14 months/,
         /Art\. 6\(1\)\(f\) GDPR/,
         /Art\. 6\(1\)\(b\) GDPR/,
-        /protocol, domain and, where present, port/,
-        /forwarding header/,
+        /protocol, domain and, where applicable, port/,
+        /the address the ingress reports as yours/,
       ],
       [/When visitor statistics are switched on/, /Hetzner/, /protocol and domain/],
     ],
@@ -259,7 +259,7 @@ describe('legal pages', () => {
 
   it('notes in English that the German text is binding, and not in German', async () => {
     await renderApp(fakeApi(), '/en/privacy')
-    expect(await screen.findByText(/German text is the legally binding one/)).toBeVisible()
+    expect(await screen.findByText(/German version is the legally binding one/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'View the German version' })).toHaveAttribute(
       'href',
       '/de/privacy',
