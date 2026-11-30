@@ -140,7 +140,7 @@ func wishOn(listID, id int64) store.GuestWish {
 // failingStore reserves nothing and fails like a database that went away.
 type failingStore struct{ *fakeStore }
 
-func (failingStore) Reserve(context.Context, int64, int64, string, string, string, int, *int64) error {
+func (failingStore) Reserve(context.Context, int64, int64, string, string, string, int) error {
 	return errors.New("connection refused to 10.0.0.5")
 }
 
@@ -270,19 +270,6 @@ func TestAClosedListTakesNoReservation(t *testing.T) {
 	}
 	if _, details := errorOf(t, rec); details["reason"] != reasonClosed {
 		t.Errorf("details = %v, want reason closed", details)
-	}
-	noCookie(t, rec)
-}
-
-func TestAGroupGiftIsPledgedToAndNeverReserved(t *testing.T) {
-	w := newWorld(t, false)
-	w.store.wishes[1].GroupGift = true
-	rec := w.visit().reserve(book, `{}`)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
-	}
-	if _, details := errorOf(t, rec); details["reason"] != reasonGroupGift {
-		t.Errorf("details = %v, want reason group_gift", details)
 	}
 	noCookie(t, rec)
 }
@@ -600,8 +587,10 @@ func TestTheOwnerCannotReserveOrCommentOnTheirOwnList(t *testing.T) {
 func TestAMalformedIDIsTheRefusalAndNeverReachesTheStore(t *testing.T) {
 	w := newWorld(t, false)
 	alice := w.visit()
-	writes := w.store.writes
 	want := alice.reserve(4242, `{}`)
+	// The reference answer reaches the store, which refuses the unknown wish.
+	// A malformed id must stop before that.
+	writes := w.store.writes
 	for _, id := range []string{"0", "-1", "abc", "1.5", "99999999999999999999", "%20"} {
 		rec := alice.do(http.MethodPut, w.path(w.token)+"/wishes/"+id+"/reservation", `{}`)
 		if rec.Code != http.StatusNotFound || rec.Body.String() != want.Body.String() {
@@ -612,8 +601,6 @@ func TestAMalformedIDIsTheRefusalAndNeverReachesTheStore(t *testing.T) {
 			t.Errorf("comment id %q = %d %q, want the refusal", id, rec.Code, rec.Body)
 		}
 	}
-	// The unknown wish of the reference answer stops at the lookup of the wish,
-	// so no write method ran.
 	if w.store.writes != writes {
 		t.Errorf("a malformed id reached the store: %d writes", w.store.writes-writes)
 	}

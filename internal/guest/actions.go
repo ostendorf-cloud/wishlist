@@ -40,10 +40,12 @@ const (
 
 	reasonTaken  = "taken"
 	reasonClosed = "closed"
-	// reasonGroupGift: a group gift is not taken, it is pledged to.
-	reasonGroupGift = "group_gift"
-	// reasonNotGroupGift: a pledge names a wish that is not a group gift.
-	reasonNotGroupGift = "not_group_gift"
+	// reasonHasPledge: somebody pledged money to the wish, so it cannot be taken
+	// in full.
+	reasonHasPledge = "has_pledge"
+	// reasonHasReservation: somebody took the wish in full, so no money can be
+	// pledged to it.
+	reasonHasReservation = "has_reservation"
 
 	// reasonCommentLimit: the guest wrote commentLimit comments on this list
 	// within commentWindow already.
@@ -93,17 +95,10 @@ func (a *API) reserve(w http.ResponseWriter, r *http.Request) error {
 		return invalid("quantity", codeInvalid)
 	}
 
-	wish, err := a.store.WishOnList(r.Context(), list.ID, wishID)
-	if err != nil {
-		return a.fail(err)
-	}
-	// Several guests sharing one present pledge an amount instead, see pledge.
-	if wish.GroupGift {
-		return conflict(reasonGroupGift)
-	}
-
+	// The store checks that the wish is on the list and that nobody pledged to
+	// it: a pledge and a full reservation exclude each other, see pledge.
 	key, _ := a.recognise(r)
-	err = a.store.Reserve(r.Context(), list.ID, wishID, keyHash(key), "", store.StateReserved, quantity, nil)
+	err = a.store.Reserve(r.Context(), list.ID, wishID, keyHash(key), "", store.StateReserved, quantity)
 	if err != nil {
 		return a.fail(err)
 	}
@@ -132,10 +127,12 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// pledge sets what the guest pays towards a group gift. A repeat sets it again:
-// the store keeps one row per guest and wish. The sum of the pledges is never
-// checked against the price, a pledge above the open rest is allowed and the
-// page says so. The name is shown to the other guests, see Pledge in response.go.
+// pledge sets what the guest pays towards a wish. Any wish takes one. A repeat
+// sets it again: the store keeps one row per guest and wish. A wish that a guest
+// took in full takes no pledge, and a wish with a pledge cannot be taken, so
+// one wish never carries both. The sum of the pledges is never checked against
+// the price, a pledge above the open rest is allowed and the page says so. The
+// name is shown to the other guests, see Pledge in response.go.
 func (a *API) pledge(w http.ResponseWriter, r *http.Request) error {
 	list, err := a.enter(r)
 	if err != nil {
@@ -169,7 +166,7 @@ func (a *API) pledge(w http.ResponseWriter, r *http.Request) error {
 }
 
 // withdraw takes the guest's own pledge back. Somebody else's, a missing one and
-// a wish that is no group gift are one answer.
+// the guest's own full reservation are one answer.
 func (a *API) withdraw(w http.ResponseWriter, r *http.Request) error {
 	list, err := a.enter(r)
 	if err != nil {
@@ -267,8 +264,10 @@ func (a *API) fail(err error) error {
 		return conflict(reasonClosed)
 	case errors.Is(err, store.ErrTaken):
 		return conflict(reasonTaken)
-	case errors.Is(err, store.ErrNotGroupGift):
-		return conflict(reasonNotGroupGift)
+	case errors.Is(err, store.ErrHasPledge):
+		return conflict(reasonHasPledge)
+	case errors.Is(err, store.ErrHasReservation):
+		return conflict(reasonHasReservation)
 	case errors.Is(err, store.ErrInvalidQuantity):
 		return invalid("quantity", codeInvalid)
 	case errors.Is(err, store.ErrInvalidAmount):

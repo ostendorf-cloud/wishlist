@@ -3,7 +3,8 @@
 
 // Package guest is the HTTP API of a guest: whoever holds the share link of a
 // list. It reads the list and its wishes, takes and releases a wish, pledges to
-// and withdraws from a group gift, writes and deletes a comment, and recognises the guest again on a later visit.
+// and withdraws from a wish, writes and deletes a comment, and recognises the
+// guest again on a later visit.
 //
 // Three rules shape it, all of them kept honest by tests in this package.
 //
@@ -47,7 +48,7 @@ type Store interface {
 	ListByToken(ctx context.Context, token string) (store.GuestList, error)
 	WishOnList(ctx context.Context, listID, wishID int64) (store.Wish, error)
 	GuestWishes(ctx context.Context, listID int64, guestKey string) ([]store.GuestWish, error)
-	Reserve(ctx context.Context, listID, wishID int64, guestKey, guestName, state string, quantity int, amountCents *int64) error
+	Reserve(ctx context.Context, listID, wishID int64, guestKey, guestName, state string, quantity int) error
 	Release(ctx context.Context, listID, wishID int64, guestKey string) error
 	Pledge(ctx context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error
 	Withdraw(ctx context.Context, listID, wishID int64, guestKey string) error

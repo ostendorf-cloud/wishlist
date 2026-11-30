@@ -219,13 +219,13 @@ func TestEndpointsAnswerTheOwnerWhoOwnsTheRows(t *testing.T) {
 	t.Run("create, read, update, archive and delete a wish", func(t *testing.T) {
 		rec := w.do(t, call{
 			method: "POST", path: "/lists/" + id(w.aliceOther) + "/wishes", owner: alice,
-			body: `{"title":"Bike","url":"https://shop.example.invalid/bike","price_cents":19900,"priority":2,"quantity":2,"currency":"usd","group_gift":true}`,
+			body: `{"title":"Bike","url":"https://shop.example.invalid/bike","price_cents":19900,"priority":2,"quantity":2,"currency":"usd"}`,
 		})
 		if rec.Code != 201 {
 			t.Fatalf("create status = %d, body %s", rec.Code, rec.Body)
 		}
 		wish := decodeBody[dto.Wish](t, rec)
-		if wish.Currency != "USD" || wish.Priority != 2 || wish.Quantity != 2 || !wish.GroupGift ||
+		if wish.Currency != "USD" || wish.Priority != 2 || wish.Quantity != 2 ||
 			wish.PriceCents == nil || *wish.PriceCents != 19900 || wish.ListID != w.aliceOther {
 			t.Errorf("wish = %+v", wish)
 		}
@@ -485,6 +485,28 @@ func TestAWishCannotBeMovedToOrFromAForeignList(t *testing.T) {
 	}
 	if x, _ := w.fake.Wish(t.Context(), alice, w.aliceWish1); x.ListID != w.aliceList {
 		t.Error("the wish left its list")
+	}
+}
+
+// Any guest may pool money for any wish, so the owner no longer marks a wish as
+// a group gift. The field is gone from the request, and the strict body refuses
+// it like any other unknown one (owner decision 2026-11-30, issue 8).
+func TestTheRemovedGroupGiftFieldIsRefused(t *testing.T) {
+	w := newWorld(t)
+
+	rec := w.do(t, call{
+		method: "POST", path: "/lists/" + strconv.FormatInt(w.aliceList, 10) + "/wishes", owner: alice,
+		body: `{"title":"Bike","group_gift":true}`,
+	})
+	if rec.Code != 400 {
+		t.Errorf("create with group_gift = %d %s, want 400", rec.Code, rec.Body)
+	}
+	rec = w.do(t, call{
+		method: "PUT", path: "/wishes/" + strconv.FormatInt(w.aliceWish1, 10), owner: alice,
+		body: `{"title":"Bike","group_gift":false}`,
+	})
+	if rec.Code != 400 {
+		t.Errorf("update with group_gift = %d %s, want 400", rec.Code, rec.Body)
 	}
 }
 

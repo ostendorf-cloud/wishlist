@@ -77,7 +77,6 @@ type Wish struct {
 	ImageURL    string
 	Priority    int16
 	Quantity    int
-	GroupGift   bool
 	Position    int
 	Archived    bool
 	CreatedAt   time.Time
@@ -101,7 +100,6 @@ type WishInput struct {
 	Currency    string
 	Priority    int16
 	Quantity    int
-	GroupGift   bool
 }
 
 // Comment is one message on a wish.
@@ -142,12 +140,12 @@ func scanList(row pgx.Row, list *List) error {
 }
 
 const wishColumns = `id, list_id, title, description, url, shop, price_cents, currency,
-	image_key, image_url, priority, quantity, group_gift, position, archived,
+	image_key, image_url, priority, quantity, position, archived,
 	created_at, updated_at`
 
 func scanWish(row pgx.Row, wish *Wish) error {
 	return row.Scan(&wish.ID, &wish.ListID, &wish.Title, &wish.Description, &wish.URL, &wish.Shop,
 		&wish.PriceCents, &wish.Currency, &wish.ImageKey, &wish.ImageURL, &wish.Priority,
-		&wish.Quantity, &wish.GroupGift, &wish.Position, &wish.Archived,
+		&wish.Quantity, &wish.Position, &wish.Archived,
 		&wish.CreatedAt, &wish.UpdatedAt)
 }

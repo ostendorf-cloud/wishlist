@@ -11,11 +11,11 @@ import (
 	"testing"
 )
 
-// gift is the book of the fixture made a group gift that costs 100.00.
+// gift is the book of the fixture with a price of 100.00. Any wish takes a
+// pledge: the price only gives the target the guests see.
 func (w *world) gift() int64 {
 	w.t.Helper()
 	price := int64(10000)
-	w.store.wishes[1].GroupGift = true
 	w.store.wishes[1].PriceCents = &price
 	return book
 }
@@ -205,15 +205,44 @@ func TestAPledgeNeedsJSON(t *testing.T) {
 	}
 }
 
-func TestAPledgeNeedsAGroupGiftOnAnOpenList(t *testing.T) {
-	t.Run("a wish that is not a group gift", func(t *testing.T) {
+func TestAPledgeNeedsAnOpenListAndNoReservation(t *testing.T) {
+	t.Run("a wish another guest reserved", func(t *testing.T) {
 		w := newWorld(t, false)
-		rec := w.visit().pledge(book, `{"amount_cents":500}`)
+		alice, bob := w.visit(), w.visit()
+		if rec := alice.reserve(book, `{}`); rec.Code != http.StatusNoContent {
+			t.Fatalf("reserve = %d %s", rec.Code, rec.Body)
+		}
+		rec := bob.pledge(book, `{"amount_cents":500}`)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
 		}
-		if _, details := errorOf(t, rec); details["reason"] != reasonNotGroupGift {
-			t.Errorf("details = %v, want reason %s", details, reasonNotGroupGift)
+		if _, details := errorOf(t, rec); details["reason"] != reasonHasReservation {
+			t.Errorf("details = %v, want reason %s", details, reasonHasReservation)
+		}
+		if len(w.store.pledges) != 0 {
+			t.Errorf("a refused pledge stored %+v", w.store.pledges)
+		}
+	})
+	t.Run("a wish the same guest reserved", func(t *testing.T) {
+		w := newWorld(t, false)
+		alice := w.visit()
+		alice.reserve(book, `{}`)
+		rec := alice.pledge(book, `{"amount_cents":500}`)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
+		}
+		if _, details := errorOf(t, rec); details["reason"] != reasonHasReservation {
+			t.Errorf("details = %v, want reason %s", details, reasonHasReservation)
+		}
+	})
+	t.Run("a wish the fixture holds a reservation of", func(t *testing.T) {
+		w := newWorld(t, false)
+		rec := w.visit().pledge(1, `{"amount_cents":500}`)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
+		}
+		if _, details := errorOf(t, rec); details["reason"] != reasonHasReservation {
+			t.Errorf("details = %v, want reason %s", details, reasonHasReservation)
 		}
 		noCookie(t, rec)
 	})
@@ -235,7 +264,6 @@ func TestAPledgeNeedsAGroupGiftOnAnOpenList(t *testing.T) {
 	t.Run("a wish of another list", func(t *testing.T) {
 		w := newWorld(t, false)
 		w.store.wishes = append(w.store.wishes, wishOn(99, 500))
-		w.store.wishes[len(w.store.wishes)-1].GroupGift = true
 		alice := w.visit()
 		for name, rec := range map[string]*httptest.ResponseRecorder{
 			"pledge":   alice.pledge(500, `{"amount_cents":500}`),
@@ -319,20 +347,87 @@ func TestAPledgeFailureIsNotARefusal(t *testing.T) {
 	noCookie(t, rec)
 }
 
-func TestAPledgeIsNeverTakenAsAReservationOrTheOtherWayRound(t *testing.T) {
+// A pledge and a full reservation exclude each other on one wish (owner
+// decision 2026-11-30). Each refusal is a conflict with a reason of its own.
+func TestAReservationRefusesAPledgeAndAPledgeRefusesAReservation(t *testing.T) {
+	t.Run("a pledge refuses a reservation", func(t *testing.T) {
+		w := newWorld(t, false)
+		gift := w.gift()
+		alice, bob := w.visit(), w.visit()
+		alice.pledge(gift, `{"amount_cents":500}`)
+		for name, b := range map[string]*browser{"another guest": bob, "the pledger": alice} {
+			rec := b.reserve(gift, `{}`)
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("%s: status = %d %s, want 409", name, rec.Code, rec.Body)
+			}
+			if code, details := errorOf(t, rec); code != "conflict" || details["reason"] != reasonHasPledge {
+				t.Errorf("%s: error = %q %v, want conflict with reason %s", name, code, details, reasonHasPledge)
+			}
+		}
+		if got := bob.wish(gift); got.Open != 1 || got.PledgedCents != 500 {
+			t.Errorf("wish = %+v, want the pledge kept and nothing taken", got)
+		}
+	})
+	t.Run("a reservation refuses a pledge, and a release frees the wish", func(t *testing.T) {
+		w := newWorld(t, false)
+		gift := w.gift()
+		alice, bob := w.visit(), w.visit()
+		alice.reserve(gift, `{}`)
+		if rec := bob.pledge(gift, `{"amount_cents":500}`); rec.Code != http.StatusConflict {
+			t.Fatalf("pledge on a reserved wish = %d %s, want 409", rec.Code, rec.Body)
+		}
+		if rec := alice.release(gift); rec.Code != http.StatusNoContent {
+			t.Fatalf("release = %d %s", rec.Code, rec.Body)
+		}
+		if rec := bob.pledge(gift, `{"amount_cents":500}`); rec.Code != http.StatusNoContent {
+			t.Errorf("pledge after the release = %d %s, want 204", rec.Code, rec.Body)
+		}
+	})
+	t.Run("a withdrawal frees the wish for a reservation", func(t *testing.T) {
+		w := newWorld(t, false)
+		gift := w.gift()
+		alice, bob := w.visit(), w.visit()
+		alice.pledge(gift, `{"amount_cents":500}`)
+		if rec := alice.withdraw(gift); rec.Code != http.StatusNoContent {
+			t.Fatalf("withdraw = %d %s", rec.Code, rec.Body)
+		}
+		if rec := bob.reserve(gift, `{}`); rec.Code != http.StatusNoContent {
+			t.Errorf("reserve after the withdrawal = %d %s, want 204", rec.Code, rec.Body)
+		}
+	})
+	t.Run("release and withdraw each touch their own kind", func(t *testing.T) {
+		w := newWorld(t, false)
+		gift := w.gift()
+		alice, bob := w.visit(), w.visit()
+		alice.pledge(gift, `{"amount_cents":500}`)
+		if rec := alice.release(gift); rec.Code != http.StatusNotFound {
+			t.Errorf("release of a pledge = %d, want 404", rec.Code)
+		}
+		if got := alice.wish(gift); got.PledgedCents != 500 {
+			t.Errorf("a release removed the pledge: %+v", got)
+		}
+		// The wish 1 of the fixture holds a reservation of another guest.
+		if rec := bob.withdraw(1); rec.Code != http.StatusNotFound {
+			t.Errorf("withdraw of a reservation = %d, want 404", rec.Code)
+		}
+	})
+}
+
+// Any wish takes a pledge, also one without a price. It has no target then.
+func TestAPledgeOnAWishWithoutAPriceIsAllowed(t *testing.T) {
 	w := newWorld(t, false)
-	gift := w.gift()
 	alice := w.visit()
-	if rec := alice.reserve(gift, `{}`); rec.Code != http.StatusConflict {
-		t.Errorf("reserve of a group gift = %d %s, want 409", rec.Code, rec.Body)
+	if rec := alice.pledge(book, `{"amount_cents":2500,"name":"Alice"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("pledge = %d %s, want 204", rec.Code, rec.Body)
 	}
-	if rec := alice.release(gift); rec.Code != http.StatusNotFound {
-		t.Errorf("release of a pledge-less group gift = %d, want 404", rec.Code)
+	got := alice.wish(book)
+	if got.PriceCents != nil || got.PledgedCents != 2500 || len(got.Pledges) != 1 || !got.Mine {
+		t.Errorf("wish = %+v, want 2500 pledged and no price", got)
 	}
 }
 
-// A wish that is no group gift carries no pledge data, whatever the store holds.
-func TestAWishThatIsNoGroupGiftShowsNoPledges(t *testing.T) {
+// A wish nobody pledged to carries no pledge data, whatever the store holds.
+func TestAWishWithoutPledgesShowsNoPledges(t *testing.T) {
 	w := newWorld(t, false)
 	rec := w.get(w.path(w.token))
 	var top struct {

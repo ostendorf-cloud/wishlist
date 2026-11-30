@@ -37,8 +37,8 @@ type fakeStore struct {
 	// held is what guests took through Reserve: wish id, then key hash, to the
 	// quantity. It adds to the TakenQuantity the fixture wishes carry.
 	held map[int64]map[string]int
-	// pledges is what guests paid towards group gifts through Pledge, in the
-	// order they came.
+	// pledges is what guests pooled for a wish through Pledge, in the order they
+	// came.
 	pledges []fakePledge
 	// thread is every comment, with the key hash of its writer.
 	thread  []store.Comment
@@ -59,8 +59,9 @@ type fakePledge struct {
 	cents  int64
 }
 
-// Pledge keeps the rules of the real one: an open list, a group gift on it, an
-// amount of at least one cent, and one row per guest and wish.
+// Pledge keeps the rules of the real one: an open list, a wish on it that no
+// guest holds a full reservation of, an amount of at least one cent, and one
+// row per guest and wish.
 func (f *fakeStore) Pledge(_ context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error {
 	f.writes++
 	list, ok := f.listByID(listID)
@@ -79,8 +80,8 @@ func (f *fakeStore) Pledge(_ context.Context, listID, wishID int64, guestKey, gu
 	if !list.ReserveOpen {
 		return store.ErrClosed
 	}
-	if !wish.GroupGift {
-		return store.ErrNotGroupGift
+	if wish.TakenQuantity > 0 || len(f.held[wishID]) > 0 {
+		return store.ErrHasReservation
 	}
 	if amountCents < 1 {
 		return store.ErrInvalidAmount
@@ -120,8 +121,9 @@ func (f *fakeStore) listByID(id int64) (store.GuestList, bool) {
 }
 
 // Reserve keeps the rules of the real one: an open list, a wish on it, one
-// row per guest and wish, and never more than the wanted quantity.
-func (f *fakeStore) Reserve(_ context.Context, listID, wishID int64, guestKey, _, _ string, quantity int, _ *int64) error {
+// row per guest and wish, no pledge on the wish, and never more than the
+// wanted quantity.
+func (f *fakeStore) Reserve(_ context.Context, listID, wishID int64, guestKey, _, _ string, quantity int) error {
 	f.writes++
 	list, ok := f.listByID(listID)
 	if !ok {
@@ -138,6 +140,9 @@ func (f *fakeStore) Reserve(_ context.Context, listID, wishID int64, guestKey, _
 	}
 	if !list.ReserveOpen {
 		return store.ErrClosed
+	}
+	if slices.ContainsFunc(f.pledges, func(p fakePledge) bool { return p.wishID == wishID }) {
+		return store.ErrHasPledge
 	}
 	if quantity > wish.Quantity {
 		return store.ErrInvalidQuantity
@@ -679,7 +684,7 @@ func TestTheAnswerHasExactlyTheseFields(t *testing.T) {
 	if err := json.Unmarshal(top["wishes"], &wishes); err != nil {
 		t.Fatal(err)
 	}
-	wantWish := []string{"comments", "currency", "description", "group_gift", "has_picture", "id", "mine", "open", "pledged_cents", "pledges", "price_cents", "priority", "quantity", "shop", "title", "url"}
+	wantWish := []string{"comments", "currency", "description", "has_picture", "id", "mine", "open", "pledged_cents", "pledges", "price_cents", "priority", "quantity", "shop", "title", "url"}
 	if got := sortedKeys(wishes[0]); !slices.Equal(got, wantWish) {
 		t.Errorf("wish keys = %v, want %v", got, wantWish)
 	}

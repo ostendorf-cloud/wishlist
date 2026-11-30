@@ -135,7 +135,6 @@ func wishInput(req dto.WishRequest) (store.WishInput, error) {
 		URL:         text(f, "url", req.URL, maxURL, false),
 		Shop:        text(f, "shop", req.Shop, maxShop, false),
 		ImageURL:    text(f, "image_url", req.ImageURL, maxImageURL, false),
-		GroupGift:   req.GroupGift,
 		Currency:    "EUR",
 		Priority:    1,
 		Quantity:    1,

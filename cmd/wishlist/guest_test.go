@@ -45,7 +45,7 @@ type sharedLists struct {
 	writers []string
 }
 
-// sharedPledge is what a guest pays towards a group gift.
+// sharedPledge is what a guest pools towards a wish.
 type sharedPledge struct {
 	wishID int64
 	key    string
@@ -131,7 +131,7 @@ func (s *sharedLists) GuestWishes(ctx context.Context, listID int64, guestKey st
 	return out, nil
 }
 
-func (s *sharedLists) Reserve(ctx context.Context, listID, wishID int64, guestKey, _, _ string, quantity int, _ *int64) error {
+func (s *sharedLists) Reserve(ctx context.Context, listID, wishID int64, guestKey, _, _ string, quantity int) error {
 	list, _, err := s.listOf(ctx, listID)
 	if err != nil {
 		return err
@@ -148,6 +148,9 @@ func (s *sharedLists) Reserve(ctx context.Context, listID, wishID int64, guestKe
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.pledges, func(p sharedPledge) bool { return p.wishID == wishID }) {
+		return store.ErrHasPledge
+	}
 	taken := 0
 	for key, n := range s.held[wishID] {
 		if key != guestKey {
@@ -172,18 +175,17 @@ func (s *sharedLists) Pledge(ctx context.Context, listID, wishID int64, guestKey
 	if err != nil {
 		return err
 	}
-	wish, err := s.WishOnList(ctx, listID, wishID)
-	if err != nil {
+	if _, err := s.WishOnList(ctx, listID, wishID); err != nil {
 		return err
 	}
 	if !list.ReserveOpen {
 		return store.ErrClosed
 	}
-	if !wish.GroupGift {
-		return store.ErrNotGroupGift
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.held[wishID]) > 0 {
+		return store.ErrHasReservation
+	}
 	for i, p := range s.pledges {
 		if p.wishID == wishID && p.key == guestKey {
 			s.pledges[i].name, s.pledges[i].cents = guestName, amountCents
@@ -701,11 +703,12 @@ func TestGuestsReserveAndCommentAndTheOwnerSeesNoReservation(t *testing.T) {
 	}
 }
 
-// TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge pledges, changes and
+// TestGuestsPledgeToAWishAndTheOwnerSeesNoPledge pledges, changes and
 // withdraws through the whole public handler and requires every answer of the
 // owner API about the list, the wish and its comments to stay the same, byte
-// for byte, while another guest reads the names and amounts.
-func TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge(t *testing.T) {
+// for byte, while another guest reads the names and amounts. The owner marks
+// nothing: any wish takes a pledge.
+func TestGuestsPledgeToAWishAndTheOwnerSeesNoPledge(t *testing.T) {
 	t.Parallel()
 	r := guestRig(t)
 	o := newBrowser(t, r.h)
@@ -716,7 +719,7 @@ func TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge(t *testing.T) {
 		t.Fatalf("create list = %d %s", rec.Code, rec.Body)
 	}
 	rec := o.do(http.MethodPost, owner.Prefix+"/lists/1/wishes",
-		map[string]any{"title": "Bike", "quantity": 1, "price_cents": 10000, "currency": "EUR", "group_gift": true}, csrf)
+		map[string]any{"title": "Bike", "quantity": 1, "price_cents": 10000, "currency": "EUR"}, csrf)
 	var wish struct {
 		ID int64 `json:"id"`
 	}
@@ -791,9 +794,10 @@ func TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge(t *testing.T) {
 		t.Errorf("after a change another guest sees %+v, want one row per guest", got)
 	}
 
-	// A pledge never takes the wish as a reservation.
-	if rec := alice.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, "", sameOrigin...); rec.Code != http.StatusConflict {
-		t.Errorf("reserving a group gift = %d %s, want 409", rec.Code, rec.Body)
+	// A pledge and a full reservation exclude each other on one wish.
+	rec = carol.do(http.MethodPut, wishPath+"/reservation", map[string]any{}, "", sameOrigin...)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"has_pledge"`) {
+		t.Errorf("reserving a pledged wish = %d %s, want 409 with has_pledge", rec.Code, rec.Body)
 	}
 
 	// The owner on their own link is refused like an unknown token and stores nothing.

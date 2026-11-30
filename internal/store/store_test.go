@@ -359,23 +359,23 @@ func TestGuestWritesRefuseBadInput(t *testing.T) {
 	t.Parallel()
 
 	g := &GuestStore{}
-	zero, negative, huge := int64(0), int64(-5), MaxAmountCents+1
 
 	cases := []struct {
 		name string
 		run  func() error
 		want error
 	}{
-		{"reserve without a key", func() error { return g.Reserve(t.Context(), 1, 1, "", "n", StateReserved, 1, nil) }, ErrGuestKeyRequired},
-		{"reserve with an unknown state", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", "stolen", 1, nil) }, nil},
-		{"reserve quantity zero", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, 0, nil) }, ErrInvalidQuantity},
-		{"reserve quantity negative", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, -1, nil) }, ErrInvalidQuantity},
+		{"reserve without a key", func() error { return g.Reserve(t.Context(), 1, 1, "", "n", StateReserved, 1) }, ErrGuestKeyRequired},
+		{"reserve with an unknown state", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", "stolen", 1) }, nil},
+		{"reserve quantity zero", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, 0) }, ErrInvalidQuantity},
+		{"reserve quantity negative", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, -1) }, ErrInvalidQuantity},
 		{"reserve quantity huge", func() error {
-			return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, maxQuantity+1, nil)
+			return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, maxQuantity+1)
 		}, ErrInvalidQuantity},
-		{"reserve amount zero", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, 1, &zero) }, ErrInvalidAmount},
-		{"reserve amount negative", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, 1, &negative) }, ErrInvalidAmount},
-		{"reserve amount huge", func() error { return g.Reserve(t.Context(), 1, 1, "k", "n", StateReserved, 1, &huge) }, ErrInvalidAmount},
+		{"pledge without a key", func() error { return g.Pledge(t.Context(), 1, 1, "", "n", 100) }, ErrGuestKeyRequired},
+		{"pledge amount zero", func() error { return g.Pledge(t.Context(), 1, 1, "k", "n", 0) }, ErrInvalidAmount},
+		{"pledge amount negative", func() error { return g.Pledge(t.Context(), 1, 1, "k", "n", -5) }, ErrInvalidAmount},
+		{"pledge amount huge", func() error { return g.Pledge(t.Context(), 1, 1, "k", "n", MaxAmountCents+1) }, ErrInvalidAmount},
 		{"comment without a key", func() error { return g.AddGuestComment(t.Context(), 1, 1, "", "n", "b", VisibleToGuests) }, ErrGuestKeyRequired},
 		{"comment with an unknown visibility", func() error { return g.AddGuestComment(t.Context(), 1, 1, "k", "n", "b", "world") }, nil},
 		{"release without a key", func() error { return g.Release(t.Context(), 1, 1, "") }, ErrNotFound},

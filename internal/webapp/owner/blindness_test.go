@@ -212,10 +212,7 @@ type (
 	giftBy   struct {
 		Who string `json:"gift_by"`
 	}
-	groupGift struct {
-		GroupGift bool `json:"group_gift"`
-	}
-	// The group gift types of the guest API, mirrored by shape: this package
+	// The pledge types of the guest API, mirrored by shape: this package
 	// may not import internal/guest. They fail by the name of the type, of a
 	// field and of the json key, each on its own.
 	Pledge        struct{ N int }
@@ -228,7 +225,6 @@ type (
 	pledgeRequest  struct{ AmountCents *int64 }
 	guestWishShape struct {
 		ID           int64         `json:"id"`
-		GroupGift    bool          `json:"group_gift"`
 		PledgedCents int64         `json:"pledged_cents"`
 		Pledges      []pledgeShape `json:"pledges"`
 	}
@@ -281,7 +277,6 @@ func TestTheWalkCatchesEveryWayAReservationCanGetOut(t *testing.T) {
 		{"field giver", reflect.TypeFor[giver](), true},
 		{"field GiftBy", reflect.TypeFor[giftedBy](), true},
 		{"json name gift_by", reflect.TypeFor[giftBy](), true},
-		{"group_gift is a setting of the list, not a name of a giver", reflect.TypeFor[groupGift](), false},
 		{"type named Pledge", reflect.TypeFor[pledgeNamed](), true},
 		{"field Pledges", reflect.TypeFor[pledgesField](), true},
 		{"json name pledged_cents", reflect.TypeFor[pledgedTagged](), true},

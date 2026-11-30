@@ -46,7 +46,6 @@ func wishDTO(w store.Wish) dto.Wish {
 		HasPicture:  w.ImageKey != "",
 		Priority:    int(w.Priority),
 		Quantity:    w.Quantity,
-		GroupGift:   w.GroupGift,
 		Position:    w.Position,
 		Archived:    w.Archived,
 		CreatedAt:   w.CreatedAt,
