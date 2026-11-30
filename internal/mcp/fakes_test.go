@@ -106,6 +106,9 @@ type fakeOwner struct {
 	nextWish int64
 	// seen records the owner id of every call.
 	seen []int64
+	// err is returned by Lists and CreateWishAudited, before they touch
+	// anything, like a store that is down.
+	err error
 }
 
 func newFakeOwner() *fakeOwner {
@@ -130,6 +133,9 @@ func (f *fakeOwner) Lists(_ context.Context, ownerID int64, includeArchived bool
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, ownerID)
+	if f.err != nil {
+		return nil, f.err
+	}
 	var out []store.List
 	for id := int64(1); id <= int64(len(f.lists))+10; id++ {
 		if l, ok := f.lists[id]; ok && l.OwnerID == ownerID && (includeArchived || !l.Archived) {
@@ -189,6 +195,9 @@ func (f *fakeOwner) CreateWishAudited(ctx context.Context, ownerID, listID int64
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, ownerID)
+	if f.err != nil {
+		return store.Wish{}, f.err
+	}
 	if !f.owns(ownerID, listID) {
 		return store.Wish{}, store.ErrNotFound
 	}

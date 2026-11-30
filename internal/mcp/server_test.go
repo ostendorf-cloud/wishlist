@@ -192,6 +192,59 @@ func TestProtocol(t *testing.T) {
 	}
 }
 
+// The refusal of a stream request must rest on the method the SDK reads. A body
+// whose keys differ in letter case or repeat the method key is read one way by
+// a case insensitive decoder and another way by the SDK, which matches keys
+// exactly.
+func TestTheAdapterAndTheSDKReadTheMethodTheSameWay(t *testing.T) {
+	t.Parallel()
+	// The per request metadata of protocol 2026-07-28. Without it the SDK
+	// refuses the request for its own reasons and the test would prove nothing.
+	const params = `"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+		`"io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},` +
+		`"io.modelcontextprotocol/clientCapabilities":{}},"notifications":{}}`
+	tests := []struct {
+		name string
+		// keys are the method keys of the body, in order.
+		keys string
+		// sdkMethod is the method the SDK reads from them. The request names it in
+		// the Mcp-Method header, which this protocol version requires.
+		sdkMethod  string
+		wantStatus int
+	}{
+		{name: "plain method", keys: `"method":"subscriptions/listen"`, sdkMethod: "subscriptions/listen", wantStatus: http.StatusBadRequest},
+		{name: "other key in another case after the method", keys: `"method":"subscriptions/listen","Method":"tools/list"`, sdkMethod: "subscriptions/listen", wantStatus: http.StatusBadRequest},
+		{name: "other key in another case before the method", keys: `"Method":"tools/list","method":"subscriptions/listen"`, sdkMethod: "subscriptions/listen", wantStatus: http.StatusBadRequest},
+		{name: "upper case key after the method", keys: `"method":"subscriptions/listen","METHOD":"tools/list"`, sdkMethod: "subscriptions/listen", wantStatus: http.StatusBadRequest},
+		{name: "method key repeated, the stream request last", keys: `"method":"tools/list","method":"subscriptions/listen"`, sdkMethod: "subscriptions/listen", wantStatus: http.StatusBadRequest},
+		{name: "method key repeated, the stream request first", keys: `"method":"subscriptions/listen","method":"tools/list"`, sdkMethod: "tools/list", wantStatus: http.StatusOK},
+		{name: "plain tools list", keys: `"method":"tools/list"`, sdkMethod: "tools/list", wantStatus: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			secret := r.mint(t, ownerA, "read")
+			body := `{"jsonrpc":"2.0","id":1,` + tt.keys + `,` + params + `}`
+			// A body that reaches the SDK as a stream request holds the answer
+			// open until the request ends, so the request carries a deadline.
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, Pattern, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("Authorization", "Bearer "+secret)
+			req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+			req.Header.Set("Mcp-Method", tt.sdkMethod)
+			rec := httptest.NewRecorder()
+			r.mux.ServeHTTP(rec, req)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestInitializeSendsTheInstructionsAndOnlyTools(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -690,6 +743,38 @@ func TestAChangeThatCannotBeRecordedDoesNotHappen(t *testing.T) {
 	}
 	if len(r.pics.deleted) != 0 {
 		t.Fatalf("a picture was deleted for a change that did not happen: %v", r.pics.deleted)
+	}
+}
+
+// A tool that fails for a reason of the server, not of the caller and not of
+// the audit write, is answered with the stable key and recorded as failed.
+func TestAToolThatFailsIsAuditedAsFailed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		tool string
+		args map[string]any
+	}{
+		{name: "read", tool: "list_wishlists"},
+		{name: "write", tool: "add_item", args: map[string]any{"list_id": 1, "title": "Kettle"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.owner.err = errBoom
+			got := r.call(t, r.mint(t, ownerA, "write"), tt.tool, tt.args)
+			if key := got.errorKey(t); key != keyFailed {
+				t.Fatalf("error = %q, want %q", key, keyFailed)
+			}
+			rows := r.tokens.rows()
+			if len(rows) != 1 || rows[0].Tool != tt.tool || rows[0].Outcome != outcomeFailed || rows[0].TokenID != 1 {
+				t.Fatalf("audit = %+v, want one failed row for %s on token 1", rows, tt.tool)
+			}
+			if len(r.owner.wishes) != 0 {
+				t.Fatalf("a failed call stored data: %+v", r.owner.wishes)
+			}
+		})
 	}
 }
 

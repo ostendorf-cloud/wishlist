@@ -6,11 +6,11 @@ package mcp
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -71,13 +71,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Protocol 2026-07-28 adds subscriptions/listen, which the SDK answers
-	// with a stream that stays open. This server keeps no stream.
-	var head struct {
-		Method string `json:"method"`
-	}
-	if json.Unmarshal(body, &head) == nil && head.Method == methodListen {
-		http.Error(w, "streams are not supported", http.StatusBadRequest)
-		return
+	// with a stream that stays open. This server keeps no stream. The method
+	// is read with the SDK's own decoder, so the adapter and the SDK read the
+	// method the same way for every body. A decoder from encoding/json would
+	// match keys by another rule and could name another method.
+	if msg, err := jsonrpc.DecodeMessage(body); err == nil {
+		if req, ok := msg.(*jsonrpc.Request); ok && req.Method == methodListen {
+			http.Error(w, "streams are not supported", http.StatusBadRequest)
+			return
+		}
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.handler.ServeHTTP(w, r)
