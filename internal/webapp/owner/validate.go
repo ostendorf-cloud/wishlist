@@ -50,6 +50,7 @@ var (
 		"description": true, "url": true, "shop": true, "price_cents": true,
 		"currency": true, "priority": true, "quantity": true, "image_url": true,
 		"direction": true, "list_id": true, "picture": true, "body": true,
+		"name": true, "scope": true, "expires_in_days": true,
 	}
 	knownCodes = map[string]bool{codeRequired: true, codeTooLong: true, codeInvalid: true}
 )
@@ -128,6 +129,16 @@ func listInput(req dto.ListRequest) (store.ListInput, error) {
 
 // wishInput validates a wish request.
 func wishInput(req dto.WishRequest) (store.WishInput, error) {
+	in, f := CheckWish(req)
+	return in, fieldErrors(f).err()
+}
+
+// CheckWish is the rule body of a wish: the one validation the owner API and
+// the MCP tools share, so a wish means the same thing whichever way it came
+// in. It returns the input to store and the problems as field name to code
+// (required, too_long or invalid), empty when the request is valid. It never
+// reads the store.
+func CheckWish(req dto.WishRequest) (store.WishInput, map[string]string) {
 	f := fieldErrors{}
 	in := store.WishInput{
 		Title:       text(f, "title", req.Title, maxWishTitle, true),
@@ -171,7 +182,7 @@ func wishInput(req dto.WishRequest) (store.WishInput, error) {
 		}
 		in.Quantity = max(1, min(*req.Quantity, maxQuantity))
 	}
-	return in, f.err()
+	return in, f
 }
 
 // webLink accepts an absolute http or https URL with a host and no
