@@ -360,8 +360,8 @@ the other path there, because the server redirects by path.
 - Why: one place decides the language, so the server cannot answer in one language and the page
   in another, and an error text never goes stale when the visitor switches.
 - Formatting follows the language: dates and prices through `Intl` in `web/src/format.ts`.
-- The cookie is on the privacy page (`web/src/legal/PrivacyPage.vue`). A change to it changes that
-  text in the same pull request.
+- The cookie is on the privacy page (`web/src/legal/PrivacyTextDe.vue` and `PrivacyTextEn.vue`).
+  A change to it changes that text in the same pull request.
 
 ## Link import
 
@@ -512,10 +512,24 @@ allows no other code there to take a `ResponseWriter`. The admin listener is not
 ## Legal pages
 
 The site has its own imprint and privacy page in German and English, built on govue's legal
-structure. govue ships no text: the texts are `web/src/legal/ImprintPage.vue` and
-`PrivacyPage.vue`, and they may state only what the code does today. A change that adds a
-cookie, a stored field, a log field, an analytics call, guests or a sign in changes the privacy
-text in the same pull request. The site has no terms, so `/terms` and `/agb` do not exist.
+structure. govue ships no text. `web/src/legal/ImprintPage.vue` and `PrivacyPage.vue` are thin
+wrappers around `GovueLegalPage`. The texts are `ImprintTextDe.vue`, `ImprintTextEn.vue`,
+`PrivacyTextDe.vue` and `PrivacyTextEn.vue`, and the operator's facts and the storage names are
+in `operator.ts`. They follow the ostendorf.tech text in section order, headings and wording,
+and may state only what the code does today, plus the operator's promises below. A change
+that adds a cookie, a stored field, a log field, an analytics call, guests or a sign in changes
+the privacy text in the same pull request, in German and English. The site has no terms, so
+`/terms` and `/agb` do not exist, and no passage on consumer dispute resolution.
+
+- The operator's promises, which no code in this repository proves: the hosting place (own
+  hardware in Germany, no hosting provider), 30 days of retention of the application log and of
+  the ingress log, 14 months of Umami data and up to 15 days more in its backups, the fields
+  of the ingress log, TLS at the ingress, and Umami switched on in production (the chart
+  leaves `UMAMI_URL` and `UMAMI_WEBSITE_ID` empty). Change a promise only with the owner.
+- `legalTexts.test.ts` pins the sections and the claims of both languages, and `legal.test.ts`
+  the routes, headings and footer links. A passage that this site cannot back with code is
+  dropped, not softened: the text states no HTTP status of a malformed path, no `304` for an
+  unchanged page, and no passage on contact files or social networks.
 
 - `internal/legal` mounts `language.HandleLegal` (the redirects `/imprint`, `/privacy`,
   `/impressum`, `/datenschutz`, `/datenschutzerklaerung`) and serves the four canonical pages
@@ -550,7 +564,8 @@ here that govue provides. Off unless `UMAMI_URL` and `UMAMI_WEBSITE_ID` are both
 - `TRUSTED_PROXIES` must name the ingress, or every view comes from the proxy and none counts.
 - `NewViews` is the one place of the privacy relevant choices: masked address (`FullIP` stays
   false), no title. A change to what is reported needs an update of
-  `web/src/legal/PrivacyPage.vue` (both languages) and the README section "Page view counting".
+  `web/src/legal/PrivacyTextDe.vue` and `PrivacyTextEn.vue` and the README section "Page view
+  counting".
 
 ## Store tests
 
