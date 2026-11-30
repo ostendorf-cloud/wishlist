@@ -84,12 +84,12 @@ add a key and nothing a random key does not already give.
   `GuestWishes`, stays right. The amount is 1 to 1 000 000 000 cents (`store.MaxAmountCents`,
   the owner's price limit, checked by the handler and by the store alike): zero, negative and
   larger is `invalid`, a missing amount `required`. A pledge is made or changed only on an open
-  list (`closed` otherwise). The name is optional, trimmed, at most 60 runes (`too_long`). Guests see name,
-  amount and a `mine` flag of every pledge (`Wish.Pledges`, `Wish.PledgedCents`), never an id or
-  a key. A pledge above `price_cents` is allowed, the SPA shows the notice. A pledge does not
-  raise `TakenQuantity`, so `open` of a pledged wish stays the wish quantity. Withdraw works on a
-  closed list and answers 404 for a pledge the guest does not hold. `Release` deletes only a
-  full reservation and `Withdraw` only a pledge.
+  list (`closed` otherwise). The name is optional, trimmed, at most 60 runes (`too_long`).
+  Guests see name, amount and a `mine` flag of every pledge (`Wish.Pledges`,
+  `Wish.PledgedCents`), never an id or a key. A pledge above `price_cents` is allowed, the SPA
+  shows the notice. A pledge does not raise `TakenQuantity`, so `open` of a pledged wish stays
+  the wish quantity. Withdraw works on a closed list and answers 404 for a pledge the guest
+  does not hold. `Release` deletes only a full reservation and `Withdraw` only a pledge.
 - A pledge and a full reservation exclude each other on one wish. `Reserve` and `Pledge` both
   lock the wish row (`for no key update`), so a concurrent pair has one winner and the later one
   sees the committed row of the first. `Reserve` refuses with `ErrHasPledge` when any pledge
