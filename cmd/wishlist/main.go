@@ -29,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
+	"github.com/ostendorf-cloud/wishlist/internal/mcp"
 	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
@@ -116,6 +117,8 @@ func run() error {
 		accounts:   accounts.New(db.Accounts()),
 		identities: accounts.NewIdentities(db.Accounts()),
 		pictures:   pictures,
+		mcpOwner:   db.Owners(),
+		mcpTokens:  db.MCPTokens(),
 		cfg:        cfg,
 		ips:        ips,
 		views:      views,
@@ -165,7 +168,11 @@ type handlerDeps struct {
 	// pictures is the object store of the uploaded pictures. Nil turns the
 	// upload off.
 	pictures webapp.Pictures
-	cfg      config.Config
+	// mcpOwner and mcpTokens are the sides of the store the MCP endpoint
+	// uses. Both nil mounts no MCP route and no token route.
+	mcpOwner  mcp.Owner
+	mcpTokens mcp.Tokens
+	cfg       config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
@@ -242,10 +249,34 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		guests = api
 	}
 
+	// Same rule: no store, no endpoint, and a nil stays a nil interface.
+	var mcpRoutes webapp.MCPRoutes
+	var mcpTokens owner.Tokens
+	if d.mcpOwner != nil && d.mcpTokens != nil {
+		var wishPictures mcp.Pictures
+		if d.pictures != nil {
+			wishPictures = d.pictures
+		}
+		srv, err := mcp.New(mcp.Config{
+			Owner:    d.mcpOwner,
+			Tokens:   d.mcpTokens,
+			Pictures: wishPictures,
+			ClientIP: ips,
+			Logger:   logger,
+		})
+		if err != nil {
+			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+		}
+		mcpRoutes = srv
+		mcpTokens = srv.Tokens()
+	}
+
 	return webapp.Config{
-		Store:    d.owners,
-		GuestAPI: guests,
-		Owner:    resolveOwner(signIn),
+		Store:     d.owners,
+		MCP:       mcpRoutes,
+		MCPTokens: mcpTokens,
+		GuestAPI:  guests,
+		Owner:     resolveOwner(signIn),
 		// The link import. Its fetcher refuses every address that is not
 		// public at connect time and takes the defaults for time and size.
 		Previewer: preview.New(preview.Config{}),

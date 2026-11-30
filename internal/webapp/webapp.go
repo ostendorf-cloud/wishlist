@@ -64,6 +64,13 @@ type Config struct {
 	CSRFExpected csrf.Expected
 	// GuestAPI is the guest API, see internal/guest. Nil mounts no guest route.
 	GuestAPI GuestRoutes
+	// MCP is the MCP endpoint of the owner's own wish lists, see internal/mcp.
+	// Nil mounts no route. It sits outside the session and the CSRF check: the
+	// bearer token is its only way in.
+	MCP MCPRoutes
+	// MCPTokens mints and revokes the token of MCP. Nil turns the three token
+	// routes of the owner API off.
+	MCPTokens owner.Tokens
 	// Auth is the sign in. Nil mounts no account route and reads no session,
 	// which only tests do.
 	Auth Auth
@@ -85,6 +92,14 @@ type Config struct {
 type GuestRoutes interface {
 	// Register mounts the guest routes. wrap is the route chain, session
 	// included: the guest API reads it to refuse the owner of a list.
+	Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
+}
+
+// MCPRoutes is what the public handler needs from the MCP endpoint. It is an
+// interface so nothing under this directory names the MCP package or the store.
+type MCPRoutes interface {
+	// Register mounts the endpoint. wrap is the chain of a bearer route: the
+	// rate limit, with neither a session nor a CSRF check.
 	Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 }
 
@@ -143,6 +158,9 @@ func Handler(cfg Config) (http.Handler, error) {
 	if cfg.Pictures != nil {
 		ownerOpts = append(ownerOpts, owner.WithPictures(cfg.Pictures))
 	}
+	if cfg.MCPTokens != nil {
+		ownerOpts = append(ownerOpts, owner.WithTokens(cfg.MCPTokens))
+	}
 	ownerAPI, err := owner.New(cfg.Store, cfg.Owner, logger, ownerOpts...)
 	if err != nil {
 		return nil, err
@@ -186,6 +204,14 @@ func Handler(cfg Config) (http.Handler, error) {
 		// the owner testing the link cannot see what was taken. It is the same
 		// route chain as every other route, in the same order.
 		cfg.GuestAPI.Register(mux, route)
+	}
+	if cfg.MCP != nil {
+		// A bearer client has no cookie, so the chain is the rate limit alone.
+		// The endpoint checks the token itself, inside this chain, and the
+		// outer chain below still logs the route and never the token.
+		cfg.MCP.Register(mux, func(h http.Handler) http.Handler {
+			return middleware.Chain(h, limit.Middleware)
+		})
 	}
 	if cfg.Pictures != nil {
 		// The bytes of a picture are written by internal/picture, which can
