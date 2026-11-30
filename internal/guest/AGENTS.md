@@ -30,7 +30,7 @@ add a key and nothing a random key does not already give.
   Secure and the `__Host-` prefix are dropped for `WISHLIST_ALLOW_PLAIN_HTTP` (cookie `guest`).
 - A cookie of the wrong shape is replaced, never trusted.
 - The SPA never sees the cookie. It learns only `returning` from the response.
-- The cookie is in `web/src/legal/PrivacyPage.vue` in both languages. Change both together.
+- The cookie is in `web/src/legal/PrivacyTextDe.vue` and `PrivacyTextEn.vue`. Change both together.
 
 ## Rules
 

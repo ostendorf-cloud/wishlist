@@ -102,7 +102,7 @@ again, and comment on it.
   form says so in a warning above the comment field. Other guests of the list see the guest
   comments. An answer is shown only to the guest who wrote the comment it answers. The guest
   sees no sign of which comments the owner read.
-- The privacy text names what a reservation and a comment store, see `PrivacyPage.vue`.
+- The privacy text names what a reservation and a comment store, see `PrivacyTextDe.vue` and `PrivacyTextEn.vue`.
 
 ## Wish pictures
 
@@ -136,8 +136,8 @@ the start.
 - The privacy text states the operator's facts, which the code cannot show: Umami and the site
   run on the owner's own hardware in Germany, access logs are kept 30 days, Umami data 14
   months, the legal basis is Art. 6(1)(f) GDPR (accounts: Art. 6(1)(b)). Change them in
-  `PrivacyPage.vue` and `legal.test.ts` together.
-- The text lives in `web/src/legal/PrivacyPage.vue`, in German and English.
+  `operator.ts`, the privacy texts and `legalTexts.test.ts` together.
+- The text lives in `web/src/legal/PrivacyTextDe.vue` and `PrivacyTextEn.vue`.
 
 ## Container
 

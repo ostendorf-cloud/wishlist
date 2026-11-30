@@ -77,5 +77,5 @@ token checks are govue's. The code is `oidc.go`, mounted by `Auth.Mount`.
 
 ## Privacy
 
-The login cookie and the provider data flow belong in `web/src/legal/PrivacyPage.vue`, both
-languages, in the same pull request as any change to what is stored or sent.
+The login cookie and the provider data flow belong in `web/src/legal/PrivacyTextDe.vue` and
+`PrivacyTextEn.vue`, in the same pull request as any change to what is stored or sent.
