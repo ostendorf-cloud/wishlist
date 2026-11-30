@@ -76,6 +76,9 @@ five tools run through the owner side of the store only.
 - Negative: the adapter relies on SDK behaviour read in v1.7.0: stateless mode, the per request
   server and the method names of its middleware. An SDK update needs the adapter tests run, and
   a new protocol version may add a method that needs a refusal like `subscriptions/listen`.
+- Negative: the SDK answers `resources/list` and `prompts/list` with an empty list and
+  `logging/setLevel` with an empty result, although the server has none of these (run against
+  v1.7.0). No data is behind them. An unknown method is a plain 400.
 - Negative: the SDK has not been run against a real client yet. The tests drive its HTTP
   handler with plain JSON-RPC bodies, not a conformance suite.
 
