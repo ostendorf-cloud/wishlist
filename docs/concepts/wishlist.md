@@ -74,14 +74,23 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 
 ## Group gifts
 
-Decided on 2026-11-29 in issue 8. A wish marked as a group gift is pledged to, never taken.
+Decided on 2026-11-29 in issue 8, changed on 2026-11-30. The first decision let the owner mark a
+wish as a group gift. The owner no longer marks anything: any guest can pool money for any wish.
 
+- A pledge and a full reservation exclude each other on one wish. Once a guest reserved it, a
+  pledge is refused (`has_reservation`). Once a pledge exists, a reservation is refused
+  (`has_pledge`). A guest releases or withdraws their own first to switch.
 - A guest pledges a free amount in whole cents. The amounts of all guests add up against the
   wish's price, the target. A guest may change or withdraw their own pledge, and nobody else's.
 - Guests see the optional name (at most 60 characters) and the amount of every pledge, so they can
   tell what is still open. The pledge of the viewer is marked.
-- A pledge above the open rest is allowed. The guest sees a notice, nothing is refused. The sum is
-  a query over the pledges of the wish, so concurrent pledges cannot lose one.
+- A pledge above the open rest is allowed. The guest sees a notice, nothing is refused. A wish
+  without a price has no target and no notice. The sum is a query over the pledges of the wish,
+  so concurrent pledges cannot lose one.
+- The store takes the lock of the wish row for a reservation and for a pledge, so a reservation
+  and a pledge that arrive together have one winner. The database has no constraint for it.
+- The column `wishes.group_gift` is dropped by migration 0005. A wish that carried the flag is a
+  normal wish now. No pledge existed when it went.
 - The owner sees nothing of it: no name, amount, sum or fact that a pledge exists. A pledge is a
   reservation row, so ADR 0001 covers it without a new mechanism. The reflection test and the
   query file test cover the new types and queries.

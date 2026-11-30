@@ -589,7 +589,7 @@ embedded SPA shell and the Go entry point serving it, with health, readiness and
 govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
 on top of it.
 
-Reserving, releasing, guest comments, the owner's answers and pledges to a group gift are built
+Reserving, releasing, guest comments, the owner's answers and pledges to any wish are built
 (`internal/guest/AGENTS.md`).
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the

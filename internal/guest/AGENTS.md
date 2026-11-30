@@ -7,7 +7,7 @@ The guest API. A guest is whoever holds the share link of a list. The owner side
 - `GET` the list (`guest.go`).
 - `PUT` and `DELETE .../wishes/{id}/reservation`: take (optional `quantity`, default 1, at most
   99, a repeat sets it again) and release (`actions.go`).
-- `PUT` and `DELETE .../wishes/{id}/pledge`: pledge to a group gift (`amount_cents`, optional
+- `PUT` and `DELETE .../wishes/{id}/pledge`: pledge to any wish (`amount_cents`, optional
   `name`, a repeat changes it) and withdraw (`actions.go`).
 - `POST .../wishes/{id}/comments` (`body` up to 2000, optional `author` up to 60) and `DELETE
   .../comments/{id}`.
@@ -72,24 +72,33 @@ add a key and nothing a random key does not already give.
   probe what another guest holds. `release` and `uncomment` act on the key hash of this guest.
 - Conflicts carry `details.reason`: `taken` (the database, a unique index on `(wish_id,
   guest_key)` plus `for no key update` on the wish row, decides, not the handler), `closed`
-  (list closed for reserving), `group_gift` (a group gift is pledged to, not taken),
-  `not_group_gift` (a pledge to a wish that is no group gift) and `comment_limit` (below). The
-  reasons are listed in `web/src/api/codes.json` (`conflicts`), and `owner/codes_test.go` keeps
-  them equal to the `reason*` constants.
-- Pledges (owner decision 2026-11-29): a pledge is a row of `reservations` with `amount_cents`,
-  one per guest and wish (the same unique index). `Pledge` is one upsert after a locked read of
-  the wish, so concurrent pledges all succeed and the sum, a window query in `GuestWishes`, stays
-  right. The amount is 1 to 1 000 000 000 cents (`store.MaxAmountCents`, the owner's price limit,
-  checked by the handler and by the store alike): zero, negative and larger is `invalid`, a
-  missing amount `required`. A pledge is made or changed only on an open list (`closed`
-  otherwise). The name is optional, trimmed, at most 60 runes (`too_long`). Guests see name,
+  (list closed for reserving), `has_pledge` (a reservation on a wish that has a pledge),
+  `has_reservation` (a pledge on a wish that has a full reservation) and `comment_limit`
+  (below). The reasons are listed in `web/src/api/codes.json` (`conflicts`), and
+  `owner/codes_test.go` keeps them equal to the `reason*` constants.
+- Pledges (owner decision 2026-11-29, changed 2026-11-30): any guest can pledge to any wish, the
+  owner marks nothing. Migration 0005 dropped `wishes.group_gift`, and an owner body that still
+  sends `group_gift` is a 400 (strict JSON). A pledge is a row of `reservations` with
+  `amount_cents`, one per guest and wish (the same unique index). `Pledge` is one upsert after a
+  locked read of the wish, so concurrent pledges all succeed and the sum, a window query in
+  `GuestWishes`, stays right. The amount is 1 to 1 000 000 000 cents (`store.MaxAmountCents`,
+  the owner's price limit, checked by the handler and by the store alike): zero, negative and
+  larger is `invalid`, a missing amount `required`. A pledge is made or changed only on an open
+  list (`closed` otherwise). The name is optional, trimmed, at most 60 runes (`too_long`). Guests see name,
   amount and a `mine` flag of every pledge (`Wish.Pledges`, `Wish.PledgedCents`), never an id or
   a key. A pledge above `price_cents` is allowed, the SPA shows the notice. A pledge does not
-  raise `TakenQuantity`, so `open` of a group gift stays the wish quantity. Withdraw works on a
-  closed list, is the only delete, and answers 404 for a pledge the guest does not hold.
-  `reserve` still refuses a group gift (`group_gift`), `Pledge` refuses another wish
-  (`not_group_gift`). The owner sees none of it:
-  `TestGuestsPledgeToAGroupGiftAndTheOwnerSeesNoPledge` (`cmd/wishlist`) and the walk in
+  raise `TakenQuantity`, so `open` of a pledged wish stays the wish quantity. Withdraw works on a
+  closed list and answers 404 for a pledge the guest does not hold. `Release` deletes only a
+  full reservation and `Withdraw` only a pledge.
+- A pledge and a full reservation exclude each other on one wish. `Reserve` and `Pledge` both
+  lock the wish row (`for no key update`), so a concurrent pair has one winner and the later one
+  sees the committed row of the first. `Reserve` refuses with `ErrHasPledge` when any pledge
+  exists, `Pledge` with `ErrHasReservation` when any full reservation exists. That includes the
+  guest's own: they release or withdraw first. No database constraint backs this, the lock does.
+  `Reserve` takes no amount, so it can never write a pledge row.
+  `TestAConcurrentReserveAndPledgeHaveOneWinner` (`internal/store`, PostgreSQL) covers the race.
+- The owner sees none of it:
+  `TestGuestsPledgeToAWishAndTheOwnerSeesNoPledge` (`cmd/wishlist`) and the walk in
   `blindness_test.go`.
 - Comment cap (review of PR 102): a guest key may write `commentLimit` (20) comments per list
   within `commentWindow` (one hour), counted by `GuestStore.CountGuestComments` over the
