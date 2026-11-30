@@ -22,7 +22,7 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // internal/webapp, and the guest cookie __Host-guest of internal/guest
 // (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
 // value reaches the store), what a guest stores through it: a reservation
-// (key hash, wish, quantity, time), a pledge to a group gift (key hash, wish,
+// (key hash, wish, quantity, time), a pledge to a wish (key hash, wish,
 // amount in cents, optional name, time, shown to the other guests, never to the
 // owner) and a comment (text, optional author name,
 // time, key hash, visibility owner), both on delete cascade of the wish
@@ -266,10 +266,9 @@ const { locale } = useLanguage()
         Ereignisses, Begrüßungstext, die Markierung, ob sie archiviert ist, sowie der Zeitpunkt der
         Anlage und der letzten Änderung. Zu einem Wunsch gehören: Titel, Beschreibung,
         Internetadresse, Adresse eines Bildes, Geschäft, Preis mit Währung, Priorität, Anzahl, die
-        Markierung, ob es ein gemeinsames Geschenk ist, die Reihenfolge in der Liste, die
-        Markierung, ob er archiviert ist, sowie der Zeitpunkt der Anlage und der letzten Änderung.
-        Diese Angaben tragen Sie selbst ein oder übernehmen sie aus dem Import eines Produktlinks,
-        den Sie selbst auslösen (siehe unten).
+        Reihenfolge in der Liste, die Markierung, ob er archiviert ist, sowie der Zeitpunkt der
+        Anlage und der letzten Änderung. Diese Angaben tragen Sie selbst ein oder übernehmen sie aus
+        dem Import eines Produktlinks, den Sie selbst auslösen (siehe unten).
       </p>
       <p>
         Wenn Sie im Wunschformular einen Produktlink importieren, ruft der Server diesen Link ab,
@@ -346,13 +345,13 @@ const { locale } = useLanguage()
         können Ihre Reservierung jederzeit wieder freigeben, dann wird die Zeile gelöscht.
       </p>
       <p>
-        Wenn Sie sich an einem gemeinsamen Geschenk beteiligen, speichert der Server den
-        SHA-256-Wert Ihres Schlüssels, den Wunsch, den Betrag in Cent, den Namen, den Sie freiwillig
-        dazu angeben, und den Zeitpunkt. Andere Gäste derselben Liste sehen Betrag und Namen. Die
-        Besitzerin oder der Besitzer der Liste erfährt weder, dass es Beteiligungen gibt, noch deren
-        Beträge, Namen oder Summe. Solange die Liste offen ist, können Sie Ihre Beteiligung ändern.
-        Sie können sie jederzeit zurücknehmen, auch wenn die Liste geschlossen ist. Erst die
-        Rücknahme löscht die Zeile.
+        Wenn Sie sich an einem Wunsch beteiligen, speichert der Server den SHA-256-Wert Ihres
+        Schlüssels, den Wunsch, den Betrag in Cent, den Namen, den Sie freiwillig dazu angeben, und
+        den Zeitpunkt. Andere Gäste derselben Liste sehen Betrag und Namen. Die Besitzerin oder der
+        Besitzer der Liste erfährt weder, dass es Beteiligungen gibt, noch deren Beträge, Namen oder
+        Summe. Solange die Liste offen ist, können Sie Ihre Beteiligung ändern. Sie können sie
+        jederzeit zurücknehmen, auch wenn die Liste geschlossen ist. Erst die Rücknahme löscht die
+        Zeile.
       </p>
       <p>
         Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
@@ -595,9 +594,9 @@ const { locale } = useLanguage()
         until you delete them. A list holds: title, occasion, date of the event, greeting, the flag
         whether it is archived, and the time of creation and of the last change. A wish holds:
         title, description, web address, address of a picture, shop, price with currency, priority,
-        quantity, the flag whether it is a group gift, the order in the list, the flag whether it is
-        archived, and the time of creation and of the last change. You enter these details yourself,
-        or take them over from the import of a product link that you start yourself (see below).
+        quantity, the order in the list, the flag whether it is archived, and the time of creation
+        and of the last change. You enter these details yourself, or take them over from the import
+        of a product link that you start yourself (see below).
       </p>
       <p>
         When you import a product link in the wish form, the server fetches that link, and only that
@@ -667,12 +666,11 @@ const { locale } = useLanguage()
         it. You can release your reservation at any time, and the row is then deleted.
       </p>
       <p>
-        When you chip in for a group gift, the server stores the SHA-256 value of your key, the
-        wish, the amount in cents, the name you may add voluntarily and the time. Other guests of
-        the same list see the amount and the name. The owner of the list does not learn that pledges
-        exist, nor their amounts, names or sum. You can change your pledge while the list is open.
-        You can withdraw it at any time, also when the list is closed. Only the withdrawal deletes
-        the row.
+        When you chip in for a wish, the server stores the SHA-256 value of your key, the wish, the
+        amount in cents, the name you may add voluntarily and the time. Other guests of the same
+        list see the amount and the name. The owner of the list does not learn that pledges exist,
+        nor their amounts, names or sum. You can change your pledge while the list is open. You can
+        withdraw it at any time, also when the list is closed. Only the withdrawal deletes the row.
       </p>
       <p>
         When you write a comment on a wish, the server stores the text, the name you may add
