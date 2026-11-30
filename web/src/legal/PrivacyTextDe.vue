@@ -383,10 +383,12 @@ import { OPERATOR, STORAGE } from './operator'
           es mit jeder Anfrage an diese Website. Unser Server liest es nur, um Sie beim Aufruf der
           Adressen des Impressums und der Datenschutzerklärung ohne Sprachangabe (/imprint und
           /privacy) in die gewählte Sprache zu leiten. Die Seite selbst wählt ihre Sprache in der
-          Reihenfolge Ihrer Auswahl, der Sprache Ihres Browsers und Deutsch. Es dient keiner
-          Wiedererkennung und keiner Statistik. Ohne Ihren Sprachwechsel wird es nicht gesetzt. Es
-          setzt nur Ihre ausdrückliche Wahl um, deshalb fragen wir dafür keine Einwilligung ab. Sie
-          können das Cookie jederzeit in den Einstellungen Ihres Browsers löschen.
+          Reihenfolge Ihrer Auswahl, der Sprache Ihres Browsers und Deutsch, außer auf den Seiten
+          des Impressums und der Datenschutzerklärung, deren Sprache der Pfad (/de oder /en)
+          bestimmt. Es dient keiner Wiedererkennung und keiner Statistik. Ohne Ihren Sprachwechsel
+          wird es nicht gesetzt. Es setzt nur Ihre ausdrückliche Wahl um, deshalb fragen wir dafür
+          keine Einwilligung ab. Sie können das Cookie jederzeit in den Einstellungen Ihres Browsers
+          löschen.
         </p>
       </div>
 
@@ -397,9 +399,9 @@ import { OPERATOR, STORAGE } from './operator'
           wie das System), speichert Ihr Browser diese Wahl im lokalen Speicher (localStorage) auf
           Ihrem Gerät, unter dem Schlüssel „{{ STORAGE.themeKey }}“. Beim nächsten Besuch liest Ihr
           Browser die Wahl dort wieder aus. Die Wahl wird nicht an unseren Server gesendet. Sie
-          können sie in den Einstellungen Ihres Browsers löschen. Darüber hinaus speichern wir,
-          außer den genannten Cookies, keine weiteren Informationen in Ihrem Endgerät, greifen nicht
-          auf dort gespeicherte Informationen zu und setzen auch kein Device-Fingerprinting im
+          können sie in den Einstellungen Ihres Browsers löschen. Außer den genannten Cookies und
+          diesem Schlüssel speichern wir keine weiteren Informationen in Ihrem Endgerät, greifen
+          nicht auf dort gespeicherte Informationen zu und setzen auch kein Device-Fingerprinting im
           Browser ein.
         </p>
       </div>
@@ -422,11 +424,13 @@ import { OPERATOR, STORAGE } from './operator'
           </li>
           <li>Anfragemethode (z. B. GET)</li>
           <li>
-            was angefragt wurde, als internes Muster der Route: bei einem Seitenaufruf, welche Seite
-            (z. B. „das Impressum auf Deutsch“), bei der Programmierschnittstelle unter /api der
-            jeweilige Endpunkt mit Platzhaltern statt der Kennungen, bei einer Adresse, die es nicht
-            gibt, ein fester Platzhalter. In keinem Fall die vollständige aufgerufene Adresse mit
-            allen enthaltenen Parametern, Kennungen oder dem Link-Schlüssel einer geteilten Liste
+            was angefragt wurde, als internes Muster der Route: alle Seiten der Anwendung (etwa
+            Listen, Wünsche, Anmeldung und geteilte Listen) tragen dasselbe Muster „/“, die Seiten
+            des Impressums und der Datenschutzerklärung je ein eigenes (z. B. „das Impressum auf
+            Deutsch“), bei der Programmierschnittstelle unter /api der jeweilige Endpunkt mit
+            Platzhaltern statt der Kennungen, bei einer Adresse, die es nicht gibt, „/“ oder
+            „/api/“. In keinem Fall die vollständige aufgerufene Adresse mit allen enthaltenen
+            Parametern, Kennungen oder dem Link-Schlüssel einer geteilten Liste
           </li>
           <li>HTTP-Statuscode und übertragene Datenmenge</li>
           <li>Bearbeitungsdauer der Anfrage</li>
@@ -482,10 +486,10 @@ import { OPERATOR, STORAGE } from './operator'
         <p>
           Dieser Zähler existiert ausschließlich im Arbeitsspeicher unseres Servers. Er wird nicht
           auf Festplatte geschrieben und nicht an Dritte übermittelt. Der Server hält bis zu 100000
-          Einträge. Ein Eintrag wird bei der nächsten Anfrage entfernt, nachdem sein Zähler wieder
-          voll aufgefüllt ist (nach etwa einer Minute), oder bei einem Neustart des Servers. Der
-          Server räumt nicht von sich aus auf, sondern nur, wenn eine Anfrage eintrifft; eine
-          darüberhinausgehende Aufbewahrung findet nicht statt.
+          Einträge. Ein Eintrag wird spätestens bei einer der nächsten Anfragen entfernt, nachdem
+          sein Zähler wieder voll aufgefüllt ist (nach etwa einer Minute), oder bei einem Neustart
+          des Servers. Der Server räumt nicht von sich aus auf, sondern nur, wenn eine Anfrage
+          eintrifft; eine darüberhinausgehende Aufbewahrung findet nicht statt.
         </p>
         <p>
           Diese Ratenbegrenzung gilt für Anfragen an die Programmierschnittstelle unter /api, die
@@ -616,10 +620,10 @@ import { OPERATOR, STORAGE } from './operator'
           mehrfach: je Adresse (5 pro Minute), je Anmeldename und Adresse (10 in 15 Minuten) und je
           Anmeldename allein (100 pro Stunde). Er hält dafür die Adressen der Verbindungen und die
           Anmeldenamen, diese nur als SHA-256-Wert, bis zu 100000 Einträge je Zähler, nur im
-          Arbeitsspeicher. Ein Eintrag wird bei der nächsten Anfrage entfernt, nachdem sein Zähler
-          wieder voll aufgefüllt ist (nach etwa einer Minute, 15 Minuten oder einer Stunde, je nach
-          Zähler), oder bei einem Neustart des Servers. Der Server räumt nicht von sich aus auf,
-          sondern nur, wenn eine Anfrage eintrifft.
+          Arbeitsspeicher. Ein Eintrag wird spätestens bei einer der nächsten Anfragen entfernt,
+          nachdem sein Zähler wieder voll aufgefüllt ist (nach etwa einer Minute, 15 Minuten oder
+          einer Stunde, je nach Zähler), oder bei einem Neustart des Servers. Der Server räumt nicht
+          von sich aus auf, sondern nur, wenn eine Anfrage eintrifft.
         </p>
       </div>
 

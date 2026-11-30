@@ -362,10 +362,11 @@ import { OPERATOR, STORAGE } from './operator'
           website with every request. Our server reads it only to send you to the chosen language
           when you open the addresses of the imprint and the privacy policy without a language
           (/imprint and /privacy). The page itself chooses its language in the order of your choice,
-          your browser’s language and German. It serves no recognition and no statistics. Without
-          your language change it is not set. It only carries out your explicit choice, which is why
-          we do not ask for consent for it. You can delete the cookie at any time in your browser
-          settings.
+          your browser’s language and German, except on the pages of the imprint and the privacy
+          policy, whose language is set by the path (/de or /en). It serves no recognition and no
+          statistics. Without your language change it is not set. It only carries out your explicit
+          choice, which is why we do not ask for consent for it. You can delete the cookie at any
+          time in your browser settings.
         </p>
       </div>
 
@@ -376,9 +377,9 @@ import { OPERATOR, STORAGE } from './operator'
           system), your browser stores this choice in its local storage (localStorage) on your
           device, under the key “{{ STORAGE.themeKey }}”. On your next visit your browser reads the
           choice from there. The choice is not sent to our server. You can delete it in your browser
-          settings. Beyond the cookies named above, we store no further information in your end
-          device, do not access information stored there and do not use device fingerprinting in the
-          browser.
+          settings. Except for the cookies named above and this key, we store no further information
+          in your end device, do not access information stored there and do not use device
+          fingerprinting in the browser.
         </p>
       </div>
 
@@ -400,11 +401,13 @@ import { OPERATOR, STORAGE } from './operator'
           </li>
           <li>request method (for example GET)</li>
           <li>
-            what was requested, as an internal route pattern: for a page view, which page (for
-            example “the imprint in German”), for the programming interface under /api the
-            respective endpoint with placeholders instead of IDs, for an address that does not exist
-            a fixed placeholder. Never the full address that was opened with all the parameters, IDs
-            or the link key of a shared list it contains
+            what was requested, as an internal route pattern: all pages of the application (such as
+            lists, wishes, sign in and shared lists) carry the same pattern “/”, the pages of the
+            imprint and the privacy policy one of their own each (for example “the imprint in
+            German”), for the programming interface under /api the respective endpoint with
+            placeholders instead of IDs, for an address that does not exist “/” or “/api/”. Never
+            the full address that was opened with all the parameters, IDs or the link key of a
+            shared list it contains
           </li>
           <li>HTTP status code and amount of data transferred</li>
           <li>processing time of the request</li>
@@ -458,9 +461,9 @@ import { OPERATOR, STORAGE } from './operator'
         <p>
           This counter exists only in the working memory of our server. It is not written to disk
           and not passed to third parties. The server keeps up to 100000 entries. An entry is
-          removed at the next request after its counter has refilled completely (after about a
-          minute), or when the server restarts. The server does not tidy up on its own, only when a
-          request arrives; no retention beyond that takes place.
+          removed at the latest at one of the next requests after its counter has refilled
+          completely (after about a minute), or when the server restarts. The server does not tidy
+          up on its own, only when a request arrives; no retention beyond that takes place.
         </p>
         <p>
           This rate limit applies to requests to the programming interface under /api that your
@@ -584,10 +587,10 @@ import { OPERATOR, STORAGE } from './operator'
           several times: per address (5 per minute), per sign in name and address (10 in 15 minutes)
           and per sign in name alone (100 per hour). For this it keeps the addresses of the
           connections and the sign in names, these only as a SHA-256 value, up to 100000 entries per
-          counter, only in working memory. An entry is removed at the next request after its counter
-          has refilled completely (after about a minute, 15 minutes or an hour, depending on the
-          counter), or when the server restarts. The server does not tidy up on its own, only when a
-          request arrives.
+          counter, only in working memory. An entry is removed at the latest at one of the next
+          requests after its counter has refilled completely (after about a minute, 15 minutes or an
+          hour, depending on the counter), or when the server restarts. The server does not tidy up
+          on its own, only when a request arrives.
         </p>
       </div>
 

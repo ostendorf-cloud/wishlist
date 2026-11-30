@@ -156,8 +156,16 @@ describe('legal pages', () => {
   })
 
   it.each([
-    ['/de/privacy', /bei der nächsten Anfrage entfernt/, /mindestens einmal pro Minute/],
-    ['/en/privacy', /removed at the next request/, /at least once per minute/],
+    [
+      '/de/privacy',
+      /spätestens bei einer der nächsten Anfragen entfernt/,
+      /mindestens einmal pro Minute/,
+    ],
+    [
+      '/en/privacy',
+      /removed at the latest at one of the next requests/,
+      /at least once per minute/,
+    ],
   ])('says the limiter tidies up on a request only, on %s', async (path, yes, no) => {
     await renderApp(fakeApi(), path)
     const text = (await screen.findByRole('main')).textContent ?? ''

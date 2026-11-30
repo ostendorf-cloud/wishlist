@@ -272,7 +272,7 @@ describe('the privacy policy', () => {
         'mehr als 300 pro Minute',
         'nach den ersten 64 Bit der Adresse',
         'bis zu 100000 Einträge',
-        'bei der nächsten Anfrage entfernt',
+        'spätestens bei einer der nächsten Anfragen entfernt',
         'Der Server räumt nicht von sich aus auf, sondern nur, wenn eine Anfrage eintrifft',
         'Programmierschnittstelle unter /api',
         'Für Seitenaufrufe und die zugehörigen Dateien gilt sie nicht.',
@@ -284,7 +284,7 @@ describe('the privacy policy', () => {
         'more than 300 per minute',
         'by the first 64 bits of the address',
         'up to 100000 entries',
-        'removed at the next request',
+        'removed at the latest at one of the next requests',
         'The server does not tidy up on its own, only when a request arrives',
         'programming interface under /api',
         'It does not apply to page views and the files that belong to them.',
@@ -296,6 +296,94 @@ describe('the privacy policy', () => {
       expect(text).toContain(clause)
     }
   })
+
+  it.each([
+    [
+      'de',
+      'spätestens bei einer der nächsten Anfragen entfernt',
+      /bei der nächsten Anfrage entfernt/,
+    ],
+    ['en', 'removed at the latest at one of the next requests', /removed at the next request/],
+  ] as const)(
+    'says an entry of a counter goes at the latest at one of the next requests, in both counters in %s',
+    (locale, sentence, wrong) => {
+      const text = textOf('privacy', locale)
+      // One sentence for the general limit and one for the limits of the password routes.
+      expect(text.split(sentence)).toHaveLength(3)
+      expect(text).not.toMatch(wrong)
+    },
+  )
+
+  it.each([
+    [
+      'de',
+      [
+        'Ohne Ihren Sprachwechsel wird es nicht gesetzt.',
+        'Es ist für Skripte der Seite lesbar',
+        'Unser Server liest es nur, um Sie beim Aufruf der Adressen des Impressums und der Datenschutzerklärung ohne Sprachangabe (/imprint und /privacy) in die gewählte Sprache zu leiten.',
+        'außer auf den Seiten des Impressums und der Datenschutzerklärung, deren Sprache der Pfad (/de oder /en) bestimmt',
+        'Beim nächsten Besuch liest Ihr Browser die Wahl dort wieder aus.',
+        'Die Wahl wird nicht an unseren Server gesendet.',
+        'Außer den genannten Cookies und diesem Schlüssel speichern wir keine weiteren Informationen in Ihrem Endgerät, greifen nicht auf dort gespeicherte Informationen zu',
+        'Der Abruf eines Bildes setzt kein Cookie und schreibt nichts in die Datenbank.',
+        'Ein Link, der nichts öffnet, setzt kein Cookie.',
+      ],
+    ],
+    [
+      'en',
+      [
+        'Without your language change it is not set.',
+        'Scripts of the page can read it',
+        'Our server reads it only to send you to the chosen language when you open the addresses of the imprint and the privacy policy without a language (/imprint and /privacy).',
+        'except on the pages of the imprint and the privacy policy, whose language is set by the path (/de or /en)',
+        'On your next visit your browser reads the choice from there.',
+        'The choice is not sent to our server.',
+        'Except for the cookies named above and this key, we store no further information in your end device, do not access information stored there',
+        'Fetching a picture sets no cookie and writes nothing to the database.',
+        'A link that opens nothing sets no cookie.',
+      ],
+    ],
+  ] as const)('keeps the client storage and server behaviour claims in %s', (locale, clauses) => {
+    const text = textOf('privacy', locale)
+    for (const clause of clauses) {
+      expect(text).toContain(clause)
+    }
+  })
+
+  it.each([
+    [
+      'de',
+      [
+        'eine zufällige, von unserem Server vergebene Anfrage-Kennung',
+        'alle Seiten der Anwendung (etwa Listen, Wünsche, Anmeldung und geteilte Listen) tragen dasselbe Muster „/“',
+        'die Seiten des Impressums und der Datenschutzerklärung je ein eigenes',
+        'bei einer Adresse, die es nicht gibt, „/“ oder „/api/“',
+        'In keinem Fall die vollständige aufgerufene Adresse mit allen enthaltenen Parametern, Kennungen oder dem Link-Schlüssel einer geteilten Liste',
+      ],
+      /ein fester Platzhalter|bei einem Seitenaufruf, welche Seite/,
+    ],
+    [
+      'en',
+      [
+        'a random request ID assigned by our server',
+        'all pages of the application (such as lists, wishes, sign in and shared lists) carry the same pattern “/”',
+        'the pages of the imprint and the privacy policy one of their own each',
+        'for an address that does not exist “/” or “/api/”',
+        'Never the full address that was opened with all the parameters, IDs or the link key of a shared list it contains',
+      ],
+      /a fixed placeholder|for a page view, which page/,
+    ],
+  ] as const)(
+    'states what the application log records as the route in %s',
+    (locale, clauses, old) => {
+      const text = textOf('privacy', locale)
+      for (const clause of clauses) {
+        expect(text).toContain(clause)
+      }
+      // The first draft claimed every page and every unknown address told its own pattern.
+      expect(text).not.toMatch(old)
+    },
+  )
 
   it.each([
     [
