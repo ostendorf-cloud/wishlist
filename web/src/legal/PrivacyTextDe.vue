@@ -733,8 +733,8 @@ import { OPERATOR, STORAGE } from './operator'
           Mit einem Konto können Sie ein API-Token erzeugen, mit dem ein Assistent Ihrer Wahl Ihre
           Listen lesen und, wenn Sie es erlauben, Wünsche darauf hinzufügen, ändern und entfernen
           kann. Sie haben jeweils ein Token, und ein neues widerruft das alte. Der Server speichert
-          in der Datenbank den SHA-256-Wert des Tokens, nie das Token selbst, den Namen, den Sie
-          ihm geben, ob es nur lesen oder auch schreiben darf, den Zeitpunkt der Erstellung, das
+          in der Datenbank den SHA-256-Wert des Tokens, nie das Token selbst, den Namen, den Sie ihm
+          geben, ob es nur lesen oder auch schreiben darf, den Zeitpunkt der Erstellung, das
           Ablaufdatum (90 Tage, wenn Sie nichts anderes wählen) und den Zeitpunkt des Widerrufs. Der
           Assistent sieht keine Reservierungen, Beteiligungen, Kommentare oder Namen von Gästen. Ein
           widerrufenes Token und seine Aufzeichnungen werden entfernt, wenn Sie das nächste Token
@@ -745,14 +745,14 @@ import { OPERATOR, STORAGE } from './operator'
           Der Server zeichnet jeden Aufruf des Tokens auf: den Zeitpunkt, das Token, den Namen des
           Werkzeugs (etwa add_item), die Nummer der betroffenen Liste oder des Wunsches und das
           Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Die Aufzeichnung enthält keine
-          IP-Adresse und keinen Inhalt eines Wunsches. Sie dient dazu nachzuvollziehen, was das Token
-          getan hat, wird in der App nicht angezeigt und nicht an Dritte weitergegeben.
+          IP-Adresse und keinen Inhalt eines Wunsches. Sie dient dazu nachzuvollziehen, was das
+          Token getan hat, wird in der App nicht angezeigt und nicht an Dritte weitergegeben.
         </p>
         <p>
           Zum Schutz des Zugangs zählt der Server die Aufrufe je Token (höchstens 60 pro Minute) und
           die Anfragen mit fehlendem oder ungültigem Token je IP-Adresse (höchstens 10 in 15
-          Minuten). Diese Zähler existieren ausschließlich im Arbeitsspeicher des Servers, je
-          bis zu 10000 Einträge. Ein Neustart des Servers setzt sie zurück.
+          Minuten). Diese Zähler existieren ausschließlich im Arbeitsspeicher des Servers, je bis zu
+          10000 Einträge. Ein Neustart des Servers setzt sie zurück.
         </p>
       </div>
 

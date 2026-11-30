@@ -694,14 +694,14 @@ import { OPERATOR, STORAGE } from './operator'
         <h3 class="text-lg font-semibold text-text">API token for an assistant</h3>
         <p>
           With an account you can create an API token that lets an assistant of your choice read
-          your lists and, if you allow it, add, change and remove wishes on them. You have one
-          token at a time, and a new one revokes the old one. The server stores in the database the
+          your lists and, if you allow it, add, change and remove wishes on them. You have one token
+          at a time, and a new one revokes the old one. The server stores in the database the
           SHA-256 value of the token, never the token itself, the name you give it, whether it may
           only read or also write, the time of creation, the expiry (90 days unless you choose
-          otherwise) and the time of revocation. The assistant cannot see reservations, contributions,
-          comments or the names of guests. A revoked token and its records are removed when you
-          create the next token, at the earliest 90 days after the revocation. Deleting your
-          account deletes them with it.
+          otherwise) and the time of revocation. The assistant cannot see reservations,
+          contributions, comments or the names of guests. A revoked token and its records are
+          removed when you create the next token, at the earliest 90 days after the revocation.
+          Deleting your account deletes them with it.
         </p>
         <p>
           The server records every call of the token: the time, the token, the name of the tool
@@ -711,8 +711,9 @@ import { OPERATOR, STORAGE } from './operator'
         </p>
         <p>
           To protect the endpoint, the server counts calls per token (at most 60 per minute) and
-          requests with a missing or invalid token per IP address (at most 10 in 15 minutes). These counters exist only in the working memory of the server, up to 10000
-          entries each. A restart of the server resets them.
+          requests with a missing or invalid token per IP address (at most 10 in 15 minutes). These
+          counters exist only in the working memory of the server, up to 10000 entries each. A
+          restart of the server resets them.
         </p>
       </div>
 
