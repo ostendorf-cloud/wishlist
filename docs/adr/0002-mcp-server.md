@@ -75,8 +75,8 @@ five tools run through the owner side of the store only.
   failed attempt budget, which keeps it in memory only. The privacy text does not change.
 - Negative: an attempt with a revoked or expired token leaves no audit row. govue's `mcpauth`
   (v0.13.0) refuses it in the guard before `invoke` runs, and the guard has no audit hook. Only
-  the failed attempt budget, which lives in memory, sees it. A hook for authentication failures
-  in govue would close the gap.
+  the access log and the failed attempt budget, which lives in memory, see it. A hook for
+  authentication failures in govue would close the gap.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
   and is pruned only with its token, 90 days after revocation.
