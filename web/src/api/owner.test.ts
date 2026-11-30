@@ -101,7 +101,6 @@ const wishBody: WishRequest = {
   image_url: '',
   priority: 1,
   quantity: 1,
-  group_gift: false,
 }
 
 describe('owner api', () => {

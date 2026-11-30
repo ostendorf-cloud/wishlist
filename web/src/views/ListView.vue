@@ -376,7 +376,6 @@ function forWish(action: MessageKey, wish: Wish): string {
                 <GovueBadge v-if="wish.quantity > 1">{{
                   t('wish.quantity', { n: wish.quantity })
                 }}</GovueBadge>
-                <GovueBadge v-if="wish.group_gift">{{ t('wish.groupGift') }}</GovueBadge>
                 <GovueBadge v-if="wish.archived" kind="warning">
                   {{ t('wish.archivedBadge') }}
                 </GovueBadge>

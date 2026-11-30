@@ -41,21 +41,29 @@ const quantity = ref('1')
 const body = ref('')
 const author = ref('')
 
-// The own pledge of a group gift, if any. The form starts with it, so a change
-// is an edit of what the guest sees.
+// The own pledge, if any. The form starts with it, so a change is an edit of
+// what the guest sees.
 const own = computed(() => props.wish.pledges.find((pledge) => pledge.mine))
 const amount = ref(own.value ? centsToInput(own.value.amount_cents) : '')
 const pledgeName = ref(own.value?.name ?? '')
 
-const takeable = computed(() => props.reserveOpen && !props.wish.group_gift)
-const pledgeable = computed(() => props.reserveOpen && props.wish.group_gift)
+// A pledge and a full reservation exclude each other on one wish. A pledge
+// does not use up the quantity, so a reservation exists when part of it is
+// gone. `mine` is true for either kind, so a pledge on the wish rules it out.
+const hasPledges = computed(() => props.wish.pledges.length > 0)
+const hasReservation = computed(() => props.wish.open < props.wish.quantity)
+const ownReservation = computed(() => props.wish.mine && !hasPledges.value)
+
+// While neither exists, a guest may do either. After the first one only it stays.
+const takeable = computed(() => props.reserveOpen && !hasPledges.value)
+const pledgeable = computed(() => props.reserveOpen && !hasReservation.value)
 
 function money(cents: number): string {
   return formatPrice(cents, props.wish.currency, locale.value)
 }
 
 // How far the pledges, with the amount typed in place of the own one, pass the
-// price. A group gift without a price has no target, so nothing is over.
+// price. A wish without a price has no target, so nothing is over.
 function overBy(sum: number): number {
   const target = props.wish.price_cents
   return target !== null && sum > target ? sum - target : 0
@@ -83,7 +91,7 @@ const overNotice = computed(() => {
   return over > 0 ? t('guest.pledgeOver', { over: money(over) }) : ''
 })
 // Everything is taken by somebody else: nothing is left to take.
-const allTaken = computed(() => props.wish.open === 0 && !props.wish.mine)
+const allTaken = computed(() => props.wish.open === 0 && !ownReservation.value)
 const askQuantity = computed(() => props.wish.quantity > 1)
 
 function fieldError(field: GuestField): string | undefined {
@@ -181,18 +189,18 @@ function day(createdAt: string): string {
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-col gap-2">
-      <p v-if="!wish.group_gift && allTaken" class="text-text-muted">{{ t('guest.takenNote') }}</p>
+      <p v-if="allTaken" class="text-text-muted">{{ t('guest.takenNote') }}</p>
 
-      <div v-if="takeable && (wish.mine || !allTaken)" class="flex flex-wrap items-end gap-2">
+      <div v-if="takeable && (ownReservation || !allTaken)" class="flex flex-wrap items-end gap-2">
         <GovueField v-if="askQuantity" :label="t('guest.quantity')" :error="fieldError('quantity')">
           <GovueInput v-model="quantity" inputmode="numeric" />
         </GovueField>
         <GovueButton variant="primary" :loading="busy" @click="reserve">
-          {{ wish.mine ? t('guest.change') : t('guest.reserve') }}
+          {{ ownReservation ? t('guest.change') : t('guest.reserve') }}
         </GovueButton>
       </div>
 
-      <div v-if="wish.mine && !wish.group_gift">
+      <div v-if="ownReservation">
         <GovueButton :loading="busy" @click="release">{{ t('guest.release') }}</GovueButton>
       </div>
 
@@ -206,15 +214,15 @@ function day(createdAt: string): string {
     </div>
 
     <section
-      v-if="wish.group_gift"
+      v-if="hasPledges || pledgeable"
       class="flex flex-col gap-3"
       :aria-label="t('guest.pledgesHeading')"
     >
       <h3 class="text-lg font-semibold">{{ t('guest.pledgesHeading') }}</h3>
-      <p class="font-medium">{{ summary }}</p>
+      <p v-if="hasPledges" class="font-medium">{{ summary }}</p>
       <p v-if="overNotice" role="status" class="text-warning-text">{{ overNotice }}</p>
 
-      <p v-if="wish.pledges.length === 0" class="text-text-muted">{{ t('guest.noPledges') }}</p>
+      <p v-if="!hasPledges" class="text-text-muted">{{ t('guest.noPledges') }}</p>
       <ul v-else class="flex flex-col gap-1">
         <li
           v-for="(entry, index) in wish.pledges"

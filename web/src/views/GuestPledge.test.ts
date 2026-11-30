@@ -20,9 +20,9 @@ import {
 
 const token = 'a'.repeat(32)
 
-/** A group gift of 100.00 with the pledges the test gives it. */
+/** A wish of 100.00 with the pledges the test gives it. Any wish takes a pledge. */
 function gift(overrides: Parameters<typeof aGuestWish>[0] = {}): ReturnType<typeof aGuestWish> {
-  return aGuestWish({ title: 'Bike', group_gift: true, price_cents: 10000, ...overrides })
+  return aGuestWish({ title: 'Bike', price_cents: 10000, ...overrides })
 }
 
 async function open(
@@ -49,7 +49,7 @@ function listOf(
   })
 }
 
-describe('pledging to a group gift', () => {
+describe('pledging to a wish', () => {
   it('shows the sum, the names and the amounts of the pledges', async () => {
     await open(
       listOf(
@@ -68,7 +68,7 @@ describe('pledging to a group gift', () => {
     expect(screen.getByText('€25.00')).toBeVisible()
     expect(screen.getByText(en.guest.anonymous)).toBeVisible()
     expect(screen.getByText('€15.00')).toBeVisible()
-    // A group gift is pledged to, never taken.
+    // Once a pledge exists, the wish cannot be reserved any more.
     expect(screen.queryByRole('button', { name: en.guest.reserve })).toBeNull()
     expect(screen.queryByText(/still open/)).toBeNull()
     expect(screen.queryByText(en.guest.taken)).toBeNull()
@@ -196,13 +196,13 @@ describe('pledging to a group gift', () => {
     expect(screen.getByRole('button', { name: en.guest.pledgeWithdraw })).toBeVisible()
   })
 
-  it('offers a group gift of a guest without a pledge no withdraw button', async () => {
+  it('offers a guest without a pledge no withdraw button', async () => {
     await open(listOf(gift()))
 
     expect(screen.queryByRole('button', { name: en.guest.pledgeWithdraw })).toBeNull()
   })
 
-  it('names the sum without a target when the gift has no price', async () => {
+  it('names the sum without a target when the wish has no price', async () => {
     await open(
       listOf(
         gift({
@@ -247,7 +247,7 @@ describe('pledging to a group gift', () => {
   })
 
   it.each([
-    ['not_group_gift', en.guest.reasons.not_group_gift, de.guest.reasons.not_group_gift],
+    ['has_reservation', en.guest.reasons.has_reservation, de.guest.reasons.has_reservation],
     ['closed', en.guest.reasons.closed, de.guest.reasons.closed],
   ])(
     'says why a pledge was refused with the reason %s, in either language',
@@ -293,10 +293,110 @@ describe('pledging to a group gift', () => {
     expect(screen.getByText(/20,00\s€ über dem Preis/)).toBeVisible()
   })
 
-  it('shows no pledge section for a wish that is no group gift', async () => {
+  it('names the sum without a target and no notice when the wish has no price', async () => {
+    await open(
+      listOf(
+        gift({
+          price_cents: null,
+          pledged_cents: 500,
+          pledges: [aGuestPledge({ amount_cents: 500 })],
+        }),
+      ),
+    )
+    await userEvent.type(screen.getByRole('textbox', { name: en.guest.pledgeAmount }), '9999')
+
+    expect(screen.getByText('€5.00 pledged')).toBeVisible()
+    expect(screen.queryByText(/more than the price/)).toBeNull()
+  })
+})
+
+// A pledge and a full reservation exclude each other on one wish. The page offers
+// both while neither exists and only the possible one after the first.
+describe('the pledge and the reservation of one wish', () => {
+  const reserveButton = (): HTMLElement | null =>
+    screen.queryByRole('button', { name: en.guest.reserve })
+  const pledgeButton = (): HTMLElement | null =>
+    screen.queryByRole('button', { name: en.guest.pledgeSend })
+  const pledgeSection = (): HTMLElement | null =>
+    screen.queryByRole('region', { name: en.guest.pledgesHeading })
+
+  it('offers both while neither exists', async () => {
     await open(listOf(aGuestWish({ title: 'Bike' })))
 
-    expect(screen.queryByRole('heading', { name: en.guest.pledgesHeading })).toBeNull()
-    expect(screen.getByRole('button', { name: en.guest.reserve })).toBeVisible()
+    expect(reserveButton()).toBeVisible()
+    expect(pledgeButton()).toBeVisible()
+    expect(screen.getByText(en.guest.noPledges)).toBeVisible()
+  })
+
+  it('offers only the pledge once a pledge exists, to a guest without one too', async () => {
+    await open(
+      listOf(
+        gift({
+          pledged_cents: 500,
+          pledges: [aGuestPledge({ amount_cents: 500 })],
+          // A pledge does not use up the quantity.
+          open: 1,
+          mine: false,
+        }),
+      ),
+    )
+
+    expect(reserveButton()).toBeNull()
+    expect(screen.queryByRole('button', { name: en.guest.release })).toBeNull()
+    expect(pledgeButton()).toBeVisible()
+  })
+
+  it('offers no release to the guest whose own pledge is on the wish', async () => {
+    await open(
+      listOf(
+        gift({
+          mine: true,
+          pledged_cents: 500,
+          pledges: [aGuestPledge({ mine: true, amount_cents: 500 })],
+        }),
+      ),
+    )
+
+    expect(reserveButton()).toBeNull()
+    expect(screen.queryByRole('button', { name: en.guest.release })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.guest.change })).toBeNull()
+    expect(screen.getByRole('button', { name: en.guest.pledgeChange })).toBeVisible()
+  })
+
+  it('offers only the reservation once somebody else reserved part of it', async () => {
+    await open(listOf(aGuestWish({ title: 'Bike', quantity: 2, open: 1, mine: false })))
+
+    expect(reserveButton()).toBeVisible()
+    expect(pledgeSection()).toBeNull()
+    expect(pledgeButton()).toBeNull()
+  })
+
+  it('offers only release and change to the guest who reserved it', async () => {
+    await open(listOf(aGuestWish({ title: 'Bike', quantity: 2, open: 1, mine: true })))
+
+    expect(screen.getByRole('button', { name: en.guest.change })).toBeVisible()
+    expect(screen.getByRole('button', { name: en.guest.release })).toBeVisible()
+    expect(pledgeSection()).toBeNull()
+  })
+
+  it('offers neither on a closed list while it holds nothing', async () => {
+    await open(listOf(aGuestWish({ title: 'Bike' }), false))
+
+    expect(reserveButton()).toBeNull()
+    expect(pledgeSection()).toBeNull()
+  })
+
+  it('says why a reservation was refused when a pledge came in the meantime', async () => {
+    const guestApi = fakeGuestApi({
+      list: () => Promise.resolve(aGuestList({ wishes: [aGuestWish({ title: 'Bike' })] })),
+      reserve: () => Promise.reject(apiError('conflict', 409, { reason: 'has_pledge' })),
+    })
+    await open(guestApi)
+
+    await userEvent.click(reserveButton() as HTMLElement)
+
+    expect(await screen.findByText(en.guest.reasons.has_pledge, { exact: false })).toBeVisible()
+    // The list is read again, so the page shows what the server holds.
+    expect(guestApi.list).toHaveBeenCalledTimes(2)
   })
 })

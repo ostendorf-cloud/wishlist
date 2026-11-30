@@ -22,7 +22,7 @@ export interface GuestApi {
   reserve(token: string, wishId: number, quantity?: number): Promise<void>
   /** Gives back what this guest took of a wish. */
   release(token: string, wishId: number): Promise<void>
-  /** Pledges an amount to a group gift, or sets this guest's pledge again. */
+  /** Pledges an amount to a wish, or sets this guest's pledge again. */
   pledge(token: string, wishId: number, pledge: GuestPledgeRequest): Promise<void>
   /** Takes this guest's pledge back. */
   withdraw(token: string, wishId: number): Promise<void>

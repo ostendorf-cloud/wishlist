@@ -190,15 +190,15 @@ export const en = {
     reasons: {
       taken: 'Someone else took this wish in the meantime.',
       closed: 'This list is closed: wishes cannot be taken any more.',
-      group_gift: 'A group gift is not taken, you chip in an amount instead.',
-      not_group_gift: 'This wish is not a group gift, so it takes no amount.',
+      has_pledge:
+        'Guests are chipping in for this wish, so it cannot be reserved. You can chip in too.',
+      has_reservation: 'Someone has reserved this wish, so nobody can chip in for it.',
       comment_limit: 'You have written many comments on this list. Please try again later.',
     },
   },
 
   wish: {
     archivedBadge: 'Archived',
-    groupGift: 'Group gift',
     mostWanted: 'Most wanted',
     idea: 'Idea',
     quantity: 'Wanted: {n}',
@@ -255,8 +255,6 @@ export const en = {
     editTitle: 'Edit wish',
     created: 'Wish added',
     saved: 'Wish saved',
-    groupGift: 'Group gift',
-    groupGiftHint: 'Several guests can chip in for this wish.',
     priorityIdea: 'An idea',
     priorityNormal: 'Normal',
     priorityMost: 'Most wanted',

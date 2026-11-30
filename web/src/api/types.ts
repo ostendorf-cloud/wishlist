@@ -44,7 +44,6 @@ export interface Wish {
   /** 0 an idea, 1 normal, 2 the most wanted. */
   priority: number
   quantity: number
-  group_gift: boolean
   position: number
   archived: boolean
   created_at: string
@@ -101,7 +100,6 @@ export interface WishRequest {
   image_url: string
   priority: number
   quantity: number
-  group_gift: boolean
 }
 
 /**
@@ -156,7 +154,6 @@ export interface GuestWish {
   currency: string
   priority: number
   quantity: number
-  group_gift: boolean
   /** Whether a picture exists. It is read from the guest picture route of the list. */
   has_picture: boolean
   /** How many of the wanted quantity nobody has taken yet. */
@@ -165,13 +162,13 @@ export interface GuestWish {
   mine: boolean
   /** The messages of the guests on this wish, oldest first. */
   comments: GuestComment[]
-  /** The sum of the pledges of a group gift in cents, 0 for any other wish. */
+  /** The sum of the pledges on the wish in cents, 0 when nobody pledged. */
   pledged_cents: number
-  /** What the guests pledged to a group gift, oldest first. Empty for any other wish. */
+  /** What the guests pledged, oldest first. Empty when nobody did. */
   pledges: GuestPledge[]
 }
 
-/** One guest's share of a group gift. It carries no key and no id. */
+/** One guest's share of a wish. It carries no key and no id. */
 export interface GuestPledge {
   /** The name its guest chose, or empty. */
   name: string
@@ -180,7 +177,7 @@ export interface GuestPledge {
   mine: boolean
 }
 
-/** What a guest sends to pledge to a group gift. The amount is whole cents, at least 1. */
+/** What a guest sends to pledge to a wish. The amount is whole cents, at least 1. */
 export interface GuestPledgeRequest {
   amount_cents: number
   name: string

@@ -192,10 +192,10 @@ export const de: Catalogue = {
     reasons: {
       taken: 'Jemand anderes hat diesen Wunsch in der Zwischenzeit übernommen.',
       closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
-      group_gift:
-        'Ein gemeinsames Geschenk wird nicht übernommen, du beteiligst dich mit einem Betrag.',
-      not_group_gift:
-        'Dieser Wunsch ist kein gemeinsames Geschenk, deshalb nimmt er keinen Betrag an.',
+      has_pledge:
+        'Gäste beteiligen sich an diesem Wunsch, deshalb lässt er sich nicht übernehmen. Du kannst dich auch beteiligen.',
+      has_reservation:
+        'Jemand hat diesen Wunsch übernommen, deshalb kann sich niemand daran beteiligen.',
       comment_limit:
         'Du hast schon viele Kommentare auf dieser Liste geschrieben. Versuche es später noch einmal.',
     },
@@ -203,7 +203,6 @@ export const de: Catalogue = {
 
   wish: {
     archivedBadge: 'Archiviert',
-    groupGift: 'Gemeinschaftsgeschenk',
     mostWanted: 'Ganz oben',
     idea: 'Idee',
     quantity: 'Gewünscht: {n}',
@@ -256,8 +255,6 @@ export const de: Catalogue = {
     editTitle: 'Wunsch bearbeiten',
     created: 'Wunsch hinzugefügt',
     saved: 'Wunsch gespeichert',
-    groupGift: 'Gemeinschaftsgeschenk',
-    groupGiftHint: 'Mehrere Gäste können sich an diesem Wunsch beteiligen.',
     priorityIdea: 'Eine Idee',
     priorityNormal: 'Normal',
     priorityMost: 'Ganz oben',

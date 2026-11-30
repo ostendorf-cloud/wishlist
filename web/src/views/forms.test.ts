@@ -162,7 +162,6 @@ describe('the wish form', () => {
         image_url: '',
         priority: 1,
         quantity: 1,
-        group_gift: false,
       }),
     )
   })

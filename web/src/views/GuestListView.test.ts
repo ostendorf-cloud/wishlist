@@ -10,6 +10,7 @@ import { en } from '../i18n/en'
 import {
   aGuestComment,
   aGuestList,
+  aGuestPledge,
   aGuestWish,
   apiError,
   fakeApi,
@@ -199,7 +200,7 @@ describe('what a guest does on a wish', () => {
   it.each([
     ['taken', en.guest.reasons.taken, de.guest.reasons.taken],
     ['closed', en.guest.reasons.closed, de.guest.reasons.closed],
-    ['group_gift', en.guest.reasons.group_gift, de.guest.reasons.group_gift],
+    ['has_pledge', en.guest.reasons.has_pledge, de.guest.reasons.has_pledge],
   ])(
     'says why a take was refused with the reason %s, in either language',
     async (reason, english, german) => {
@@ -258,15 +259,20 @@ describe('what a guest does on a wish', () => {
     expect(await failureAlert()).toHaveTextContent(en.guest.gone)
   })
 
-  it('offers no take button for a group gift, a closed list or a wish that is all taken', async () => {
-    // A group gift on a closed list shows no pledge form either, see GuestPledge.test.ts.
+  it('offers no take button for a pledged wish, a closed list or a wish that is all taken', async () => {
+    // A closed list shows no pledge form either, see GuestPledge.test.ts.
     const guestApi = fakeGuestApi({
       list: () =>
         Promise.resolve(
           aGuestList({
             reserve_open: false,
             wishes: [
-              aGuestWish({ id: 1, title: 'Gift', group_gift: true }),
+              aGuestWish({
+                id: 1,
+                title: 'Gift',
+                pledged_cents: 500,
+                pledges: [aGuestPledge({ amount_cents: 500 })],
+              }),
               aGuestWish({ id: 2, title: 'Lamp', open: 0 }),
             ],
           }),
@@ -327,7 +333,9 @@ describe('what a guest does on a wish', () => {
     await open(guestApi)
 
     await userEvent.type(screen.getByRole('textbox', { name: en.guest.commentBody }), 'Great')
-    await userEvent.type(screen.getByRole('textbox', { name: /Your name/ }), 'Carol')
+    // The pledge form of the same wish has a field with the same label.
+    const comments = screen.getByRole('region', { name: en.guest.commentsHeading })
+    await userEvent.type(within(comments).getByRole('textbox', { name: /Your name/ }), 'Carol')
     await userEvent.click(screen.getByRole('button', { name: en.guest.commentSend }))
 
     await waitFor(() =>
