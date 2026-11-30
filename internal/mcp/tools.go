@@ -124,7 +124,7 @@ type toolHints struct {
 }
 
 // describe lists the tools the scope of the token in ctx allows. It is the
-// protocol free half of tools/list: rpc.go wraps it.
+// protocol free half of tools/list: sdk.go wraps it.
 func (s *Server) describe(ctx context.Context) []toolDescription {
 	held, _ := mcpauth.FromContext(ctx)
 	out := make([]toolDescription, 0, len(s.tools))
@@ -180,7 +180,7 @@ var (
 )
 
 // invoke runs one tool for the token in ctx. It is the protocol free half of
-// tools/call: rpc.go wraps it. It records one audit row for every call that
+// tools/call: sdk.go wraps it. It records one audit row for every call that
 // names a tool: a change records it itself inside its transaction, every
 // other outcome is recorded here. A refusal or a failure is a toolResult with
 // IsError set, not an error. Only errNoToken, errUnknownTool and a bad token

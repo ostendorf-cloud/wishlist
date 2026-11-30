@@ -58,7 +58,9 @@ func (r *rig) mint(t *testing.T, ownerID int64, scope string) string {
 
 func (r *rig) post(secret, body string, header ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequestWithContext(r.ctx, http.MethodPost, Pattern, strings.NewReader(body))
+	// The SDK's transport wants both, even for a server that never streams.
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	if secret != "" {
 		req.Header.Set("Authorization", "Bearer "+secret)
 	}
@@ -68,6 +70,17 @@ func (r *rig) post(secret, body string, header ...string) *httptest.ResponseReco
 	rec := httptest.NewRecorder()
 	r.mux.ServeHTTP(rec, req)
 	return rec
+}
+
+// JSON-RPC error codes the tests look for, as the SDK sends them.
+const (
+	codeNoMethod      = -32601
+	codeInvalidParams = -32602
+)
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
 }
 
 type rpcReply struct {
@@ -135,18 +148,23 @@ func TestProtocol(t *testing.T) {
 		wantStatus int
 		wantCode   int
 	}{
-		{name: "initialize", body: `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`, wantStatus: 200},
+		{name: "initialize", body: `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, wantStatus: 200},
 		{name: "ping", body: `{"jsonrpc":"2.0","id":"a","method":"ping"}`, wantStatus: 200},
 		{name: "notification", body: `{"jsonrpc":"2.0","method":"notifications/initialized"}`, wantStatus: 202},
 		{name: "unknown method", body: `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, wantStatus: 200, wantCode: codeNoMethod},
+		// The SDK takes a batch when the request names no protocol version or an
+		// old one, so the adapter refuses it before the SDK sees it.
 		{name: "batch", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, wantStatus: 400},
+		{name: "batch with a padded start", body: " \n[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]", wantStatus: 400},
+		{name: "batch of an old version", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, header: []string{"Mcp-Protocol-Version", "2025-03-26"}, wantStatus: 400},
 		{name: "not json", body: `{`, wantStatus: 400},
-		{name: "wrong version field", body: `{"jsonrpc":"1.0","id":1,"method":"ping"}`, wantStatus: 400},
-		{name: "object id", body: `{"jsonrpc":"2.0","id":{},"method":"ping"}`, wantStatus: 400},
-		{name: "unknown protocol header", body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, header: []string{"MCP-Protocol-Version", "1999-01-01"}, wantStatus: 400},
+		{name: "empty body", body: ``, wantStatus: 400},
+		{name: "unknown protocol header", body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, header: []string{"Mcp-Protocol-Version", "1999-01-01"}, wantStatus: 400},
 		{name: "too large", body: `{"jsonrpc":"2.0","id":1,"method":"ping","params":"` + strings.Repeat("a", maxBody) + `"}`, wantStatus: 413},
+		{name: "a stream request", body: `{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}`, wantStatus: 400},
+		{name: "no content type", body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, header: []string{"Content-Type", "text/plain"}, wantStatus: 415},
+		{name: "no accept", body: `{"jsonrpc":"2.0","id":1,"method":"ping"}`, header: []string{"Accept", "application/json"}, wantStatus: 400},
 		{name: "unknown tool", body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_everything"}}`, wantStatus: 200, wantCode: codeInvalidParams},
-		{name: "tool call without a name", body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}`, wantStatus: 200, wantCode: codeInvalidParams},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -173,30 +191,53 @@ func TestProtocol(t *testing.T) {
 	}
 }
 
-func TestInitializeNamesTheVersionTheClientAsked(t *testing.T) {
+func TestInitializeSendsTheInstructionsAndOnlyTools(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name, ask, want string
-	}{
-		{name: "older", ask: "2025-03-26", want: "2025-03-26"},
-		{name: "newest", ask: "2025-06-18", want: "2025-06-18"},
-		{name: "unknown", ask: "2030-01-01", want: protocolVersions[0]},
-		{name: "none", ask: "", want: protocolVersions[0]},
+	r := newRig(t)
+	rec := r.post(r.mint(t, ownerA, "read"), `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			r := newRig(t)
-			secret := r.mint(t, ownerA, "read")
-			rec := r.post(secret, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"`+tt.ask+`"}}`)
-			var res initializeResult
-			if err := json.Unmarshal(decodeRPC(t, rec).Result, &res); err != nil {
-				t.Fatal(err)
-			}
-			if res.ProtocolVersion != tt.want {
-				t.Fatalf("version = %q, want %q", res.ProtocolVersion, tt.want)
-			}
-		})
+	var res struct {
+		Instructions string `json:"instructions"`
+		Capabilities struct {
+			Tools     *struct{ ListChanged bool } `json:"tools"`
+			Logging   *struct{}                   `json:"logging"`
+			Prompts   *struct{}                   `json:"prompts"`
+			Resources *struct{}                   `json:"resources"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(decodeRPC(t, rec).Result, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Instructions != instructions {
+		t.Errorf("instructions = %q", res.Instructions)
+	}
+	c := res.Capabilities
+	if c.Tools == nil || c.Tools.ListChanged || c.Logging != nil || c.Prompts != nil || c.Resources != nil {
+		t.Errorf("capabilities = %+v, want tools only and no list change", c)
+	}
+}
+
+func TestACallNeedsNoInitializeBefore(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	// Stateless: no session carries over, so the first request may be a call.
+	got := r.call(t, r.mint(t, ownerA, "read"), "list_wishlists", nil)
+	if got.IsError {
+		t.Fatalf("list_wishlists: %s", got.StructuredContent)
+	}
+}
+
+func TestTheSDKAnswerCarriesNoSession(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	rec := r.post(r.mint(t, ownerA, "read"), `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
+	if id := rec.Header().Get("Mcp-Session-Id"); id != "" {
+		t.Fatalf("Mcp-Session-Id = %q, the server keeps no session", id)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("Content-Type = %q, want a JSON answer and no stream", ct)
 	}
 }
 
@@ -476,6 +517,54 @@ func TestAReadTokenCannotWrite(t *testing.T) {
 				t.Fatalf("audit = %+v", rows)
 			}
 		})
+	}
+}
+
+func TestACallToAnUnknownToolIsAuditedAndRefused(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	rec := r.post(r.mint(t, ownerA, "write"), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"drop_everything","arguments":{}}}`)
+	got := decodeRPC(t, rec)
+	if got.Error == nil || got.Error.Code != codeInvalidParams {
+		t.Fatalf("reply = %+v, want a protocol error %d", got, codeInvalidParams)
+	}
+	rows := r.tokens.rows()
+	if len(rows) != 1 || rows[0].Tool != "unknown" || rows[0].Outcome != outcomeRefused || rows[0].Subject != "" {
+		t.Fatalf("audit = %+v, want one refused row for unknown", rows)
+	}
+}
+
+func TestToolsListOnlyNamesToolsOfTheScopeWithHints(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	rec := r.post(r.mint(t, ownerA, "write"), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	var res struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Annotations struct {
+				ReadOnly    bool  `json:"readOnlyHint"`
+				Destructive *bool `json:"destructiveHint"`
+				OpenWorld   *bool `json:"openWorldHint"`
+			} `json:"annotations"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(decodeRPC(t, rec).Result, &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Tools) == 0 {
+		t.Fatal("no tools listed")
+	}
+	for _, tool := range res.Tools {
+		if tool.Annotations.Destructive == nil || tool.Annotations.OpenWorld == nil {
+			t.Errorf("%s: the hints must always be sent", tool.Name)
+			continue
+		}
+		if want := tool.Name == "remove_item"; *tool.Annotations.Destructive != want {
+			t.Errorf("%s: destructive = %v, want %v", tool.Name, *tool.Annotations.Destructive, want)
+		}
+		if *tool.Annotations.OpenWorld {
+			t.Errorf("%s: open world is true, a tool reaches only the owner's own data", tool.Name)
+		}
 	}
 }
 

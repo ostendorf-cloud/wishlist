@@ -6,6 +6,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -28,6 +29,10 @@ const instructions = "Tools for the signed in owner's own wish lists: read them,
 const (
 	implName    = "wishlist"
 	implVersion = "1"
+
+	methodCall = "tools/call"
+	// methodListen is the stream request of protocol 2026-07-28.
+	methodListen = "subscriptions/listen"
 )
 
 // newHandler builds the SDK handler once. The options are the ones the
@@ -63,6 +68,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if first := bytes.TrimLeft(body, " \t\r\n"); len(first) > 0 && first[0] == '[' {
 		http.Error(w, "batches are not supported", http.StatusBadRequest)
+		return
+	}
+	// Protocol 2026-07-28 adds subscriptions/listen, which the SDK answers
+	// with a stream that stays open. This server keeps no stream.
+	var head struct {
+		Method string `json:"method"`
+	}
+	if json.Unmarshal(body, &head) == nil && head.Method == methodListen {
+		http.Error(w, "streams are not supported", http.StatusBadRequest)
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -129,7 +143,7 @@ func (s *Server) handle(ctx context.Context, name string) sdk.ToolHandler {
 func (s *Server) unregistered(ctx context.Context, registered map[string]bool) sdk.Middleware {
 	return func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(c context.Context, method string, req sdk.Request) (sdk.Result, error) {
-			if method != "tools/call" {
+			if method != methodCall {
 				return next(c, method, req)
 			}
 			p, ok := req.GetParams().(*sdk.CallToolParamsRaw)

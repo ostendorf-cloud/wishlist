@@ -22,6 +22,8 @@ var allowedImports = map[string]bool{
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto": true,
 }
 
+// The SDK is not on the list: it is not a package of this module, and sdk.go is
+// the only file that may name it (TestOnlySDKGoNamesTheSDK).
 const modulePrefix = "github.com/ostendorf-cloud/wishlist/"
 
 // importViolations returns every import of the module that is not allowed.
@@ -61,6 +63,33 @@ func TestThePackageImportsOnlyTheOwnerSide(t *testing.T) {
 		for _, v := range importViolations(f, string(src)) {
 			t.Error(v)
 		}
+	}
+}
+
+func TestOnlySDKGoNamesTheSDK(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no source files found: %v", err)
+	}
+	var seen bool
+	for _, f := range files {
+		file, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range file.Imports {
+			if !strings.HasPrefix(imp.Path.Value, `"github.com/modelcontextprotocol/`) {
+				continue
+			}
+			if f != "sdk.go" {
+				t.Errorf("%s imports the SDK, only sdk.go may (the seam)", f)
+			}
+			seen = true
+		}
+	}
+	if !seen {
+		t.Error("sdk.go no longer imports the SDK: the seam moved, update this test")
 	}
 }
 
