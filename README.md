@@ -120,6 +120,27 @@ gateway) and served from this origin.
 - The wish form offers the file input once the wish is saved. Without an object store the
   upload answers 404 and a picture that does not load leaves no slot on the card.
 
+## MCP server
+
+An assistant can read and change the owner's own wish lists through an MCP endpoint, behind an
+API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the assistant in
+`skills/wishlist-mcp/SKILL.md`.
+
+- Endpoint: `POST /mcp` with `Authorization: Bearer <token>`. No stream, no batch.
+- Tools: `list_wishlists`, `list_items`, `add_item`, `change_item`, `remove_item`. A token has
+  the scope `read` or `write`, and `write` includes `read`.
+- The owner mints a token with `POST /api/v1/owner/mcp-token` and revokes it with `DELETE` on the
+  same path. `GET` shows its name, scope and expiry. The secret is shown once, at the mint. One
+  token per owner, 90 days unless the request says otherwise.
+- The database holds the SHA-256 value of the token only. No screen in the app creates one yet.
+- No tool returns a reservation, a pledge, a comment or the name of a guest.
+- A tool checks an item with the same rules as the owner API, so both refuse the same input.
+- Every call writes a row to `mcp_audit` (token, tool, id, outcome, time). It holds no client
+  address and no wish content.
+- Limits: 60 calls per minute per token, 10 failed attempts per 15 minutes per client address.
+- The privacy text names what the token and the audit store, see `PrivacyTextDe.vue` and
+  `PrivacyTextEn.vue`.
+
 ## Page view counting
 
 Counting is off unless `UMAMI_URL` and `UMAMI_WEBSITE_ID` are both set. Setting only one stops

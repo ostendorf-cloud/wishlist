@@ -22,6 +22,11 @@ The global baseline already applies here and is not repeated below.
 - `internal/webapp` builds the public handler (govue's middleware chain, the SPA).
   `internal/webapp/owner` is the owner API, `owner/dto` its request and response types,
   `owner/ownertest` an in memory store for handler tests. See "The owner API".
+- `internal/mcp` is the MCP endpoint of the owner's own lists behind an API token, with the
+  token service of the owner API. See `internal/mcp/AGENTS.md`, `docs/adr/0002-mcp-server.md`
+  and `skills/wishlist-mcp/SKILL.md`.
+- `internal/blindness` is the reflection walk shared by the blindness tests of the owner API
+  and of the MCP tools.
 - `internal/preview` reads a product page for the link import, see "Link import".
 - `internal/objectstore` is a small S3 client (SigV4, path style) and `internal/picture` checks
   and serves a wish's picture, see "Wish pictures".
@@ -71,7 +76,10 @@ The store has two sides that share only the pool. `Core` owns `Open`, `Close`, `
 `Migrate`, and hands out `OwnerStore` (`Owners()`, all methods in `owner.go`) and
 `GuestStore` (`Guests()`, all methods in `guest.go`). A third, small type, `AccountStore`
 (`Accounts()`, `account.go`), holds the owners' credentials beside the owner row and never
-touches lists, wishes or the guest side. Only `guest.go` may name the
+touches lists, wishes or the guest side. `MCPTokenStore` (`MCPTokens()`, `mcptoken.go`) holds
+the API tokens and their audit rows, and reaches no list, wish or reservation. The MCP tools
+get `OwnerStore` and `MCPTokenStore` and nothing else, see `internal/mcp/AGENTS.md`. Only
+`guest.go` may name the
 `reservations` table, and the comments the guests write are there too. A handler for the
 owner must be given an `OwnerStore` and nothing else: only then does the compiler stop it
 from calling a guest method. That is true once the wiring passes an `OwnerStore`. The handler
@@ -612,7 +620,8 @@ queries themselves, not of an authorization check, and it stays honest only beca
 its own test proving it, the way `old_wishlist`'s own blind test did. Importing a wish from a
 link is built (see "Link import"), and a wish picture can be uploaded (see "Wish pictures").
 
-OIDC and the object store client are done.
+OIDC and the object store client are done. The MCP endpoint is built (`internal/mcp/AGENTS.md`).
+Its protocol file `rpc.go` stands in for the official go-sdk until that module is in `go.mod`.
 
 ## License
 
