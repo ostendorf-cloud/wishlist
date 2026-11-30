@@ -587,11 +587,10 @@ server-rendered templates, into a Go API with a Vue SPA on govue, so it looks an
 like the other `ostendorf-cloud` applications. This milestone is the scaffold alone: the
 embedded SPA shell and the Go entry point serving it, with health, readiness and metrics on
 govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
-on top of it. Left out, tracked as later milestones:
+on top of it.
 
-- group gifts: the pledge flow is not designed, a group gift cannot be taken yet
-
-Reserving, releasing, guest comments and the owner's answers are built (`internal/guest/AGENTS.md`).
+Reserving, releasing, guest comments, the owner's answers and pledges to any wish are built
+(`internal/guest/AGENTS.md`).
 
 A reservation is blind: the owner can never learn what was taken. That is a property of the
 queries themselves, not of an authorization check, and it stays honest only because it has

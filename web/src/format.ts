@@ -250,7 +250,7 @@ export interface GuestFailure {
   fields: Partial<Record<GuestField, MessageKey>>
 }
 
-const guestFields: readonly GuestField[] = ['quantity', 'body', 'author']
+const guestFields: readonly GuestField[] = ['quantity', 'body', 'author', 'amount_cents', 'name']
 
 /**
  * What a guest action that failed shows. A conflict says why through its

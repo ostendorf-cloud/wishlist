@@ -167,15 +167,16 @@ describe('legal pages', () => {
   })
 
   it.each([
-    ['/de/privacy', ['Inhalte Ihres Kontos', 'Anlass', 'Gruppengeschenk|gemeinsames Geschenk']],
-    ['/en/privacy', ['Content of your account', 'occasion', 'group gift']],
-  ])('lists what an account stores on %s', async (path, [heading, occasion, group]) => {
+    ['/de/privacy', ['Inhalte Ihres Kontos', 'Anlass']],
+    ['/en/privacy', ['Content of your account', 'occasion']],
+  ])('lists what an account stores on %s', async (path, [heading, occasion]) => {
     await renderApp(fakeApi(), path)
     const main = within(await screen.findByRole('main'))
     const text = main.getByRole('heading', { name: heading }).parentElement?.textContent ?? ''
 
     expect(text).toMatch(new RegExp(occasion))
-    expect(text).toMatch(new RegExp(group))
+    // The owner marks no wish as a group gift any more: any wish takes a pledge.
+    expect(text).not.toMatch(/group gift|gemeinsames Geschenk|Gruppengeschenk/i)
     expect(text).toMatch(/owner-/)
     for (const word of [
       'Priorität|priority',

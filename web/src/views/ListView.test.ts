@@ -19,7 +19,7 @@ const two = () =>
         shop: 'Shop',
         url: 'https://a.example.invalid/x',
       }),
-      aWish({ id: 20, title: 'Lamp', priority: 2, quantity: 2, group_gift: true, position: 1 }),
+      aWish({ id: 20, title: 'Lamp', priority: 2, quantity: 2, position: 1 }),
     ],
   })
 
@@ -33,7 +33,7 @@ describe('ListView', () => {
     expect(screen.getByText('Shop · €19.90')).toBeVisible()
     expect(screen.getByText('Most wanted')).toBeVisible()
     expect(screen.getByText('Wanted: 2')).toBeVisible()
-    expect(screen.getByText('Group gift')).toBeVisible()
+    expect(screen.queryByText('Group gift')).toBeNull()
     const link = screen.getByRole('link', { name: 'Open the link' })
     expect(link).toHaveAttribute('href', 'https://a.example.invalid/x')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')

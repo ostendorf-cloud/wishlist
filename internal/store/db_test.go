@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -201,7 +202,7 @@ func TestDeletingAListCascadesToEverythingBelowIt(t *testing.T) {
 	c := newCore(t)
 	f := seed(t, c)
 
-	if err := f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1, nil); err != nil {
+	if err := f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1); err != nil {
 		t.Fatalf("Reserve() error = %v", err)
 	}
 	if err := f.guests().AddGuestComment(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", "Which size?", VisibleToOwner); err != nil {
@@ -316,19 +317,19 @@ func TestReservationsWorkForGuestsAndStayInvisibleToTheOwner(t *testing.T) {
 		t.Errorf("ListByToken(unknown) = %v, want ErrNotFound", err)
 	}
 
-	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1, nil); err != nil {
+	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1); err != nil {
 		t.Fatalf("Reserve() error = %v", err)
 	}
 	// The same guest again edits the entry instead of adding one.
-	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", StateBought, 1, nil); err != nil {
+	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", StateBought, 1); err != nil {
 		t.Fatalf("second Reserve() error = %v", err)
 	}
 	// Another guest finds the single copy taken.
-	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-2", "Eve", StateReserved, 1, nil); !errors.Is(err, ErrTaken) {
+	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-2", "Eve", StateReserved, 1); !errors.Is(err, ErrTaken) {
 		t.Errorf("Reserve() on a taken wish = %v, want ErrTaken", err)
 	}
 	// Asking for more than the wish wants, alone, is a bad input and not a conflict.
-	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-3", "Mia", StateReserved, 2, nil); !errors.Is(err, ErrInvalidQuantity) {
+	if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-3", "Mia", StateReserved, 2); !errors.Is(err, ErrInvalidQuantity) {
 		t.Errorf("Reserve() above the wanted quantity = %v, want ErrInvalidQuantity", err)
 	}
 
@@ -380,7 +381,7 @@ func TestConcurrentReservesOfTheLastUnitHaveOneWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			key := fmt.Sprintf("guest-%d", i)
-			results <- f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, key, key, StateReserved, 1, nil)
+			results <- f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, key, key, StateReserved, 1)
 		}()
 	}
 	wg.Wait()
@@ -414,26 +415,20 @@ func TestReserveRefusesAClosedList(t *testing.T) {
 	if err := f.owners().UpdateList(t.Context(), f.owner.ID, f.list.ID, in); err != nil {
 		t.Fatalf("UpdateList() error = %v", err)
 	}
-	if err := f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1, nil); !errors.Is(err, ErrClosed) {
+	if err := f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1); !errors.Is(err, ErrClosed) {
 		t.Errorf("Reserve() on a closed list = %v, want ErrClosed", err)
 	}
 }
 
-func TestGroupGiftsAcceptSeveralPledges(t *testing.T) {
+func TestAnyWishAcceptsSeveralPledges(t *testing.T) {
 	c := newCore(t)
 	f := seed(t, c)
 	ctx := t.Context()
+	priced(t, f)
 
-	price := int64(10000)
-	if err := f.owners().UpdateWish(ctx, f.owner.ID, f.wish.ID, WishInput{
-		Title: "Bike", PriceCents: &price, Quantity: 1, Priority: 1, GroupGift: true,
-	}); err != nil {
-		t.Fatalf("UpdateWish() error = %v", err)
-	}
 	for i, key := range []string{"guest-1", "guest-2"} {
-		pledge := int64(2500 * (i + 1))
-		if err := f.guests().Reserve(ctx, f.list.ID, f.wish.ID, key, key, StateReserved, 1, &pledge); err != nil {
-			t.Fatalf("Reserve() by %s error = %v", key, err)
+		if err := f.guests().Pledge(ctx, f.list.ID, f.wish.ID, key, key, int64(2500*(i+1))); err != nil {
+			t.Fatalf("Pledge() by %s error = %v", key, err)
 		}
 	}
 	wish, err := f.guests().GuestWish(ctx, f.list.ID, f.wish.ID, "guest-1")
@@ -442,6 +437,343 @@ func TestGroupGiftsAcceptSeveralPledges(t *testing.T) {
 	}
 	if wish.PledgedCents != 7500 || wish.OpenCents() != 2500 {
 		t.Errorf("pledged = %d, open = %d, want 7500 and 2500", wish.PledgedCents, wish.OpenCents())
+	}
+}
+
+// priced gives the wish of the fixture a price of 100.00. A pledge needs no
+// price, the price only gives the target.
+func priced(t *testing.T, f fixture) {
+	t.Helper()
+	price := int64(10000)
+	if err := f.owners().UpdateWish(t.Context(), f.owner.ID, f.wish.ID, WishInput{
+		Title: "Bike", PriceCents: &price, Quantity: 1, Priority: 1,
+	}); err != nil {
+		t.Fatalf("UpdateWish() error = %v", err)
+	}
+}
+
+// A pledge and a full reservation exclude each other on one wish, whoever holds
+// them, and the exclusion is read under the lock of the wish row.
+func TestAPledgeAndAReservationExcludeEachOther(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("a reservation refuses every pledge", func(t *testing.T) {
+		c := newCore(t)
+		f := seed(t, c)
+		g := f.guests()
+		if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", StateReserved, 1); err != nil {
+			t.Fatalf("Reserve() error = %v", err)
+		}
+		for _, key := range []string{"guest-2", "guest-1"} {
+			if err := g.Pledge(ctx, f.list.ID, f.wish.ID, key, "", 100); !errors.Is(err, ErrHasReservation) {
+				t.Errorf("Pledge() by %s on a reserved wish = %v, want ErrHasReservation", key, err)
+			}
+		}
+		wish, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-1")
+		if err != nil || wish.PledgedCents != 0 || wish.TakenQuantity != 1 {
+			t.Errorf("wish = %+v, %v, want the reservation alone", wish, err)
+		}
+	})
+
+	t.Run("a pledge refuses every reservation", func(t *testing.T) {
+		c := newCore(t)
+		f := seed(t, c)
+		g := f.guests()
+		if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 500); err != nil {
+			t.Fatalf("Pledge() error = %v", err)
+		}
+		for _, key := range []string{"guest-2", "guest-1"} {
+			if err := g.Reserve(ctx, f.list.ID, f.wish.ID, key, "", StateReserved, 1); !errors.Is(err, ErrHasPledge) {
+				t.Errorf("Reserve() by %s on a pledged wish = %v, want ErrHasPledge", key, err)
+			}
+		}
+		wish, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-1")
+		if err != nil || wish.PledgedCents != 500 || wish.TakenQuantity != 0 {
+			t.Errorf("wish = %+v, %v, want the pledge alone", wish, err)
+		}
+	})
+
+	t.Run("release and withdraw each touch only their own kind", func(t *testing.T) {
+		c := newCore(t)
+		f := seed(t, c)
+		g := f.guests()
+		if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "", 500); err != nil {
+			t.Fatalf("Pledge() error = %v", err)
+		}
+		if err := g.Release(ctx, f.list.ID, f.wish.ID, "guest-1"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Release() of a pledge = %v, want ErrNotFound", err)
+		}
+		if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, "guest-1"); err != nil {
+			t.Fatalf("Withdraw() error = %v", err)
+		}
+		if err := g.Reserve(ctx, f.list.ID, f.wish.ID, "guest-1", "", StateReserved, 1); err != nil {
+			t.Fatalf("Reserve() after the withdrawal = %v", err)
+		}
+		if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, "guest-1"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Withdraw() of a reservation = %v, want ErrNotFound", err)
+		}
+		if err := g.Release(ctx, f.list.ID, f.wish.ID, "guest-1"); err != nil {
+			t.Fatalf("Release() error = %v", err)
+		}
+		if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-2", "", 500); err != nil {
+			t.Errorf("Pledge() after the release = %v, want the wish free again", err)
+		}
+	})
+}
+
+// A reserve and a pledge reaching for the same wish at the same moment: both
+// take the lock of the wish row, so exactly one kind wins and the other gets
+// its exclusion error. Never both rows.
+func TestAConcurrentReserveAndPledgeHaveOneWinner(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	for round := range 10 {
+		if _, err := c.pool.Exec(t.Context(), "delete from reservations"); err != nil {
+			t.Fatalf("clearing the rows: %v", err)
+		}
+
+		const each = 4
+		type result struct {
+			err    error
+			pledge bool
+		}
+		results := make(chan result, 2*each)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range each {
+			key := fmt.Sprintf("guest-%d", i)
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				<-start
+				results <- result{err: f.guests().Reserve(t.Context(), f.list.ID, f.wish.ID, key, key, StateReserved, 1)}
+			}()
+			go func() {
+				defer wg.Done()
+				<-start
+				results <- result{err: f.guests().Pledge(t.Context(), f.list.ID, f.wish.ID, "p"+key, key, 100), pledge: true}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		close(results)
+
+		reserved, pledged := 0, 0
+		for r := range results {
+			switch {
+			case r.err == nil && r.pledge:
+				pledged++
+			case r.err == nil:
+				reserved++
+			case r.pledge && errors.Is(r.err, ErrHasReservation), !r.pledge && (errors.Is(r.err, ErrHasPledge) || errors.Is(r.err, ErrTaken)):
+			default:
+				t.Errorf("round %d: error = %v (pledge %v), want nil or an exclusion", round, r.err, r.pledge)
+			}
+		}
+		if (reserved > 0) == (pledged > 0) {
+			t.Fatalf("round %d: %d reservations and %d pledges, want exactly one kind", round, reserved, pledged)
+		}
+		var full, amounts int
+		err := c.pool.QueryRow(t.Context(),
+			"select count(*) filter (where amount_cents is null), count(*) filter (where amount_cents is not null) from reservations").
+			Scan(&full, &amounts)
+		if err != nil || (full > 0 && amounts > 0) || full != reserved || amounts != pledged {
+			t.Fatalf("round %d: rows full %d, pledges %d, %v, want %d and %d and never both", round, full, amounts, err, reserved, pledged)
+		}
+	}
+}
+
+// Guests pledging at the same moment all succeed and the sum is every pledge:
+// the unique index keeps one row per guest and nothing reads the sum first.
+func TestConcurrentPledgesAllSucceedAndTheSumIsExact(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	priced(t, f)
+
+	const guests = 12
+	results := make(chan error, guests)
+	var wg sync.WaitGroup
+	for i := range guests {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			key := fmt.Sprintf("guest-%d", i)
+			results <- f.guests().Pledge(t.Context(), f.list.ID, f.wish.ID, key, key, int64(1000*(i+1)))
+		}()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Errorf("Pledge() error = %v, want every guest to succeed", err)
+		}
+	}
+
+	// 1000 + 2000 + ... + 12000, above the price of 10000: allowed.
+	want := int64(1000 * guests * (guests + 1) / 2)
+	got, err := f.guests().GuestWish(t.Context(), f.list.ID, f.wish.ID, "guest-0")
+	if err != nil {
+		t.Fatalf("GuestWish() error = %v", err)
+	}
+	if got.PledgedCents != want || len(got.Reservations) != guests || got.OpenCents() != 0 {
+		t.Errorf("pledged = %d in %d rows, open = %d, want %d in %d rows and nothing open",
+			got.PledgedCents, len(got.Reservations), got.OpenCents(), want, guests)
+	}
+	if got.TakenQuantity != 0 || got.Open() != 1 {
+		t.Errorf("taken = %d, open = %d: a pledge must not use up the wish", got.TakenQuantity, got.Open())
+	}
+}
+
+// The same guest pledging at the same moment, over and over, leaves one row.
+func TestConcurrentPledgesOfOneGuestLeaveOneRow(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	priced(t, f)
+
+	const tries = 8
+	results := make(chan error, tries)
+	var wg sync.WaitGroup
+	for i := range tries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- f.guests().Pledge(t.Context(), f.list.ID, f.wish.ID, "guest-1", "Bob", int64(100*(i+1)))
+		}()
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Errorf("Pledge() error = %v", err)
+		}
+	}
+	var rows int
+	if err := c.pool.QueryRow(t.Context(), "select count(*) from reservations").Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("%d reservation rows, %v, want exactly 1", rows, err)
+	}
+}
+
+func TestAPledgeIsChangedAndWithdrawnByItsOwnerOnly(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	priced(t, f)
+	ctx := t.Context()
+	g := f.guests()
+
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 2500); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-2", "", 1000); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 4000); err != nil {
+		t.Fatalf("a second Pledge() error = %v", err)
+	}
+	seen, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-2")
+	if err != nil || seen.PledgedCents != 5000 || len(seen.Reservations) != 2 {
+		t.Fatalf("GuestWish() = %d in %d rows, %v, want 5000 in 2 rows", seen.PledgedCents, len(seen.Reservations), err)
+	}
+	if first := seen.Reservations[0]; first.GuestName != "Bob" || first.Mine || first.AmountCents == nil || *first.AmountCents != 4000 {
+		t.Errorf("first pledge = %+v, want Bob's 4000, not mine for guest-2", first)
+	}
+
+	// A guest who holds nothing, and a key of nobody, withdraw nothing.
+	for _, key := range []string{"guest-3", ""} {
+		if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, key); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Withdraw() by %q = %v, want ErrNotFound", key, err)
+		}
+	}
+	if err := g.Withdraw(ctx, f.list.ID, f.wish.ID+1000, "guest-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Withdraw() of an unknown wish = %v, want ErrNotFound", err)
+	}
+	if err := g.Withdraw(ctx, f.list.ID+1000, f.wish.ID, "guest-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Withdraw() on another list = %v, want ErrNotFound", err)
+	}
+
+	if err := g.Withdraw(ctx, f.list.ID, f.wish.ID, "guest-1"); err != nil {
+		t.Fatalf("Withdraw() error = %v", err)
+	}
+	left, err := g.GuestWish(ctx, f.list.ID, f.wish.ID, "guest-2")
+	if err != nil || left.PledgedCents != 1000 || len(left.Reservations) != 1 {
+		t.Errorf("after the withdrawal = %d in %d rows, %v, want 1000 in 1 row", left.PledgedCents, len(left.Reservations), err)
+	}
+}
+
+func TestAPledgeIsRefusedBelowOneCentAboveTheRangeAndWithoutAKey(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	priced(t, f)
+	g := f.guests()
+
+	for _, tt := range []struct {
+		name   string
+		key    string
+		amount int64
+		want   error
+	}{
+		{"zero", "guest-1", 0, ErrInvalidAmount},
+		{"negative", "guest-1", -100, ErrInvalidAmount},
+		{"above the range", "guest-1", MaxAmountCents + 1, ErrInvalidAmount},
+		{"no key", "", 100, ErrGuestKeyRequired},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := g.Pledge(t.Context(), f.list.ID, f.wish.ID, tt.key, "", tt.amount); !errors.Is(err, tt.want) {
+				t.Errorf("Pledge() = %v, want %v", err, tt.want)
+			}
+		})
+	}
+	var rows int
+	if err := c.pool.QueryRow(t.Context(), "select count(*) from reservations").Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("%d reservation rows, %v, want none", rows, err)
+	}
+}
+
+func TestAPledgeNeedsAnOpenListAndAWishOnIt(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	ctx := t.Context()
+	g := f.guests()
+
+	// The wish of the fixture has no price and no mark: a pledge still works.
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "", 100); err != nil {
+		t.Errorf("Pledge() on a plain wish = %v, want nil", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID+1000, "guest-1", "", 100); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Pledge() on an unknown wish = %v, want ErrNotFound", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID+1000, f.wish.ID, "guest-1", "", 100); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Pledge() on another list = %v, want ErrNotFound", err)
+	}
+	in := ListInput{Title: f.list.Title, ReserveOpen: false}
+	if err := f.owners().UpdateList(ctx, f.owner.ID, f.list.ID, in); err != nil {
+		t.Fatalf("UpdateList() error = %v", err)
+	}
+	if err := g.Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "", 100); !errors.Is(err, ErrClosed) {
+		t.Errorf("Pledge() on a closed list = %v, want ErrClosed", err)
+	}
+}
+
+// The owner's wish reads show no pledge: the pledge rows are a table the owner
+// side never names, so the wish list of the owner is the same before and after.
+func TestPledgesDoNotChangeWhatTheOwnerReads(t *testing.T) {
+	c := newCore(t)
+	f := seed(t, c)
+	priced(t, f)
+	ctx := t.Context()
+
+	before, err := f.owners().Wishes(ctx, f.owner.ID, f.list.ID, true)
+	if err != nil {
+		t.Fatalf("Wishes() error = %v", err)
+	}
+	if err := f.guests().Pledge(ctx, f.list.ID, f.wish.ID, "guest-1", "Bob", 2500); err != nil {
+		t.Fatalf("Pledge() error = %v", err)
+	}
+	after, err := f.owners().Wishes(ctx, f.owner.ID, f.list.ID, true)
+	if err != nil {
+		t.Fatalf("Wishes() error = %v", err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("the owner's wishes changed with a pledge:\nbefore %+v\nafter  %+v", before, after)
 	}
 }
 
@@ -1028,7 +1360,7 @@ func TestGuestWritesRefuseAWishFromAnotherList(t *testing.T) {
 
 	for name, wishID := range map[string]int64{"same owner's other list": wishSame.ID, "another owner's list": wishOther.ID} {
 		t.Run(name, func(t *testing.T) {
-			err := g.Reserve(t.Context(), f.list.ID, wishID, "guest-1", "Bob", StateReserved, 1, nil)
+			err := g.Reserve(t.Context(), f.list.ID, wishID, "guest-1", "Bob", StateReserved, 1)
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("Reserve() = %v, want ErrNotFound", err)
 			}

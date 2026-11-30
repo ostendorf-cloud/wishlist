@@ -147,7 +147,26 @@ export const en = {
     release: 'Give it back',
     change: 'Change how many',
     quantity: 'How many do you take?',
-    groupGiftNote: 'A group gift cannot be taken on this page.',
+    pledgesHeading: 'Pledges',
+    noPledges: 'Nobody has chipped in yet.',
+    pledgeSummary: '{pledged} pledged of {target}',
+    pledgeSummaryNoTarget: '{pledged} pledged',
+    pledgeNameFor: '{name} pledged {amount}',
+    pledgeAmount: 'Your amount',
+    pledgeAmountHint:
+      'For example 25.00. You can change it while the list is open and withdraw it at any time.',
+    pledgeName: 'Your name',
+    pledgeNameHint:
+      'Other guests see your name and amount. Leave the name empty to stay anonymous. The owner sees nothing of it.',
+    pledgeSend: 'Chip in',
+    pledgeChange: 'Change my amount',
+    pledgeWithdraw: 'Withdraw my pledge',
+    pledgedToast: 'Pledge saved',
+    withdrawnToast: 'Pledge withdrawn',
+    pledgeOver:
+      'The pledges add up to {over} more than the price. That is allowed, the amounts stay as they are.',
+    pledgeOverTyped:
+      'With this amount the pledges add up to {over} more than the price. That is allowed.',
     takenNote: 'Someone has taken all of this wish.',
     reservedToast: 'Wish taken',
     releasedToast: 'Wish given back',
@@ -171,14 +190,15 @@ export const en = {
     reasons: {
       taken: 'Someone else took this wish in the meantime.',
       closed: 'This list is closed: wishes cannot be taken any more.',
-      group_gift: 'A group gift cannot be taken on this page.',
+      has_pledge:
+        'Guests are chipping in for this wish, so it cannot be reserved. You can chip in too.',
+      has_reservation: 'Someone has reserved this wish, so nobody can chip in for it.',
       comment_limit: 'You have written many comments on this list. Please try again later.',
     },
   },
 
   wish: {
     archivedBadge: 'Archived',
-    groupGift: 'Group gift',
     mostWanted: 'Most wanted',
     idea: 'Idea',
     quantity: 'Wanted: {n}',
@@ -235,8 +255,6 @@ export const en = {
     editTitle: 'Edit wish',
     created: 'Wish added',
     saved: 'Wish saved',
-    groupGift: 'Group gift',
-    groupGiftHint: 'Several guests can chip in for this wish.',
     priorityIdea: 'An idea',
     priorityNormal: 'Normal',
     priorityMost: 'Most wanted',

@@ -91,7 +91,10 @@ again, and comment on it.
   /api/v1/guest/lists/{token}/wishes/{id}/comments` and `DELETE
   /api/v1/guest/lists/{token}/comments/{id}`.
 - A taken wish shows as taken to other guests. Two guests cannot hold the same wish: a unique
-  index in the database enforces it. A group gift cannot be taken yet.
+  index in the database enforces it.
+- Any guest can pool money for any wish: `PUT` and `DELETE
+  /api/v1/guest/lists/{token}/wishes/{id}/pledge`. A pledge and a full reservation exclude each
+  other on one wish, and the owner sees neither.
 - The owner never learns that a wish is reserved or who reserved it, and the owner API sends no
   reservation.
 - The owner can read the comments on a wish and answer one: `GET

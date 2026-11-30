@@ -242,7 +242,7 @@ func (f *Fake) CreateWish(_ context.Context, ownerID, listID int64, in store.Wis
 		ID: f.id(), ListID: listID, Title: in.Title, Description: in.Description, URL: in.URL,
 		Shop: in.Shop, ImageURL: in.ImageURL, PriceCents: in.PriceCents, Currency: in.Currency,
 		Priority: in.Priority,
-		Quantity: in.Quantity, GroupGift: in.GroupGift, Position: f.end(listID),
+		Quantity: in.Quantity, Position: f.end(listID),
 		CreatedAt: now, UpdatedAt: now,
 	}
 	f.wishes = append(f.wishes, w)
@@ -263,7 +263,7 @@ func (f *Fake) UpdateWish(_ context.Context, ownerID, wishID int64, in store.Wis
 	w.Title, w.Description, w.URL, w.Shop = in.Title, in.Description, in.URL, in.Shop
 	w.ImageURL = in.ImageURL
 	w.PriceCents, w.Currency, w.Priority = in.PriceCents, in.Currency, in.Priority
-	w.Quantity, w.GroupGift = in.Quantity, in.GroupGift
+	w.Quantity = in.Quantity
 	return nil
 }
 

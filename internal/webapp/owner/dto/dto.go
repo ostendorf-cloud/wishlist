@@ -55,7 +55,6 @@ type Wish struct {
 	HasPicture bool      `json:"has_picture"`
 	Priority   int       `json:"priority"`
 	Quantity   int       `json:"quantity"`
-	GroupGift  bool      `json:"group_gift"`
 	Position   int       `json:"position"`
 	Archived   bool      `json:"archived"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -94,10 +93,9 @@ type WishRequest struct {
 	Currency    string `json:"currency"`
 	// ImageURL is an absolute http or https address of at most 2000
 	// characters, or empty. The edit replaces it like every other field.
-	ImageURL  string `json:"image_url"`
-	Priority  *int   `json:"priority"`
-	Quantity  *int   `json:"quantity"`
-	GroupGift bool   `json:"group_gift"`
+	ImageURL string `json:"image_url"`
+	Priority *int   `json:"priority"`
+	Quantity *int   `json:"quantity"`
 }
 
 // ArchiveRequest sets or clears the archived flag.

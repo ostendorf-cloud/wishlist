@@ -22,7 +22,9 @@ import { GovueLegalPage, useLanguage } from '@ostendorf-cloud/govue'
 // internal/webapp, and the guest cookie __Host-guest of internal/guest
 // (identity.go: random key, 365 days, renewed on each visit, only its SHA-256
 // value reaches the store), what a guest stores through it: a reservation
-// (key hash, wish, quantity, time) and a comment (text, optional author name,
+// (key hash, wish, quantity, time), a pledge to a wish (key hash, wish,
+// amount in cents, optional name, time, shown to the other guests, never to the
+// owner) and a comment (text, optional author name,
 // time, key hash, visibility owner), both on delete cascade of the wish
 // (internal/guest/actions.go, internal/store/guest.go). The owner reads the
 // comments of a wish and answers one (internal/webapp/owner/comments.go): the
@@ -264,10 +266,9 @@ const { locale } = useLanguage()
         Ereignisses, Begrüßungstext, die Markierung, ob sie archiviert ist, sowie der Zeitpunkt der
         Anlage und der letzten Änderung. Zu einem Wunsch gehören: Titel, Beschreibung,
         Internetadresse, Adresse eines Bildes, Geschäft, Preis mit Währung, Priorität, Anzahl, die
-        Markierung, ob es ein gemeinsames Geschenk ist, die Reihenfolge in der Liste, die
-        Markierung, ob er archiviert ist, sowie der Zeitpunkt der Anlage und der letzten Änderung.
-        Diese Angaben tragen Sie selbst ein oder übernehmen sie aus dem Import eines Produktlinks,
-        den Sie selbst auslösen (siehe unten).
+        Reihenfolge in der Liste, die Markierung, ob er archiviert ist, sowie der Zeitpunkt der
+        Anlage und der letzten Änderung. Diese Angaben tragen Sie selbst ein oder übernehmen sie aus
+        dem Import eines Produktlinks, den Sie selbst auslösen (siehe unten).
       </p>
       <p>
         Wenn Sie im Wunschformular einen Produktlink importieren, ruft der Server diesen Link ab,
@@ -344,6 +345,15 @@ const { locale } = useLanguage()
         können Ihre Reservierung jederzeit wieder freigeben, dann wird die Zeile gelöscht.
       </p>
       <p>
+        Wenn Sie sich an einem Wunsch beteiligen, speichert der Server den SHA-256-Wert Ihres
+        Schlüssels, den Wunsch, den Betrag in Cent, den Namen, den Sie freiwillig dazu angeben, und
+        den Zeitpunkt. Andere Gäste derselben Liste sehen Betrag und Namen. Die Besitzerin oder der
+        Besitzer der Liste erfährt weder, dass es Beteiligungen gibt, noch deren Beträge, Namen oder
+        Summe. Solange die Liste offen ist, können Sie Ihre Beteiligung ändern. Sie können sie
+        jederzeit zurücknehmen, auch wenn die Liste geschlossen ist. Erst die Rücknahme löscht die
+        Zeile.
+      </p>
+      <p>
         Wenn Sie einen Kommentar zu einem Wunsch schreiben, speichert der Server den Text, den
         Namen, den Sie freiwillig dazu angeben, den Zeitpunkt, den Wunsch und den SHA-256-Wert Ihres
         Schlüssels. Andere Gäste derselben Liste sehen Text, Namen und Zeitpunkt. Die Besitzerin
@@ -353,9 +363,9 @@ const { locale } = useLanguage()
         mit Bezug auf Ihren Kommentar gespeichert und nur dem Gast angezeigt, der den Kommentar
         geschrieben hat, nicht den anderen Gästen. Das Formular weist vor dem Absenden darauf hin.
         Geben Sie keine Angaben ein, die Sie nicht teilen möchten. Sie können Ihren Kommentar mit
-        diesem Browser jederzeit löschen, dann wird auch die Antwort darauf gelöscht. Reservierungen
-        und Kommentare werden außerdem gelöscht, wenn die Besitzerin oder der Besitzer den Wunsch
-        oder die Liste löscht.
+        diesem Browser jederzeit löschen, dann wird auch die Antwort darauf gelöscht.
+        Reservierungen, Beteiligungen und Kommentare werden außerdem gelöscht, wenn die Besitzerin
+        oder der Besitzer den Wunsch oder die Liste löscht.
       </p>
       <p>
         Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein
@@ -584,9 +594,9 @@ const { locale } = useLanguage()
         until you delete them. A list holds: title, occasion, date of the event, greeting, the flag
         whether it is archived, and the time of creation and of the last change. A wish holds:
         title, description, web address, address of a picture, shop, price with currency, priority,
-        quantity, the flag whether it is a group gift, the order in the list, the flag whether it is
-        archived, and the time of creation and of the last change. You enter these details yourself,
-        or take them over from the import of a product link that you start yourself (see below).
+        quantity, the order in the list, the flag whether it is archived, and the time of creation
+        and of the last change. You enter these details yourself, or take them over from the import
+        of a product link that you start yourself (see below).
       </p>
       <p>
         When you import a product link in the wish form, the server fetches that link, and only that
@@ -656,6 +666,13 @@ const { locale } = useLanguage()
         it. You can release your reservation at any time, and the row is then deleted.
       </p>
       <p>
+        When you chip in for a wish, the server stores the SHA-256 value of your key, the wish, the
+        amount in cents, the name you may add voluntarily and the time. Other guests of the same
+        list see the amount and the name. The owner of the list does not learn that pledges exist,
+        nor their amounts, names or sum. You can change your pledge while the list is open. You can
+        withdraw it at any time, also when the list is closed. Only the withdrawal deletes the row.
+      </p>
+      <p>
         When you write a comment on a wish, the server stores the text, the name you may add
         voluntarily, the time, the wish and the SHA-256 value of your key. Other guests of the same
         list see the text, the name and the time. The owner of the list can read your comment, with
@@ -664,7 +681,8 @@ const { locale } = useLanguage()
         comment and shown only to the guest who wrote the comment, not to the other guests. The form
         points this out before you send. Do not enter anything you do not want to share. You can
         delete your comment with this browser at any time, and the answer to it is deleted with it.
-        Reservations and comments are also deleted when the owner deletes the wish or the list.
+        Reservations, pledges and comments are also deleted when the owner deletes the wish or the
+        list.
       </p>
       <p>
         This processing is based on Art. 6(1)(f) GDPR. We have a legitimate interest in recognising

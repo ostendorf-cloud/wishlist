@@ -42,7 +42,6 @@ type Wish struct {
 	Currency    string `json:"currency"`
 	Priority    int    `json:"priority"`
 	Quantity    int    `json:"quantity"`
-	GroupGift   bool   `json:"group_gift"`
 	// HasPicture says whether the wish has an uploaded picture. The object key
 	// stays on the server: the picture is read from PicturePattern.
 	HasPicture bool `json:"has_picture"`
@@ -50,8 +49,24 @@ type Wish struct {
 	Open int `json:"open"`
 	// Mine says whether this guest holds a part of the wish.
 	Mine bool `json:"mine"`
+	// PledgedCents is the sum of the pledges on the wish, 0 when there is none.
+	// It may be above the price: a pledge above the open rest is allowed.
+	PledgedCents int64 `json:"pledged_cents"`
+	// Pledges are the pledges on the wish, oldest first, with the names the
+	// guests chose. Empty when nobody pledged. A wish with a pledge has no
+	// reservation, so Open stays the wanted quantity then.
+	Pledges []Pledge `json:"pledges"`
 	// Comments are the messages of the guests on this wish, oldest first.
 	Comments []Comment `json:"comments"`
+}
+
+// Pledge is what a guest pays towards a wish. Name is what the guest chose
+// to show, or empty. Mine marks the pledge of this guest, the only one they may
+// change. No id and no key: nothing names a pledge to another guest.
+type Pledge struct {
+	Name        string `json:"name"`
+	AmountCents int64  `json:"amount_cents"`
+	Mine        bool   `json:"mine"`
 }
 
 // Comment is a message on a wish. Author is the name its writer chose, or
@@ -93,6 +108,13 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int6
 				CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339),
 			})
 		}
+		pledges := make([]Pledge, 0, len(w.Reservations))
+		for _, r := range w.Reservations {
+			if r.AmountCents == nil {
+				continue
+			}
+			pledges = append(pledges, Pledge{Name: r.GuestName, AmountCents: *r.AmountCents, Mine: r.Mine})
+		}
 		out.Wishes = append(out.Wishes, Wish{
 			ID:          w.ID,
 			Title:       w.Title,
@@ -103,11 +125,13 @@ func listResponse(l store.GuestList, wishes []store.GuestWish, comments map[int6
 			Currency:    w.Currency,
 			Priority:    int(w.Priority),
 			Quantity:    w.Quantity,
-			GroupGift:   w.GroupGift,
 			HasPicture:  w.ImageKey != "",
 			Open:        w.Open(),
 			Mine:        w.Mine != nil,
 			Comments:    thread,
+
+			PledgedCents: w.PledgedCents,
+			Pledges:      pledges,
 		})
 	}
 	return out

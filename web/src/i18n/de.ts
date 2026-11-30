@@ -146,7 +146,26 @@ export const de: Catalogue = {
     release: 'Wieder freigeben',
     change: 'Anzahl ändern',
     quantity: 'Wie viele übernimmst du?',
-    groupGiftNote: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+    pledgesHeading: 'Beiträge',
+    noPledges: 'Noch niemand hat sich beteiligt.',
+    pledgeSummary: '{pledged} von {target} zugesagt',
+    pledgeSummaryNoTarget: '{pledged} zugesagt',
+    pledgeNameFor: '{name} hat {amount} zugesagt',
+    pledgeAmount: 'Dein Betrag',
+    pledgeAmountHint:
+      'Zum Beispiel 25,00. Du kannst ihn ändern, solange die Liste offen ist, und jederzeit zurücknehmen.',
+    pledgeName: 'Dein Name',
+    pledgeNameHint:
+      'Andere Gäste sehen deinen Namen und deinen Betrag. Lass den Namen leer, um anonym zu bleiben. Die Besitzerin oder der Besitzer sieht nichts davon.',
+    pledgeSend: 'Beteiligen',
+    pledgeChange: 'Meinen Betrag ändern',
+    pledgeWithdraw: 'Meinen Beitrag zurücknehmen',
+    pledgedToast: 'Beitrag gespeichert',
+    withdrawnToast: 'Beitrag zurückgenommen',
+    pledgeOver:
+      'Die Beiträge liegen zusammen {over} über dem Preis. Das ist erlaubt, die Beträge bleiben wie sie sind.',
+    pledgeOverTyped:
+      'Mit diesem Betrag liegen die Beiträge zusammen {over} über dem Preis. Das ist erlaubt.',
     takenNote: 'Jemand hat diesen Wunsch ganz übernommen.',
     reservedToast: 'Wunsch übernommen',
     releasedToast: 'Wunsch freigegeben',
@@ -173,7 +192,10 @@ export const de: Catalogue = {
     reasons: {
       taken: 'Jemand anderes hat diesen Wunsch in der Zwischenzeit übernommen.',
       closed: 'Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.',
-      group_gift: 'Ein gemeinsames Geschenk lässt sich auf dieser Seite nicht übernehmen.',
+      has_pledge:
+        'Gäste beteiligen sich an diesem Wunsch, deshalb lässt er sich nicht übernehmen. Du kannst dich auch beteiligen.',
+      has_reservation:
+        'Jemand hat diesen Wunsch übernommen, deshalb kann sich niemand daran beteiligen.',
       comment_limit:
         'Du hast schon viele Kommentare auf dieser Liste geschrieben. Versuche es später noch einmal.',
     },
@@ -181,7 +203,6 @@ export const de: Catalogue = {
 
   wish: {
     archivedBadge: 'Archiviert',
-    groupGift: 'Gemeinschaftsgeschenk',
     mostWanted: 'Ganz oben',
     idea: 'Idee',
     quantity: 'Gewünscht: {n}',
@@ -234,8 +255,6 @@ export const de: Catalogue = {
     editTitle: 'Wunsch bearbeiten',
     created: 'Wunsch hinzugefügt',
     saved: 'Wunsch gespeichert',
-    groupGift: 'Gemeinschaftsgeschenk',
-    groupGiftHint: 'Mehrere Gäste können sich an diesem Wunsch beteiligen.',
     priorityIdea: 'Eine Idee',
     priorityNormal: 'Normal',
     priorityMost: 'Ganz oben',

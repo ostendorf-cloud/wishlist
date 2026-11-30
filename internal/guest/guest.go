@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package guest is the HTTP API of a guest: whoever holds the share link of a
-// list. It reads the list and its wishes, takes and releases a wish, writes and
-// deletes a comment, and recognises the guest again on a later visit.
+// list. It reads the list and its wishes, takes and releases a wish, pledges to
+// and withdraws from a wish, writes and deletes a comment, and recognises the
+// guest again on a later visit.
 //
 // Three rules shape it, all of them kept honest by tests in this package.
 //
@@ -47,8 +48,10 @@ type Store interface {
 	ListByToken(ctx context.Context, token string) (store.GuestList, error)
 	WishOnList(ctx context.Context, listID, wishID int64) (store.Wish, error)
 	GuestWishes(ctx context.Context, listID int64, guestKey string) ([]store.GuestWish, error)
-	Reserve(ctx context.Context, listID, wishID int64, guestKey, guestName, state string, quantity int, amountCents *int64) error
+	Reserve(ctx context.Context, listID, wishID int64, guestKey, guestName, state string, quantity int) error
 	Release(ctx context.Context, listID, wishID int64, guestKey string) error
+	Pledge(ctx context.Context, listID, wishID int64, guestKey, guestName string, amountCents int64) error
+	Withdraw(ctx context.Context, listID, wishID int64, guestKey string) error
 	GuestComments(ctx context.Context, listID int64, guestKey string) (map[int64][]store.Comment, error)
 	AddGuestComment(ctx context.Context, listID, wishID int64, guestKey, author, body, visibility string) error
 	CountGuestComments(ctx context.Context, listID int64, guestKey string, window time.Duration) (int, error)
@@ -104,6 +107,8 @@ const (
 	PatternList      = "GET " + Prefix + "/lists/{token}"
 	PatternReserve   = "PUT " + Prefix + "/lists/{token}/wishes/{id}/reservation"
 	PatternRelease   = "DELETE " + Prefix + "/lists/{token}/wishes/{id}/reservation"
+	PatternPledge    = "PUT " + Prefix + "/lists/{token}/wishes/{id}/pledge"
+	PatternWithdraw  = "DELETE " + Prefix + "/lists/{token}/wishes/{id}/pledge"
 	PatternComment   = "POST " + Prefix + "/lists/{token}/wishes/{id}/comments"
 	PatternUncomment = "DELETE " + Prefix + "/lists/{token}/comments/{id}"
 )
@@ -115,6 +120,8 @@ func (a *API) Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler)
 	mux.Handle(PatternList, wrap(api.Handle(a.readList)))
 	mux.Handle(PatternReserve, wrap(api.Handle(a.reserve)))
 	mux.Handle(PatternRelease, wrap(api.Handle(a.release)))
+	mux.Handle(PatternPledge, wrap(api.Handle(a.pledge)))
+	mux.Handle(PatternWithdraw, wrap(api.Handle(a.withdraw)))
 	mux.Handle(PatternComment, wrap(api.Handle(a.comment)))
 	mux.Handle(PatternUncomment, wrap(api.Handle(a.uncomment)))
 	a.registerPicture(mux, wrap)

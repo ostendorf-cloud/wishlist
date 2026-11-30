@@ -58,6 +58,14 @@ authorization check alone is not the decision this record makes.
 - No carried-over decision, left to review alone in this repository: rejected, blind reservations
   are the one property the whole application exists to keep.
 
+## Note, 2026-11-30
+
+The decision stands. Pledges (issue 8) are rows of the same table and stay behind the same
+boundary. The owner no longer marks a wish as a group gift: the column `wishes.group_gift` is
+gone, so the owner API and its response types carry nothing about pledges. Any guest can pledge
+to any wish. A pledge and a full reservation exclude each other on one wish. See
+[Concept: wishlist](../concepts/wishlist.md), "Group gifts".
+
 ## Related
 
 - [Concept: wishlist](../concepts/wishlist.md)

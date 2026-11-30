@@ -147,11 +147,10 @@ function priorityLabel(priority: number): string | null {
                 <GovueBadge v-if="wish.quantity > 1">{{
                   t('wish.quantity', { n: wish.quantity })
                 }}</GovueBadge>
-                <GovueBadge v-if="wish.group_gift">{{ t('wish.groupGift') }}</GovueBadge>
                 <GovueBadge v-if="wish.open === 0" kind="success">{{
                   t('guest.taken')
                 }}</GovueBadge>
-                <GovueBadge v-else-if="wish.quantity > 1">{{
+                <GovueBadge v-else-if="wish.quantity > 1 && wish.pledges.length === 0">{{
                   t('guest.open', { n: wish.open })
                 }}</GovueBadge>
                 <GovueBadge v-if="wish.mine" kind="info">{{ t('guest.mine') }}</GovueBadge>

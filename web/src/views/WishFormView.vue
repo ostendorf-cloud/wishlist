@@ -5,7 +5,6 @@
 import {
   GovueButton,
   GovueCard,
-  GovueCheckbox,
   GovueErrorState,
   GovueField,
   GovueInput,
@@ -67,7 +66,6 @@ interface Values {
   image_url: string
   priority: string
   quantity: string
-  group_gift: boolean
 }
 
 // A computed, so the labels follow the language when the visitor switches it.
@@ -135,7 +133,6 @@ function request(values: Values): WishRequest {
     image_url: values.image_url,
     priority: Number(values.priority),
     quantity: Number(values.quantity),
-    group_gift: values.group_gift,
   }
 }
 
@@ -150,7 +147,6 @@ const form = useForm<Values>({
     image_url: '',
     priority: '1',
     quantity: '1',
-    group_gift: false,
   },
   validate,
   submit: async (values) => {
@@ -195,7 +191,6 @@ async function load(): Promise<void> {
       image_url: wish.image_url,
       priority: String(wish.priority),
       quantity: String(wish.quantity),
-      group_gift: wish.group_gift,
     })
   } catch (error) {
     problem.value = describeError(error)
@@ -439,12 +434,6 @@ function cancel(): void {
             <p class="text-text-muted">{{ t('wishForm.pictureAfterSave') }}</p>
           </template>
         </section>
-
-        <GovueCheckbox
-          v-model="form.values.group_gift"
-          :label="t('wishForm.groupGift')"
-          :hint="t('wishForm.groupGiftHint')"
-        />
 
         <p v-if="form.problem.value" role="alert" class="text-danger-text">
           {{ t('errors.saveFailed') }}: {{ t(saveFailure) }}

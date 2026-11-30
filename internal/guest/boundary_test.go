@@ -163,6 +163,8 @@ func TestEveryGuestRouteHasAMethodAndATokenPath(t *testing.T) {
 		PatternList:      "GET /api/v1/guest/lists/{token}",
 		PatternReserve:   "PUT /api/v1/guest/lists/{token}/wishes/{id}/reservation",
 		PatternRelease:   "DELETE /api/v1/guest/lists/{token}/wishes/{id}/reservation",
+		PatternPledge:    "PUT /api/v1/guest/lists/{token}/wishes/{id}/pledge",
+		PatternWithdraw:  "DELETE /api/v1/guest/lists/{token}/wishes/{id}/pledge",
 		PatternComment:   "POST /api/v1/guest/lists/{token}/wishes/{id}/comments",
 		PatternUncomment: "DELETE /api/v1/guest/lists/{token}/comments/{id}",
 	}
