@@ -132,7 +132,9 @@ API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the a
 - The owner mints a token with `POST /api/v1/owner/mcp-token` and revokes it with `DELETE` on the
   same path. `GET` shows its name, scope and expiry. The secret is shown once, at the mint. One
   token per owner, 90 days unless the request says otherwise.
-- The database holds the SHA-256 value of the token only. No screen in the app creates one yet.
+- The database holds the SHA-256 value of the token only.
+- Minting and revoking are API only. The app has no screen for them, a follow-up issue adds one.
+  A signed in owner calls the routes with the session cookie and the CSRF token.
 - No tool returns a reservation, a pledge, a comment or the name of a guest.
 - A tool checks an item with the same rules as the owner API, so both refuse the same input.
 - Every call writes a row to `mcp_audit` (token, tool, id, outcome, time). It holds no client
