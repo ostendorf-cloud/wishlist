@@ -35,8 +35,28 @@ five tools run through the owner side of the store only.
   change writes its row in the transaction of the change. The row holds no client address.
 - Limits are constants: 60 calls per minute per token, and 10 failed attempts per 15 minutes
   per client address. A request body is capped at 64 KiB.
-- The protocol handler sits behind one seam: `Server.describe` and `Server.invoke`. A single file
-  speaks JSON-RPC and is replaced by the SDK adapter.
+- The protocol handler sits behind one seam: `Server.describe` and `Server.invoke`. One file,
+  `internal/mcp/sdk.go`, imports the SDK and calls those two and nothing else. A test keeps every
+  other file off the SDK.
+- The SDK runs stateless with JSON responses (SDK v1.7.0, read in its source). Each POST gets
+  a temporary server built from the token of that request, so the owner id reaches a tool from
+  the token alone, never from the SDK's context. No `Mcp-Session-Id`, no stream, and `GET`
+  answers 405.
+- What the adapter keeps for itself, because the SDK does not do it the way this server needs:
+  - A JSON-RPC batch is refused with 400. The SDK takes a batch when the request names no
+    protocol version or one before 2025-06-18, and a batch would turn one counted request into
+    many calls.
+  - A `subscriptions/listen` request is refused with 400. Protocol 2026-07-28 answers it with a
+    stream that stays open.
+  - The body is read once up to 64 KiB and answered with 413 above that. The SDK has the same
+    cap as an option and is given it too.
+  - A call to a name that is not a tool of the token's scope goes through `invoke`, so it gets
+    an audit row (`insufficient_scope` for a write tool on a read token, `unknown` otherwise).
+- What the SDK now does and the adapter no longer does: the protocol version header check (the
+  SDK accepts 2024-11-05 up to 2026-07-28 and answers 400 for another), the JSON-RPC envelope
+  checks, the `initialize` answer with the instructions, and the 405, 415 and 400 answers for a
+  wrong method, content type or `Accept`. A client must send `Content-Type: application/json`
+  and an `Accept` that names both `application/json` and `text/event-stream`.
 
 ## Consequences
 
@@ -53,6 +73,11 @@ five tools run through the owner side of the store only.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
   and is pruned only with its token, 90 days after revocation.
+- Negative: the adapter relies on SDK behaviour read in v1.7.0: stateless mode, the per request
+  server and the method names of its middleware. An SDK update needs the adapter tests run, and
+  a new protocol version may add a method that needs a refusal like `subscriptions/listen`.
+- Negative: the SDK has not been run against a real client yet. The tests drive its HTTP
+  handler with plain JSON-RPC bodies, not a conformance suite.
 
 ## Alternatives
 

@@ -57,6 +57,11 @@ name of a guest. Do not look for a way around that. It is the point of the servi
   revokes it through the owner API (`POST` and `DELETE /api/v1/owner/mcp-token`). An expired
   or revoked token answers 401.
 - Every call is written to an audit record: tool, id and outcome, no content.
+- One request carries one call. A JSON-RPC batch is refused with 400, so send the calls one by
+  one. The server keeps no session and no stream.
+- A request needs `Content-Type: application/json` and an `Accept` naming both
+  `application/json` and `text/event-stream`. An MCP client sends both. A 415 or a 400 on the
+  first request means a header is missing.
 
 ## Guardrails
 

@@ -621,7 +621,7 @@ its own test proving it, the way `old_wishlist`'s own blind test did. Importing 
 link is built (see "Link import"), and a wish picture can be uploaded (see "Wish pictures").
 
 OIDC and the object store client are done. The MCP endpoint is built (`internal/mcp/AGENTS.md`).
-Its protocol file `rpc.go` stands in for the official go-sdk until that module is in `go.mod`.
+Its protocol file `sdk.go` adapts the official go-sdk.
 
 ## License
 

@@ -7,6 +7,8 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
 ## Shape
 
 - `POST /mcp` (`Pattern`), one JSON-RPC request per POST, no batch, no stream (`GET` answers 405).
+  The client sends `Content-Type: application/json` and an `Accept` that names both
+  `application/json` and `text/event-stream`, because the SDK's transport requires it.
   Mounted by `internal/webapp` outside the session and the CSRF check. The route rate limit and
   the access log still apply. The token check is govue's `mcpauth` guard, `Server.Register`.
 - Tools (`toolset.go`): `list_wishlists`, `list_items`, `add_item`, `change_item` (scope
@@ -16,11 +18,16 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
 
 ## The seam
 
-- `rpc.go` is the only file that speaks JSON-RPC. It stands in for the official
-  `github.com/modelcontextprotocol/go-sdk` until the module is in `go.mod`.
+- `sdk.go` is the only file that imports the official `github.com/modelcontextprotocol/go-sdk`
+  (`TestOnlySDKGoNamesTheSDK`). It runs the SDK's streamable handler stateless with JSON
+  responses and builds one SDK server per request, from the token of that request.
 - Everything else calls `Server.describe(ctx)` (the tools of the token's scope) and
-  `Server.invoke(ctx, name, args)` (one call, one `toolResult`). The SDK adapter replaces
-  `rpc.go` and calls those two and nothing else.
+  `Server.invoke(ctx, name, args)` (one call, one `toolResult`). The adapter calls those two
+  and nothing else. It passes the context of the HTTP request to them, never the context the
+  SDK hands a tool, so the owner comes from the token only.
+- The adapter refuses what the SDK would take but this server must not: a batch and
+  `subscriptions/listen`. It also caps the body at 64 KiB. A new protocol method that opens a
+  stream or fans one request out into many needs a refusal there.
 - Never add protocol details to another file.
 
 ## Rules that keep the owner blind (ADR 0001)

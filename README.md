@@ -126,7 +126,9 @@ An assistant can read and change the owner's own wish lists through an MCP endpo
 API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the assistant in
 `skills/wishlist-mcp/SKILL.md`.
 
-- Endpoint: `POST /mcp` with `Authorization: Bearer <token>`. No stream, no batch.
+- Endpoint: `POST /mcp` with `Authorization: Bearer <token>`, `Content-Type: application/json`
+  and an `Accept` header naming both `application/json` and `text/event-stream`. The protocol
+  layer is the official Go SDK, stateless, with JSON answers. No stream, no session, no batch.
 - Tools: `list_wishlists`, `list_items`, `add_item`, `change_item`, `remove_item`. A token has
   the scope `read` or `write`, and `write` includes `read`.
 - The owner mints a token with `POST /api/v1/owner/mcp-token` and revokes it with `DELETE` on the
