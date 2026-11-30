@@ -209,7 +209,7 @@ export function fakeAuth(
     viaOidc?: boolean
   } = {},
 ): Auth & {
-  client: { get: Mock; post: Mock; put: Mock; patch: Mock; del: Mock }
+  client: { get: Mock; post: Mock; put: Mock; patch: Mock; del: Mock; upload: Mock }
   refresh: Mock
   signOut: Mock
   upload: Mock
@@ -231,6 +231,7 @@ export function fakeAuth(
       put: vi.fn(),
       patch: vi.fn(),
       del: vi.fn(),
+      upload: vi.fn(),
     },
     refresh: vi.fn().mockResolvedValue(undefined),
     upload: vi.fn(),
