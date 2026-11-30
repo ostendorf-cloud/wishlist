@@ -17,9 +17,10 @@
 //   - Every tool call writes one audit row, and a change writes it in its own
 //     transaction, so a change that cannot be recorded does not happen.
 //
-// The protocol is the small part of MCP's streamable HTTP transport that tools
-// need: JSON-RPC 2.0 over POST, no streaming, no sessions, no batches. There
-// is no SDK. The guard in front (token, origin, limits) is govue's mcpauth.
+// The protocol is the official go-sdk in its stateless mode with JSON
+// responses: one POST, one answer, no streaming, no sessions, no batches.
+// sdk.go is the only file that names the SDK. The guard in front (token,
+// origin, limits) is govue's mcpauth.
 package mcp
 
 import (
@@ -115,6 +116,8 @@ type Server struct {
 	pictures Pictures
 	logger   *slog.Logger
 	tools    []tool
+	// handler is the SDK's streamable HTTP handler, see sdk.go.
+	handler http.Handler
 }
 
 // New builds the server. It takes no origin: a browser page is never a client
@@ -145,6 +148,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{guard: guard, owner: cfg.Owner, tokens: cfg.Tokens, pictures: cfg.Pictures, logger: logger}
 	s.tools = s.toolTable()
+	s.handler = s.newHandler()
 	return s, nil
 }
 
