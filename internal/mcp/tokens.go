@@ -64,6 +64,7 @@ func mapNotFound(err error) error {
 	return err
 }
 
+// Create stores a new token row and returns it with its id.
 func (g guardStore) Create(ctx context.Context, t mcpauth.Token, hash []byte) (mcpauth.Token, error) {
 	ownerID, err := parseID(t.Owner)
 	if err != nil {
@@ -76,6 +77,7 @@ func (g guardStore) Create(ctx context.Context, t mcpauth.Token, hash []byte) (m
 	return guardToken(got), nil
 }
 
+// FindByHash returns the token with that secret hash, or mcpauth.ErrNotFound.
 func (g guardStore) FindByHash(ctx context.Context, hash []byte) (mcpauth.Token, error) {
 	got, err := g.tokens.TokenByHash(ctx, hash)
 	if err != nil {
@@ -84,6 +86,7 @@ func (g guardStore) FindByHash(ctx context.Context, hash []byte) (mcpauth.Token,
 	return guardToken(got), nil
 }
 
+// Revoke marks the token revoked at the given time.
 func (g guardStore) Revoke(ctx context.Context, id string, at time.Time) error {
 	n, err := parseID(id)
 	if err != nil {
@@ -99,6 +102,7 @@ type recorder struct{ tokens Tokens }
 
 var _ mcpauth.Recorder = recorder{}
 
+// Record writes the audit row of a change that went through.
 func (r recorder) Record(ctx context.Context, e mcpauth.AuditEntry) error {
 	id, err := parseID(e.TokenID)
 	if err != nil {

@@ -60,7 +60,7 @@ func (f *fakeTokens) Revoke(_ context.Context, ownerID int64) error {
 	return nil
 }
 
-func tokenWorld(t *testing.T, tokens Tokens) (http.Handler, *API) {
+func tokenWorld(t *testing.T, tokens Tokens) http.Handler {
 	t.Helper()
 	a, err := New(ownertest.New(), fakeResolver, nil, WithTokens(tokens))
 	if err != nil {
@@ -69,7 +69,7 @@ func tokenWorld(t *testing.T, tokens Tokens) (http.Handler, *API) {
 	a.now = func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }
 	mux := http.NewServeMux()
 	a.Register(mux, func(h http.Handler) http.Handler { return h })
-	return mux, a
+	return mux
 }
 
 func tokenDo(t *testing.T, h http.Handler, method, body string, ownerID int) *httptest.ResponseRecorder {
@@ -108,7 +108,7 @@ func TestMintingAnMCPToken(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tokens := newFakeTokens(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
-			h, _ := tokenWorld(t, tokens)
+			h := tokenWorld(t, tokens)
 
 			rec := tokenDo(t, h, http.MethodPost, tc.body, 1)
 			if rec.Code != tc.wantStatus {
@@ -142,7 +142,7 @@ func TestReadingAndRevokingTheMCPToken(t *testing.T) {
 	t.Parallel()
 
 	tokens := newFakeTokens(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
-	h, _ := tokenWorld(t, tokens)
+	h := tokenWorld(t, tokens)
 
 	if rec := tokenDo(t, h, http.MethodGet, "", 1); rec.Code != 200 || decodeBody[dto.MCPTokenStatus](t, rec).Token != nil {
 		t.Fatalf("before a mint: %d %s, want 200 with a null token", rec.Code, rec.Body)
@@ -183,7 +183,7 @@ func TestAnExpiredTokenIsShownAsExpired(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	tokens := newFakeTokens(now.Add(-48 * time.Hour))
 	tokens.live[1] = TokenInfo{Name: "old", Scope: "read", CreatedAt: now.Add(-48 * time.Hour), ExpiresAt: now.Add(-time.Hour)}
-	h, _ := tokenWorld(t, tokens)
+	h := tokenWorld(t, tokens)
 
 	got := decodeBody[dto.MCPTokenStatus](t, tokenDo(t, h, http.MethodGet, "", 1)).Token
 	if got == nil || !got.Expired {

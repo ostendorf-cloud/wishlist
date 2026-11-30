@@ -54,7 +54,8 @@ name of a guest. Do not look for a way around that. It is the point of the servi
 
 - 60 calls per minute per token. Read a list once and keep the answer.
 - One token per owner, with a scope of `read` or `write` and an expiry. The owner creates and
-  revokes it through the owner API (`POST` and `DELETE /api/v1/owner/mcp-token`). An expired or revoked token answers 401.
+  revokes it through the owner API (`POST` and `DELETE /api/v1/owner/mcp-token`). An expired
+  or revoked token answers 401.
 - Every call is written to an audit record: tool, id and outcome, no content.
 
 ## Guardrails

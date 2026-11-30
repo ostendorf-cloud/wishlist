@@ -28,11 +28,12 @@ type rig struct {
 	tokens *fakeTokens
 	pics   *fakePictures
 	clock  time.Time
+	ctx    context.Context //nolint:containedctx // a test rig lives as long as its test
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{owner: newFakeOwner(), tokens: newFakeTokens(), pics: &fakePictures{}, clock: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	r := &rig{ctx: t.Context(), owner: newFakeOwner(), tokens: newFakeTokens(), pics: &fakePictures{}, clock: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	srv, err := New(Config{Owner: r.owner, Tokens: r.tokens, Pictures: r.pics, Now: func() time.Time { return r.clock }})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -56,7 +57,7 @@ func (r *rig) mint(t *testing.T, ownerID int64, scope string) string {
 }
 
 func (r *rig) post(secret, body string, header ...string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, Pattern, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(r.ctx, http.MethodPost, Pattern, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if secret != "" {
 		req.Header.Set("Authorization", "Bearer "+secret)
@@ -246,7 +247,7 @@ func TestAStreamRequestIsRefusedWithoutAToken(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	rec := httptest.NewRecorder()
-	r.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, Pattern, nil))
+	r.mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, Pattern, nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}
