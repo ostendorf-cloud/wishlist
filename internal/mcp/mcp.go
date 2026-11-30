@@ -133,13 +133,19 @@ func New(cfg Config) (*Server, error) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
+	// mcpauth's Now does not reach the limiters, so they get the clock here.
+	failed := ratelimit.New(failedBurst, failedPer, limiterKeys)
+	calls := ratelimit.New(callBurst, callPer, limiterKeys)
+	if cfg.Now != nil {
+		failed.Now, calls.Now = cfg.Now, cfg.Now
+	}
 	guard, err := mcpauth.New(mcpauth.Config{
 		Store:          guardStore{tokens: cfg.Tokens},
 		Logger:         logger,
 		Prefix:         SecretPrefix,
-		FailedAttempts: ratelimit.New(failedBurst, failedPer, limiterKeys),
+		FailedAttempts: failed,
 		ClientIP:       cfg.ClientIP,
-		Calls:          ratelimit.New(callBurst, callPer, limiterKeys),
+		Calls:          calls,
 		Covers:         covers,
 		Now:            cfg.Now,
 	})

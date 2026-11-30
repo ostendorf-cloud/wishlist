@@ -72,11 +72,8 @@ func (r *rig) post(secret, body string, header ...string) *httptest.ResponseReco
 	return rec
 }
 
-// JSON-RPC error codes the tests look for, as the SDK sends them.
-const (
-	codeNoMethod      = -32601
-	codeInvalidParams = -32602
-)
+// codeInvalidParams is the JSON-RPC code the SDK sends for an unknown tool.
+const codeInvalidParams = -32602
 
 type rpcError struct {
 	Code    int    `json:"code"`
@@ -151,7 +148,11 @@ func TestProtocol(t *testing.T) {
 		{name: "initialize", body: `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, wantStatus: 200},
 		{name: "ping", body: `{"jsonrpc":"2.0","id":"a","method":"ping"}`, wantStatus: 200},
 		{name: "notification", body: `{"jsonrpc":"2.0","method":"notifications/initialized"}`, wantStatus: 202},
-		{name: "unknown method", body: `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, wantStatus: 200, wantCode: codeNoMethod},
+		// Run against SDK v1.7.0: a method it does not know is a plain 400, and the
+		// methods of the features this server does not have answer an empty list.
+		{name: "unknown method", body: `{"jsonrpc":"2.0","id":1,"method":"nothing/here"}`, wantStatus: 400},
+		{name: "resources are empty", body: `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, wantStatus: 200},
+		{name: "prompts are empty", body: `{"jsonrpc":"2.0","id":1,"method":"prompts/list"}`, wantStatus: 200},
 		// The SDK takes a batch when the request names no protocol version or an
 		// old one, so the adapter refuses it before the SDK sees it.
 		{name: "batch", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, wantStatus: 400},
@@ -299,8 +300,9 @@ func TestAStreamRequestIsRefusedWithoutAToken(t *testing.T) {
 
 func TestToolsListFollowsTheScope(t *testing.T) {
 	t.Parallel()
-	read := []string{"list_wishlists", "list_items"}
-	write := []string{"list_wishlists", "list_items", "add_item", "change_item", "remove_item"}
+	// The SDK lists tools sorted by name.
+	read := []string{"list_items", "list_wishlists"}
+	write := []string{"add_item", "change_item", "list_items", "list_wishlists", "remove_item"}
 	tests := []struct {
 		name  string
 		scope string
@@ -707,6 +709,11 @@ func TestACallSpendsFromTheTokensBudget(t *testing.T) {
 	}
 	if rec := r.post(other, ping); rec.Code != http.StatusOK {
 		t.Fatalf("the budget of one token must not touch another: status = %d", rec.Code)
+	}
+	// The budget follows the injected clock, not the wall clock.
+	r.clock = r.clock.Add(callPer)
+	if rec := r.post(secret, ping); rec.Code != http.StatusOK {
+		t.Fatalf("after a full period: status = %d, want 200", rec.Code)
 	}
 }
 
