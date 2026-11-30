@@ -70,6 +70,22 @@ var accountNames = map[string]bool{
 	"ErrLoginTaken": true,
 }
 
+// mcpNames are the only identifiers of the store that internal/mcp may use:
+// the owner's side, the wish and list types it passes, and the token side with
+// its audit row. Nothing here names a reservation, a guest or a credential.
+var mcpNames = map[string]bool{
+	"OwnerStore":  true,
+	"ErrNotFound": true,
+	"List":        true,
+	"Wish":        true,
+	"WishInput":   true,
+	"AuditFunc":   true,
+	// The token side, a store type of its own like the account side.
+	"MCPTokenStore": true,
+	"MCPToken":      true,
+	"MCPAudit":      true,
+}
+
 // storeViolations returns what one parsed file does against the rules: an
 // aliased store import, the dto package importing the store, a forbidden
 // selector and a store name outside allowed.
@@ -145,6 +161,14 @@ func TestTheAccountPackagesReachOnlyTheAccountSide(t *testing.T) {
 	}
 }
 
+// The MCP server is a second door to the owner's data, so it gets the same
+// rule as the owner API: the owner's side of the store and its own token side.
+func TestTheMCPPackageReachesOnlyTheOwnerAndTokenSides(t *testing.T) {
+	if n := scanStoreNames(t, filepath.Join("..", "..", "mcp"), mcpNames); n < 5 {
+		t.Fatalf("scanned %d files, the walk is pointing at the wrong place", n)
+	}
+}
+
 func parseSource(t *testing.T, src string) *ast.File {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", src, 0)
@@ -175,6 +199,13 @@ func TestTheStoreNameRulesCatchEachBreach(t *testing.T) {
 		{"wish in the account packages", head + "var _ store.Wish\n", accountNames, false},
 		{"account in the owner api", head + "var _ store.Account\n", storeNames, false},
 		{"account store in the owner api", head + "var _ store.AccountStore\n", storeNames, false},
+		{"guest store in mcp", head + "var _ store.GuestStore\n", mcpNames, false},
+		{"guests accessor in mcp", head + "func f(c interface{ Guests() int }) { c.Guests() }\n", mcpNames, false},
+		{"core in mcp", head + "var _ store.Core\n", mcpNames, false},
+		{"account store in mcp", head + "var _ store.AccountStore\n", mcpNames, false},
+		{"guest wish in mcp", head + "var _ store.GuestWish\n", mcpNames, false},
+		{"reservation in mcp", head + "var _ store.Reservation\n", mcpNames, false},
+		{"token store in the owner api", head + "var _ store.MCPTokenStore\n", storeNames, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -189,6 +220,7 @@ func TestTheStoreNameRulesCatchEachBreach(t *testing.T) {
 	}{
 		{head + "var _ store.AccountStore\nvar _ = store.ErrLoginTaken\nvar _ store.Account\nvar _ = store.ErrNotFound\n", accountNames},
 		{head + "var _ store.OwnerStore\nvar _ store.List\n", storeNames},
+		{head + "var _ store.MCPTokenStore\nvar _ store.MCPAudit\nvar _ store.OwnerStore\nvar _ store.AuditFunc\n", mcpNames},
 	} {
 		if got := storeViolations("fixture.go", parseSource(t, ok.src), ok.allowed, false); len(got) != 0 {
 			t.Errorf("a clean fixture failed: %v", got)
