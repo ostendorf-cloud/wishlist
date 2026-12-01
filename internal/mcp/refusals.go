@@ -34,7 +34,7 @@ const (
 	// refusalWriteTimeout bounds one row write of the worker.
 	refusalWriteTimeout = 5 * time.Second
 	// refusalDrainTimeout bounds how long Run keeps writing after its context
-	// ended.
+	// ended. It covers the write in flight at that moment too.
 	refusalDrainTimeout = 5 * time.Second
 )
 
@@ -47,6 +47,10 @@ type refusalQueue struct {
 	// like the guard keys it. A refused token makes no tool call, so the
 	// refusal rows and the call rows of one token share one bound.
 	perToken *ratelimit.Limiter
+	// writeTimeout and drainTimeout are refusalWriteTimeout and
+	// refusalDrainTimeout. A test shortens them.
+	writeTimeout time.Duration
+	drainTimeout time.Duration
 	// onDrop is called once for every refusal dropped by a full queue, and
 	// onLimit once for every refusal over the bound of its token. Nil is
 	// allowed for both.
@@ -60,6 +64,7 @@ func newRefusalQueue(tokens Tokens, logger *slog.Logger, perToken *ratelimit.Lim
 	return &refusalQueue{
 		items: make(chan mcpauth.Refusal, refusalQueueSize), tokens: tokens, logger: logger,
 		perToken: perToken, onDrop: onDrop, onLimit: onLimit,
+		writeTimeout: refusalWriteTimeout, drainTimeout: refusalDrainTimeout,
 	}
 }
 
@@ -91,26 +96,33 @@ func (q *refusalQueue) hook(_ *http.Request, f mcpauth.Refusal) error {
 	return nil
 }
 
-// run writes the queued refusals until ctx ends, then writes what is left
-// within refusalDrainTimeout.
+// run writes the queued refusals until ctx ends, then writes what is left.
+// Every write, the one in flight when ctx ends included, runs under a context
+// that ends drainTimeout after ctx did, so run returns within drainTimeout of
+// that moment. The writes outlive the cancelled ctx for that long, so a
+// shutdown still records the refusals queued before it.
 func (q *refusalQueue) run(ctx context.Context) {
+	wctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(q.drainTimeout, cancel) })
+	defer stop()
 	for {
 		select {
 		case f := <-q.items:
-			q.write(ctx, f)
+			q.write(wctx, f)
 		case <-ctx.Done():
-			q.drain(ctx)
+			q.drain(wctx)
 			return
 		}
 	}
 }
 
-func (q *refusalQueue) drain(ctx context.Context) {
-	deadline := time.Now().Add(refusalDrainTimeout)
-	for time.Now().Before(deadline) {
+// drain writes what is queued until the queue is empty or wctx ends.
+func (q *refusalQueue) drain(wctx context.Context) {
+	for wctx.Err() == nil {
 		select {
 		case f := <-q.items:
-			q.write(ctx, f)
+			q.write(wctx, f)
 		default:
 			return
 		}
@@ -132,9 +144,7 @@ func (q *refusalQueue) write(ctx context.Context, f mcpauth.Refusal) {
 		q.logger.ErrorContext(ctx, "mcp refusal audit skipped", "error", err)
 		return
 	}
-	// The write outlives a cancelled ctx, so a shutdown still records the
-	// refusals that were queued before it.
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refusalWriteTimeout)
+	wctx, cancel := context.WithTimeout(ctx, q.writeTimeout)
 	defer cancel()
 	row := store.MCPAudit{TokenID: id, Tool: toolAuthenticate, Subject: string(f.Reason), Outcome: outcomeRefused}
 	if err := q.tokens.RecordAudit(wctx, row); err != nil {
@@ -143,9 +153,9 @@ func (q *refusalQueue) write(ctx context.Context, f mcpauth.Refusal) {
 }
 
 // Run writes the audit rows of refused tokens until ctx ends and then writes
-// the rows still queued, for at most five seconds. The wiring starts it once
-// and waits for it before the database closes. Without it the queue fills and
-// drops.
+// the rows still queued. It returns at most five seconds after ctx ended, a
+// write in flight included. The wiring starts it once and waits for it before
+// the database closes. Without it the queue fills and drops.
 func (s *Server) Run(ctx context.Context) { s.refusals.run(ctx) }
 
 // DroppedRefusals is the number of refusals dropped because the queue was full.

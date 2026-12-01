@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -278,6 +279,61 @@ func TestTheDrainSkipsARefusalWithoutATokenID(t *testing.T) {
 	rows := r.tokens.rows()
 	if len(rows) != 2 || rows[0].TokenID != 3 || rows[0].Subject != "revoked" || rows[1].TokenID != 4 || rows[1].Subject != "expired" {
 		t.Fatalf("rows = %+v, want one for token 3 (revoked) and one for token 4 (expired)", rows)
+	}
+}
+
+// hangingTokens never finishes a row write on its own: it waits for the
+// context of the write, like a database that does not answer.
+type hangingTokens struct {
+	Tokens
+	started chan struct{}
+}
+
+func (h hangingTokens) RecordAudit(ctx context.Context, _ store.MCPAudit) error {
+	select {
+	case h.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// Run returns within the drain timeout of the end of its context, also when a
+// write is in flight at that moment and has a longer timeout of its own.
+func TestRunEndsWithinTheDrainTimeoutEvenWithAWriteInFlight(t *testing.T) {
+	t.Parallel()
+	const (
+		drain = 150 * time.Millisecond
+		write = 10 * time.Second
+	)
+	tokens := hangingTokens{Tokens: newFakeTokens(), started: make(chan struct{}, 1)}
+	q := newRefusalQueue(tokens, slog.New(slog.DiscardHandler), nil, nil, nil)
+	q.drainTimeout, q.writeTimeout = drain, write
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, Pattern, nil)
+	for _, id := range []string{"1", "2", "3"} {
+		_ = q.hook(req, mcpauth.Refusal{Reason: mcpauth.ReasonRevoked, TokenID: id})
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		q.run(ctx)
+	}()
+	select {
+	case <-tokens.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the worker never started a write")
+	}
+	cancelled := time.Now()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not return: the write in flight is not bounded")
+	}
+	if took := time.Since(cancelled); took > drain+drain {
+		t.Errorf("run returned %v after the context ended, want about %v", took, drain)
 	}
 }
 
