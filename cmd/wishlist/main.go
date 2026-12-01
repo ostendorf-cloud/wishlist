@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
+	"github.com/ostendorf-cloud/wishlist/internal/mcp"
 	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
@@ -94,6 +96,27 @@ func run() error {
 		}
 	}()
 
+	// The worker that writes the audit rows of refused MCP tokens outlives the
+	// server: it ends after the listener has drained, and before the database
+	// closes (this defer runs before the one above).
+	workerCtx, endWorkers := context.WithCancel(context.Background())
+	var workers sync.WaitGroup
+	defer func() {
+		endWorkers()
+		workers.Wait()
+	}()
+	startWorker := func(run func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			run(workerCtx)
+		}()
+	}
+	refusalsDropped := metrics.NewCounter(registry, "mcp_refusal_audits_dropped_total",
+		"Audit rows of refused MCP tokens lost to a full queue.")
+	refusalsLimited := metrics.NewCounter(registry, "mcp_refusal_audits_limited_total",
+		"Audit rows of refused MCP tokens not recorded because the token was over 60 a minute. Refusals of unknown secrets share one key and count here too.")
+
 	// Pictures stay off without an object store. The interface is left nil then,
 	// never a nil *objectstore.Client, which would look configured.
 	var pictures webapp.Pictures
@@ -116,6 +139,11 @@ func run() error {
 		accounts:   accounts.New(db.Accounts()),
 		identities: accounts.NewIdentities(db.Accounts()),
 		pictures:   pictures,
+		mcpOwner:   db.Owners(),
+		mcpTokens:  db.MCPTokens(),
+		mcpWorker:  startWorker,
+		mcpDropped: refusalsDropped,
+		mcpLimited: refusalsLimited,
 		cfg:        cfg,
 		ips:        ips,
 		views:      views,
@@ -165,7 +193,20 @@ type handlerDeps struct {
 	// pictures is the object store of the uploaded pictures. Nil turns the
 	// upload off.
 	pictures webapp.Pictures
-	cfg      config.Config
+	// mcpOwner and mcpTokens are the sides of the store the MCP endpoint
+	// uses. Both nil mounts no MCP route and no token route.
+	mcpOwner  mcp.Owner
+	mcpTokens mcp.Tokens
+	// mcpWorker starts the background work of the MCP endpoint (the audit rows
+	// of refused tokens) and owns its end. Nil starts nothing, so a test that
+	// needs the rows starts the worker itself.
+	mcpWorker func(run func(context.Context))
+	// mcpDropped counts an audit row lost to a full queue. Nil counts nothing.
+	mcpDropped func()
+	// mcpLimited counts an audit row not recorded because its token was over
+	// its bound. Nil counts nothing.
+	mcpLimited func()
+	cfg        config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
@@ -242,10 +283,40 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		guests = api
 	}
 
+	// Same rule: no store, no endpoint, and a nil stays a nil interface.
+	var mcpRoutes webapp.MCPRoutes
+	var mcpTokens owner.Tokens
+	if d.mcpOwner != nil && d.mcpTokens != nil {
+		var wishPictures mcp.Pictures
+		if d.pictures != nil {
+			wishPictures = d.pictures
+		}
+		srv, err := mcp.New(mcp.Config{
+			Owner:    d.mcpOwner,
+			Tokens:   d.mcpTokens,
+			Pictures: wishPictures,
+			ClientIP: ips,
+			Logger:   logger,
+			// A refusal's audit row is lost to a full queue, see internal/mcp.
+			OnRefusalDropped: d.mcpDropped,
+			OnRefusalLimited: d.mcpLimited,
+		})
+		if err != nil {
+			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+		}
+		if d.mcpWorker != nil {
+			d.mcpWorker(srv.Run)
+		}
+		mcpRoutes = srv
+		mcpTokens = srv.Tokens()
+	}
+
 	return webapp.Config{
-		Store:    d.owners,
-		GuestAPI: guests,
-		Owner:    resolveOwner(signIn),
+		Store:     d.owners,
+		MCP:       mcpRoutes,
+		MCPTokens: mcpTokens,
+		GuestAPI:  guests,
+		Owner:     resolveOwner(signIn),
 		// The link import. Its fetcher refuses every address that is not
 		// public at connect time and takes the defaults for time and size.
 		Previewer: preview.New(preview.Config{}),

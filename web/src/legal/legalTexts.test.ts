@@ -118,6 +118,7 @@ describe('the privacy policy', () => {
         'Inhalte Ihres Kontos',
         'Import eines Produktlinks',
         'Bilder zu Wünschen',
+        'API-Token für einen Assistenten',
         'Link zum Teilen einer Liste',
         'Geteilte Listen als Gast',
         'Anfrage per E-Mail oder Telefon',
@@ -136,6 +137,7 @@ describe('the privacy policy', () => {
         'Content of your account',
         'Import of a product link',
         'Pictures for wishes',
+        'API token for an assistant',
         'Link for sharing a list',
         'Shared lists as a guest',
         'Inquiry by email or phone',
@@ -219,6 +221,52 @@ describe('the privacy policy', () => {
       ],
     ],
   ] as const)('keeps the guest and pledge claims in %s', (locale, clauses) => {
+    const text = textOf('privacy', locale)
+    for (const clause of clauses) {
+      expect(text).toContain(clause)
+    }
+  })
+
+  // The claims of the MCP token section, see docs/adr/0002-mcp-server.md. A change of what the
+  // server stores or counts there changes these clauses in the same commit.
+  it.each([
+    [
+      'de',
+      [
+        'den SHA-256-Wert des Tokens, nie das Token selbst',
+        'Der Assistent sieht keine Reservierungen, Beteiligungen, Kommentare oder Namen von Gästen.',
+        'jeden Werkzeugaufruf eines gültigen Tokens auf',
+        'Sie können bis zu 10 Token gleichzeitig haben',
+        'ein neues widerruft kein anderes',
+        'mit einem widerrufenen oder abgelaufenen Token wird abgewiesen',
+        'zeichnet der Server den Zeitpunkt, das Token und den Grund (widerrufen oder abgelaufen) auf, ohne das Token selbst',
+        'Höchstens 60 solche Aufzeichnungen je Token und Minute legt der Server an',
+        'mit einem Token, das der Server nicht kennt, hinterlässt keine Aufzeichnung',
+        'Die Aufzeichnungen enthalten keine IP-Adresse und keinen Inhalt eines Wunsches.',
+        'je Token (höchstens 60 pro Minute)',
+        'je IP-Adresse (höchstens 10 in 15 Minuten)',
+        'Löschen Sie Ihr Konto, werden sie mit gelöscht.',
+      ],
+    ],
+    [
+      'en',
+      [
+        'the SHA-256 value of the token, never the token itself',
+        'The assistant cannot see reservations, contributions, comments or the names of guests.',
+        'every tool call of a valid token',
+        'You can have up to 10 tokens at a time',
+        'a new one revokes no other',
+        'A request with a revoked or expired token is refused before any tool runs',
+        'the server records the time, the token and the reason (revoked or expired), without the token itself',
+        'The server makes at most 60 such records per token and minute',
+        'A request with a token the server does not know leaves no record',
+        'The records hold no IP address and no content of a wish.',
+        'per token (at most 60 per minute)',
+        'per IP address (at most 10 in 15 minutes)',
+        'Deleting your account deletes them with it.',
+      ],
+    ],
+  ] as const)('keeps the API token claims in %s', (locale, clauses) => {
     const text = textOf('privacy', locale)
     for (const clause of clauses) {
       expect(text).toContain(clause)

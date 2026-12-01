@@ -691,6 +691,38 @@ import { OPERATOR, STORAGE } from './operator'
       </div>
 
       <div class="flex flex-col gap-3">
+        <h3 class="text-lg font-semibold text-text">API token for an assistant</h3>
+        <p>
+          With an account you can create an API token that lets an assistant of your choice read
+          your lists and, if you allow it, add, change and remove wishes on them. You can have up to
+          10 tokens at a time, such as one per assistant, and a new one revokes no other. The server
+          stores in the database the SHA-256 value of the token, never the token itself, the name
+          you give it, whether it may only read or also write, the time of creation, the expiry (90
+          days unless you choose otherwise) and the time of revocation. The assistant cannot see
+          reservations, contributions, comments or the names of guests. A revoked token and its
+          records are removed when you create a later token, at the earliest 90 days after the
+          revocation. Deleting your account deletes them with it.
+        </p>
+        <p>
+          The server records every tool call of a valid token: the time, the token, the name of the
+          tool (such as add_item), the number of the list or wish concerned and the outcome (done,
+          refused or failed). A request with a revoked or expired token is refused before any tool
+          runs. For this the server records the time, the token and the reason (revoked or expired),
+          without the token itself. The server makes at most 60 such records per token and minute.
+          This record can fail in rare cases, such as under heavy load. A request with a token the
+          server does not know leaves no record. The records hold no IP address and no content of a
+          wish. They serve to trace what a token did and when it was refused, are not shown in the
+          app and are not passed on to third parties.
+        </p>
+        <p>
+          To protect the endpoint, the server counts calls per token (at most 60 per minute) and
+          requests with a missing or invalid token per IP address (at most 10 in 15 minutes). These
+          counters exist only in the working memory of the server, up to 10000 entries each. A
+          restart of the server resets them.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-3">
         <h3 class="text-lg font-semibold text-text">Link for sharing a list</h3>
         <p>
           The owner can create a link for sharing for a list. The link contains a random ID. The

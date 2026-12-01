@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"time"
 
 	"github.com/ostendorf-cloud/govue/api"
 	"github.com/ostendorf-cloud/govue/ratelimit"
@@ -72,6 +73,8 @@ type API struct {
 	previewer Previewer
 	pictures  Pictures
 	previews  slots
+	tokens    Tokens
+	now       func() time.Time
 	// previewRate is the owner's budget of fetches over time, next to the
 	// slots that bound the fetches in flight.
 	previewRate *ratelimit.Limiter
@@ -90,7 +93,7 @@ func New(s Store, resolve Resolver, logger *slog.Logger, opts ...Option) (*API, 
 		logger = slog.New(slog.DiscardHandler)
 	}
 	a := &API{
-		store: s, owner: resolve, logger: logger,
+		store: s, owner: resolve, logger: logger, now: time.Now,
 		previewRate: ratelimit.New(previewBurst, previewPer, previewRateKeys),
 	}
 	for _, opt := range opts {
@@ -134,6 +137,9 @@ func (a *API) Routes() []Route {
 		endpoint(a, http.MethodGet, "/wishes/{id}/comments", http.StatusOK, a.listComments),
 		endpoint(a, http.MethodPost, "/comments/{id}/reply", http.StatusCreated, a.replyToComment),
 		endpoint(a, http.MethodPost, "/link-preview", http.StatusOK, a.linkPreview),
+		endpoint(a, http.MethodGet, "/mcp-tokens", http.StatusOK, a.listTokens),
+		endpoint(a, http.MethodPost, "/mcp-tokens", http.StatusCreated, a.mintToken),
+		action(a, http.MethodDelete, "/mcp-tokens/{id}", a.revokeToken),
 	}
 }
 

@@ -19,8 +19,6 @@ package owner
 //   - a type with its own JSON or text encoding, which hides its fields.
 
 import (
-	"encoding"
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -28,12 +26,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ostendorf-cloud/wishlist/internal/blindness"
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/ownertest"
@@ -42,114 +40,18 @@ import (
 // storePath is the import path of the store, whose types never go out.
 const storePath = "github.com/ostendorf-cloud/wishlist/internal/store"
 
-// blindName matches a name that speaks of what guests did. The name check is a
-// heuristic: a clever name gets past it. The typed walk (no store type, no
-// interface, no opaque encoding, no free form bytes or string map) is the
-// real guard, and review of every new DTO field is the last one.
-var blindName = regexp.MustCompile(
-	`(?i)reserv|guest|taken|bought|pledge|claim|purchas|book|contrib|donor|donat|giver|gift_?by|amount_?cents`)
-
-// allowedNames are the fields that match blindName and are harmless: the
-// owner's own setting of whether guests may still take wishes. A value, not
-// data about what was taken. Keep this list short and reviewed.
+// allowedNames are the fields that match the name check of internal/blindness
+// and are harmless: the owner's own setting of whether guests may still take
+// wishes. A value, not data about what was taken. Keep this list short and
+// reviewed.
 var allowedNames = map[string]bool{
 	"dto.List.ReserveOpen": true,
 }
 
-var (
-	jsonMarshaler = reflect.TypeFor[json.Marshaler]()
-	textMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
-	timeType      = reflect.TypeFor[time.Time]()
-)
-
 // violations returns what makes root unsafe for an owner response, one line
-// each, or nothing.
+// each, or nothing. The walk is shared with the MCP server's tests.
 func violations(root reflect.Type) []string {
-	w := &walker{seen: map[reflect.Type]bool{}}
-	w.walk(root, root.String())
-	return w.found
-}
-
-type walker struct {
-	seen  map[reflect.Type]bool
-	found []string
-}
-
-func (w *walker) add(path, why string) { w.found = append(w.found, path+": "+why) }
-
-func (w *walker) walk(t reflect.Type, path string) {
-	if t == timeType || w.seen[t] {
-		return
-	}
-	w.seen[t] = true
-
-	if t.Name() != "" {
-		if strings.HasPrefix(t.PkgPath(), storePath) {
-			w.add(path, "type of internal/store: "+t.String())
-			return
-		}
-		if blindName.MatchString(t.Name()) {
-			w.add(path, "type named like a reservation: "+t.String())
-		}
-	}
-	if t.Implements(jsonMarshaler) || reflect.PointerTo(t).Implements(jsonMarshaler) ||
-		t.Implements(textMarshaler) || reflect.PointerTo(t).Implements(textMarshaler) {
-		w.add(path, "own encoding hides the fields: "+t.String())
-		return
-	}
-
-	switch t.Kind() {
-	case reflect.Struct:
-		for f := range t.Fields() {
-			if !f.IsExported() && !f.Anonymous {
-				continue
-			}
-			jsonName, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if jsonName == "-" {
-				continue
-			}
-			key := shortPkg(t) + "." + t.Name() + "." + f.Name
-			if !allowedNames[key] && (blindName.MatchString(f.Name) || blindName.MatchString(jsonName)) {
-				w.add(path+"."+f.Name, "field named like a reservation")
-			}
-			// Free form content cannot be walked: a byte slice or a string
-			// map can carry anything. Allow one only by name, reviewed.
-			if !allowedNames[key] && freeForm(f.Type) {
-				w.add(path+"."+f.Name, "free form field ([]byte or map[string]string)")
-			}
-			w.walk(f.Type, path+"."+f.Name)
-		}
-	case reflect.Pointer, reflect.Slice, reflect.Array:
-		w.walk(t.Elem(), path+"[]")
-	case reflect.Map:
-		w.walk(t.Key(), path+"[key]")
-		w.walk(t.Elem(), path+"[value]")
-	case reflect.Interface:
-		w.add(path, "interface: the walk cannot see what goes out")
-	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
-		w.add(path, "kind "+t.Kind().String()+" cannot be checked")
-	default:
-		// Basic kinds carry no structure.
-	}
-}
-
-func freeForm(t reflect.Type) bool {
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	switch t.Kind() {
-	case reflect.Slice:
-		return t.Elem().Kind() == reflect.Uint8
-	case reflect.Map:
-		return t.Key().Kind() == reflect.String && t.Elem().Kind() == reflect.String
-	default:
-		return false
-	}
-}
-
-func shortPkg(t reflect.Type) string {
-	p := t.PkgPath()
-	return p[strings.LastIndex(p, "/")+1:]
+	return blindness.Violations(root, allowedNames)
 }
 
 func TestNoOwnerResponseCanReachAReservation(t *testing.T) {
@@ -499,7 +401,9 @@ func TestEveryRegisteredPatternComesFromTheRouteTable(t *testing.T) {
 // cfg.Auth.Mount is the account routes of internal/auth, which holds no store
 // and answers account JSON only. It is matched by its full selector chain, so
 // no other x.y.Mount(mux, ...) passes.
-var allowedMuxHelpers = []string{"ownerAPI.Register", "cfg.GuestAPI.Register", "legal.Register", "picture.Register", "middleware.Chain", "cfg.Auth.Mount"}
+// cfg.MCP.Register is the MCP endpoint of internal/mcp, an interface here. The
+// package is held to the owner and token sides by its own boundary tests.
+var allowedMuxHelpers = []string{"ownerAPI.Register", "cfg.GuestAPI.Register", "cfg.MCP.Register", "legal.Register", "picture.Register", "middleware.Chain", "cfg.Auth.Mount"}
 
 // selectorChain spells a chain of identifiers and selectors as "a.b.c". Any
 // other shape (a call or an index in the chain) gives "".

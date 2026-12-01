@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -240,10 +241,44 @@ func (s *OwnerStore) Wish(ctx context.Context, ownerID, wishID int64) (Wish, err
 	return wish, nil
 }
 
+// execer is what a wish write needs: the pool and a transaction both have it,
+// so one body serves the plain write and the audited one.
+type execer interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// AuditFunc writes the audit row of a change. It runs inside the transaction
+// of the change, after the write succeeded, with the id of what the change
+// made or touched. An error rolls the change back: a change that cannot be
+// recorded does not happen.
+type AuditFunc func(ctx context.Context, subject string) error
+
 // CreateWish appends a wish to the list, at the end of its order.
 func (s *OwnerStore) CreateWish(ctx context.Context, ownerID, listID int64, in WishInput) (Wish, error) {
+	return createWish(ctx, s.pool, ownerID, listID, in)
+}
+
+// CreateWishAudited is CreateWish with an audit row written in the same
+// transaction. audit gets the context of the transaction and the new wish id.
+func (s *OwnerStore) CreateWishAudited(ctx context.Context, ownerID, listID int64, in WishInput, audit AuditFunc) (Wish, error) {
 	var wish Wish
-	err := scanWish(s.pool.QueryRow(ctx, `
+	err := runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if wish, err = createWish(ctx, tx, ownerID, listID, in); err != nil {
+			return err
+		}
+		return audit(withTx(ctx, tx), strconv.FormatInt(wish.ID, 10))
+	})
+	if err != nil {
+		return Wish{}, err
+	}
+	return wish, nil
+}
+
+func createWish(ctx context.Context, q execer, ownerID, listID int64, in WishInput) (Wish, error) {
+	var wish Wish
+	err := scanWish(q.QueryRow(ctx, `
 		insert into wishes (list_id, title, description, url, shop, price_cents, currency,
 		                    priority, quantity, image_url, position)
 		select l.id, $3, $4, $5, $6, $7, $8, $9, $10, $11,
@@ -262,7 +297,22 @@ func (s *OwnerStore) CreateWish(ctx context.Context, ownerID, listID int64, in W
 
 // UpdateWish writes the editable fields.
 func (s *OwnerStore) UpdateWish(ctx context.Context, ownerID, wishID int64, in WishInput) error {
-	tag, err := s.pool.Exec(ctx, `
+	return updateWish(ctx, s.pool, ownerID, wishID, in)
+}
+
+// UpdateWishAudited is UpdateWish with an audit row written in the same
+// transaction. audit gets the context of the transaction and the wish id.
+func (s *OwnerStore) UpdateWishAudited(ctx context.Context, ownerID, wishID int64, in WishInput, audit AuditFunc) error {
+	return runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := updateWish(ctx, tx, ownerID, wishID, in); err != nil {
+			return err
+		}
+		return audit(withTx(ctx, tx), strconv.FormatInt(wishID, 10))
+	})
+}
+
+func updateWish(ctx context.Context, q execer, ownerID, wishID int64, in WishInput) error {
+	tag, err := q.Exec(ctx, `
 		update wishes
 		set title = $3, description = $4, url = $5, shop = $6, price_cents = $7, currency = $8,
 		    priority = $9, quantity = $10, image_url = $11, updated_at = now()
@@ -329,8 +379,29 @@ func (s *OwnerStore) SetWishPicture(ctx context.Context, ownerID, wishID int64, 
 
 // DeleteWish removes a wish and returns its picture's object key.
 func (s *OwnerStore) DeleteWish(ctx context.Context, ownerID, wishID int64) (string, error) {
+	return deleteWish(ctx, s.pool, ownerID, wishID)
+}
+
+// DeleteWishAudited is DeleteWish with an audit row written in the same
+// transaction. audit gets the context of the transaction and the wish id.
+func (s *OwnerStore) DeleteWishAudited(ctx context.Context, ownerID, wishID int64, audit AuditFunc) (string, error) {
 	var key string
-	err := s.pool.QueryRow(ctx, `
+	err := runTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if key, err = deleteWish(ctx, tx, ownerID, wishID); err != nil {
+			return err
+		}
+		return audit(withTx(ctx, tx), strconv.FormatInt(wishID, 10))
+	})
+	if err != nil {
+		return "", err
+	}
+	return key, nil
+}
+
+func deleteWish(ctx context.Context, q execer, ownerID, wishID int64) (string, error) {
+	var key string
+	err := q.QueryRow(ctx, `
 		delete from wishes
 		where id = $1 and list_id in (select id from lists where owner_id = $2)
 		returning image_key`, wishID, ownerID).Scan(&key)

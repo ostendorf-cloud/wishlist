@@ -158,6 +158,39 @@ type ReplyRequest struct {
 	Body string `json:"body"`
 }
 
+// MCPTokenRequest mints the owner's token for the MCP endpoint. Scope is
+// "read" or "write". An absent expires_in_days is 90.
+type MCPTokenRequest struct {
+	Name          string `json:"name"`
+	Scope         string `json:"scope"`
+	ExpiresInDays *int   `json:"expires_in_days"`
+}
+
+// MCPToken is what the owner reads about a token that is not revoked. It
+// never holds the secret: that is shown once, at the mint.
+type MCPToken struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Scope     string    `json:"scope"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+	// Expired is true when the token is past its end and no longer works.
+	Expired bool `json:"expired"`
+}
+
+// MCPTokenList answers GET /mcp-tokens: the tokens that are not revoked,
+// oldest first. It is empty, never null, when the owner has none.
+type MCPTokenList struct {
+	Tokens []MCPToken `json:"tokens"`
+}
+
+// MCPTokenCreated answers the mint. Secret is shown this once and is never
+// stored or read back, so a lost one means a new mint.
+type MCPTokenCreated struct {
+	Secret string   `json:"secret"`
+	Token  MCPToken `json:"token"`
+}
+
 // RelocateRequest moves a wish to the end of another list of the same owner.
 type RelocateRequest struct {
 	ListID int64 `json:"list_id"`

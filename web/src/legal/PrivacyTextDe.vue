@@ -728,6 +728,41 @@ import { OPERATOR, STORAGE } from './operator'
       </div>
 
       <div class="flex flex-col gap-3">
+        <h3 class="text-lg font-semibold text-text">API-Token für einen Assistenten</h3>
+        <p>
+          Mit einem Konto können Sie ein API-Token erzeugen, mit dem ein Assistent Ihrer Wahl Ihre
+          Listen lesen und, wenn Sie es erlauben, Wünsche darauf hinzufügen, ändern und entfernen
+          kann. Sie können bis zu 10 Token gleichzeitig haben, etwa eines je Assistent, und ein
+          neues widerruft kein anderes. Der Server speichert in der Datenbank den SHA-256-Wert des
+          Tokens, nie das Token selbst, den Namen, den Sie ihm geben, ob es nur lesen oder auch
+          schreiben darf, den Zeitpunkt der Erstellung, das Ablaufdatum (90 Tage, wenn Sie nichts
+          anderes wählen) und den Zeitpunkt des Widerrufs. Der Assistent sieht keine Reservierungen,
+          Beteiligungen, Kommentare oder Namen von Gästen. Ein widerrufenes Token und seine
+          Aufzeichnungen werden entfernt, wenn Sie ein späteres Token erzeugen, frühestens 90 Tage
+          nach dem Widerruf. Löschen Sie Ihr Konto, werden sie mit gelöscht.
+        </p>
+        <p>
+          Der Server zeichnet jeden Werkzeugaufruf eines gültigen Tokens auf: den Zeitpunkt, das
+          Token, den Namen des Werkzeugs (etwa add_item), die Nummer der betroffenen Liste oder des
+          Wunsches und das Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Eine Anfrage mit
+          einem widerrufenen oder abgelaufenen Token wird abgewiesen, bevor ein Werkzeug läuft. Dazu
+          zeichnet der Server den Zeitpunkt, das Token und den Grund (widerrufen oder abgelaufen)
+          auf, ohne das Token selbst. Höchstens 60 solche Aufzeichnungen je Token und Minute legt
+          der Server an. Diese Aufzeichnung kann in seltenen Fällen ausfallen, etwa bei hoher Last.
+          Eine Anfrage mit einem Token, das der Server nicht kennt, hinterlässt keine Aufzeichnung.
+          Die Aufzeichnungen enthalten keine IP-Adresse und keinen Inhalt eines Wunsches. Sie dienen
+          dazu nachzuvollziehen, was ein Token getan hat und wann es abgewiesen wurde, werden in der
+          App nicht angezeigt und nicht an Dritte weitergegeben.
+        </p>
+        <p>
+          Zum Schutz des Zugangs zählt der Server die Aufrufe je Token (höchstens 60 pro Minute) und
+          die Anfragen mit fehlendem oder ungültigem Token je IP-Adresse (höchstens 10 in 15
+          Minuten). Diese Zähler existieren ausschließlich im Arbeitsspeicher des Servers, je bis zu
+          10000 Einträge. Ein Neustart des Servers setzt sie zurück.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-3">
         <h3 class="text-lg font-semibold text-text">Link zum Teilen einer Liste</h3>
         <p>
           Zu einer Liste kann die Besitzerin oder der Besitzer einen Link zum Teilen erzeugen. Der

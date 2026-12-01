@@ -50,6 +50,7 @@ var (
 		"description": true, "url": true, "shop": true, "price_cents": true,
 		"currency": true, "priority": true, "quantity": true, "image_url": true,
 		"direction": true, "list_id": true, "picture": true, "body": true,
+		"name": true, "scope": true, "expires_in_days": true,
 	}
 	knownCodes = map[string]bool{codeRequired: true, codeTooLong: true, codeInvalid: true}
 )
@@ -64,11 +65,12 @@ func (f fieldErrors) err() error {
 	return fieldProblem("some fields are not valid", f)
 }
 
-// fieldProblem is the one place an error body gets details. The error body is
-// govue's envelope, which the blindness walk does not see, so the details are
-// held to a type it can: a map of string to string, with keys from knownFields
-// and values from knownCodes. Anything else fails closed as an internal error,
-// never as a detail the client reads.
+// fieldProblem is one of the two places an error body gets details, with
+// tokenLimitProblem below. The error body is govue's envelope, which the
+// blindness walk does not see, so the details are held to a type it can: a map
+// of string to string, with keys from knownFields and values from knownCodes.
+// Anything else fails closed as an internal error, never as a detail the
+// client reads.
 func fieldProblem(message string, f map[string]string) error {
 	for field, code := range f {
 		if !knownFields[field] || !knownCodes[code] {
@@ -80,6 +82,13 @@ func fieldProblem(message string, f map[string]string) error {
 		details[field] = code
 	}
 	return api.Invalid(message).WithDetails(details)
+}
+
+// tokenLimitProblem is the second and last place an error body gets details: a
+// 409 with one fixed reason key, the shape of a guest conflict. It takes no
+// argument, so nothing a client or a store sent can reach the body.
+func tokenLimitProblem() error {
+	return api.Conflict("token limit reached").WithDetails(map[string]any{"reason": reasonTokenLimit})
 }
 
 // decode reads a JSON body. Unlike api.Decode it requires the content type:
@@ -128,6 +137,16 @@ func listInput(req dto.ListRequest) (store.ListInput, error) {
 
 // wishInput validates a wish request.
 func wishInput(req dto.WishRequest) (store.WishInput, error) {
+	in, f := CheckWish(req)
+	return in, fieldErrors(f).err()
+}
+
+// CheckWish is the rule body of a wish: the one validation the owner API and
+// the MCP tools share, so a wish means the same thing whichever way it came
+// in. It returns the input to store and the problems as field name to code
+// (required, too_long or invalid), empty when the request is valid. It never
+// reads the store.
+func CheckWish(req dto.WishRequest) (store.WishInput, map[string]string) {
 	f := fieldErrors{}
 	in := store.WishInput{
 		Title:       text(f, "title", req.Title, maxWishTitle, true),
@@ -171,7 +190,7 @@ func wishInput(req dto.WishRequest) (store.WishInput, error) {
 		}
 		in.Quantity = max(1, min(*req.Quantity, maxQuantity))
 	}
-	return in, f.err()
+	return in, f
 }
 
 // webLink accepts an absolute http or https URL with a host and no

@@ -151,6 +151,8 @@ func TestTheSchemaDeclaresItsConstraints(t *testing.T) {
 		"reservations_guest_idx",
 		"comments_author_kind", "comments_visibility", "comments_body_not_empty",
 		"comments_owner_replies_visibly",
+		"mcp_tokens_scope", "mcp_tokens_hash_length", "mcp_tokens_live_idx", "mcp_tokens_hash_idx",
+		"mcp_audit_outcome",
 	} {
 		if !strings.Contains(schema, name) {
 			t.Errorf("the schema no longer declares %s", name)
@@ -162,11 +164,14 @@ func TestTheSchemaDeclaresItsConstraints(t *testing.T) {
 		"list_id bigint not null references lists (id) on delete cascade",
 		"wish_id bigint not null references wishes (id) on delete cascade",
 	} {
-		// wishes' reservations and comments both reference wishes, and lists
-		// and owner_identities both reference owners by this spelling.
+		// wishes' reservations and comments both reference wishes. lists,
+		// owner_identities and mcp_tokens reference owners by this spelling.
 		want := 1
-		if strings.HasPrefix(fk, "wish_id") || strings.HasPrefix(fk, "owner_id") {
+		switch {
+		case strings.HasPrefix(fk, "wish_id"):
 			want = 2
+		case strings.HasPrefix(fk, "owner_id"):
+			want = 3
 		}
 		if got := strings.Count(schema, fk); got != want {
 			t.Errorf("foreign key %q appears %d times, want %d", fk, got, want)
