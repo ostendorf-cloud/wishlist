@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/modelcontextprotocol/go-sdk v1.7.0
-	github.com/ostendorf-cloud/govue v0.13.0
+	github.com/ostendorf-cloud/govue v0.14.0
 )
 
 require (
