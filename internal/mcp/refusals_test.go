@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -165,7 +166,8 @@ func TestAFullQueueDropsAndCountsAndNeverBlocks(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := range refusalQueueSize + 9 {
-			_ = r.srv.refusals.hook(req, mcpauth.Refusal{Reason: reasons[i%len(reasons)], TokenID: "1"})
+			// One token each, so the bound of a token does not drop any.
+			_ = r.srv.refusals.hook(req, mcpauth.Refusal{Reason: reasons[i%len(reasons)], TokenID: strconv.Itoa(i + 1)})
 		}
 	}()
 	select {
@@ -184,6 +186,77 @@ func TestAFullQueueDropsAndCountsAndNeverBlocks(t *testing.T) {
 	secret, _ := r.refusedBy(t, mcpauth.ReasonRevoked)
 	if rec := r.post(secret, pingBody); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status on a full queue = %d, want 401", rec.Code)
+	}
+}
+
+// A token has the bound of its tool calls for its refusal rows: callBurst a
+// minute, from the same limiter and the same clock. A refusal over it is
+// counted and never queued, another token is not touched, and the bound
+// refills with the clock.
+func TestRefusalRowsHaveTheBoundOfToolCalls(t *testing.T) {
+	t.Parallel()
+	var limited atomic.Int64
+	r := newRig(t)
+	r.srv.refusals.onLimit = func() { limited.Add(1) }
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, Pattern, nil)
+	refuse := func(id string) {
+		t.Helper()
+		if err := r.srv.refusals.hook(req, mcpauth.Refusal{Reason: mcpauth.ReasonRevoked, TokenID: id}); err != nil {
+			t.Fatalf("hook: %v", err)
+		}
+	}
+
+	const over = 7
+	for range callBurst + over {
+		refuse("5")
+	}
+	if got := len(r.srv.refusals.items); got != callBurst {
+		t.Fatalf("queued = %d, want %d", got, callBurst)
+	}
+	if got := r.srv.LimitedRefusals(); got != over {
+		t.Errorf("limited = %d, want %d", got, over)
+	}
+	if got := limited.Load(); got != over {
+		t.Errorf("limit callback ran %d times, want %d", got, over)
+	}
+	if got := r.srv.DroppedRefusals(); got != 0 {
+		t.Errorf("dropped = %d, want 0: the queue was not full", got)
+	}
+
+	// Another token has its own bound.
+	refuse("6")
+	if got := len(r.srv.refusals.items); got != callBurst+1 {
+		t.Errorf("queued after another token = %d, want %d", got, callBurst+1)
+	}
+
+	// The bound refills at the pace of the tool calls.
+	r.clock = r.clock.Add(callPer)
+	refuse("5")
+	if got := len(r.srv.refusals.items); got != callBurst+2 {
+		t.Errorf("queued after a minute = %d, want %d", got, callBurst+2)
+	}
+
+	r.flush()
+	if got := len(r.tokens.rows()); got != callBurst+2 {
+		t.Errorf("rows = %d, want %d", got, callBurst+2)
+	}
+}
+
+// The same bound holds through the guard: a request with a revoked token goes
+// through the hook once.
+func TestARefusedRequestSpendsFromTheBoundOfItsToken(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	secret, _ := r.refusedBy(t, mcpauth.ReasonRevoked)
+	for range callBurst + 3 {
+		r.post(secret, pingBody)
+	}
+	if got := r.srv.LimitedRefusals(); got != 3 {
+		t.Errorf("limited = %d, want 3", got)
+	}
+	r.flush()
+	if got := len(r.tokens.rows()); got != callBurst {
+		t.Errorf("rows = %d, want %d", got, callBurst)
 	}
 }
 

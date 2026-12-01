@@ -747,11 +747,12 @@ import { OPERATOR, STORAGE } from './operator'
           Wunsches und das Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Eine Anfrage mit
           einem widerrufenen oder abgelaufenen Token wird abgewiesen, bevor ein Werkzeug läuft. Dazu
           zeichnet der Server den Zeitpunkt, das Token und den Grund (widerrufen oder abgelaufen)
-          auf, ohne das Token selbst. Diese Aufzeichnung kann in seltenen Fällen ausfallen, etwa bei
-          hoher Last. Eine Anfrage mit einem Token, das der Server nicht kennt, hinterlässt keine
-          Aufzeichnung. Die Aufzeichnungen enthalten keine IP-Adresse und keinen Inhalt eines
-          Wunsches. Sie dienen dazu nachzuvollziehen, was ein Token getan hat und wann es abgewiesen
-          wurde, werden in der App nicht angezeigt und nicht an Dritte weitergegeben.
+          auf, ohne das Token selbst. Höchstens 60 solche Aufzeichnungen je Token und Minute legt
+          der Server an. Diese Aufzeichnung kann in seltenen Fällen ausfallen, etwa bei hoher Last.
+          Eine Anfrage mit einem Token, das der Server nicht kennt, hinterlässt keine Aufzeichnung.
+          Die Aufzeichnungen enthalten keine IP-Adresse und keinen Inhalt eines Wunsches. Sie dienen
+          dazu nachzuvollziehen, was ein Token getan hat und wann es abgewiesen wurde, werden in der
+          App nicht angezeigt und nicht an Dritte weitergegeben.
         </p>
         <p>
           Zum Schutz des Zugangs zählt der Server die Aufrufe je Token (höchstens 60 pro Minute) und

@@ -65,6 +65,11 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   one `mcp_audit` row: tool `authenticate`, subject the reason, outcome `refused`. The hook never
   holds a secret or a hash, never blocks and never filters. A full queue drops the refusal and
   counts it (`mcp_refusal_audits_dropped_total`).
+- Refusal rows have the bound of the tool call rows: 60 a minute per token. The hook takes from
+  the same limiter as the calls (`Config.Calls` of the guard, keyed by token id) before it
+  queues. A refusal over the bound is counted (`mcp_refusal_audits_limited_total`) and never
+  queued. Never build a second limiter for it. An expired token that is never revoked keeps its
+  rows, because only a revoked token is pruned.
 - The drain skips every refusal with an empty `TokenID`: an unknown secret now, a blocked client
   once govue sends that reason. No token to name, no row, and no way to fill the table by
   guessing.

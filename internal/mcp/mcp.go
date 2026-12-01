@@ -115,6 +115,10 @@ type Config struct {
 	// was dropped because the queue was full. Nil counts nothing, see
 	// Server.DroppedRefusals.
 	OnRefusalDropped func()
+	// OnRefusalLimited is called once for every refused token whose audit row
+	// was not recorded because its token was over 60 rows a minute. Nil counts
+	// nothing, see Server.LimitedRefusals.
+	OnRefusalLimited func()
 }
 
 // Server is the MCP endpoint and the owner's token service behind it.
@@ -150,7 +154,8 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Now != nil {
 		failed.Now, calls.Now = cfg.Now, cfg.Now
 	}
-	refusals := newRefusalQueue(cfg.Tokens, logger, cfg.OnRefusalDropped)
+	// The refusal rows of a token share the limiter of its tool calls.
+	refusals := newRefusalQueue(cfg.Tokens, logger, calls, cfg.OnRefusalDropped, cfg.OnRefusalLimited)
 	guard, err := mcpauth.New(mcpauth.Config{
 		Store:          guardStore{tokens: cfg.Tokens, limit: MaxLiveTokens},
 		Logger:         logger,

@@ -11,13 +11,16 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/govue/mcpauth"
+	"github.com/ostendorf-cloud/govue/ratelimit"
 
 	"github.com/ostendorf-cloud/wishlist/internal/store"
 )
 
 // A token the guard refuses (revoked or expired) leaves one mcp_audit row. The
 // guard calls the hook inside the request, so the hook only hands the refusal
-// to a bounded queue, and a worker (Server.Run) writes the row.
+// to a bounded queue, and a worker (Server.Run) writes the row. A token has the
+// same bound for these rows as for its tool call rows: 60 per minute, from the
+// same limiter (see the hook).
 
 const (
 	// toolAuthenticate is the tool column of the row of a refused token. It is
@@ -40,20 +43,43 @@ type refusalQueue struct {
 	items  chan mcpauth.Refusal
 	tokens Tokens
 	logger *slog.Logger
-	// onDrop is called once for every dropped refusal. Nil is allowed.
+	// perToken is the limiter of the tool calls of a token, keyed by token id
+	// like the guard keys it. A refused token makes no tool call, so the
+	// refusal rows and the call rows of one token share one bound.
+	perToken *ratelimit.Limiter
+	// onDrop is called once for every refusal dropped by a full queue, and
+	// onLimit once for every refusal over the bound of its token. Nil is
+	// allowed for both.
 	onDrop  func()
+	onLimit func()
 	dropped atomic.Uint64
+	limited atomic.Uint64
 }
 
-func newRefusalQueue(tokens Tokens, logger *slog.Logger, onDrop func()) *refusalQueue {
-	return &refusalQueue{items: make(chan mcpauth.Refusal, refusalQueueSize), tokens: tokens, logger: logger, onDrop: onDrop}
+func newRefusalQueue(tokens Tokens, logger *slog.Logger, perToken *ratelimit.Limiter, onDrop, onLimit func()) *refusalQueue {
+	return &refusalQueue{
+		items: make(chan mcpauth.Refusal, refusalQueueSize), tokens: tokens, logger: logger,
+		perToken: perToken, onDrop: onDrop, onLimit: onLimit,
+	}
 }
 
 // hook is the guard's Config.OnRefusal. It does the same for every reason:
-// one non blocking send. It never looks at the reason or at the request, so
-// its run time says nothing about what was refused, and it holds neither the
-// secret nor the hash, which the guard does not give it.
+// one bucket take and one non blocking send. It never looks at the reason or
+// at the request, so its run time says nothing about what was refused, and it
+// holds neither the secret nor the hash, which the guard does not give it.
+//
+// A refusal over the bound of its token (60 a minute, the limit of the tool
+// calls) is counted and never queued, so one token cannot fill the queue or
+// the table. An unknown secret has an empty token id and shares one bucket,
+// which only keeps guesses out of the queue: the drain would skip them.
 func (q *refusalQueue) hook(_ *http.Request, f mcpauth.Refusal) error {
+	if q.perToken != nil && !q.perToken.Allow(f.TokenID) {
+		q.limited.Add(1)
+		if q.onLimit != nil {
+			q.onLimit()
+		}
+		return nil
+	}
 	select {
 	case q.items <- f:
 	default:
@@ -124,3 +150,7 @@ func (s *Server) Run(ctx context.Context) { s.refusals.run(ctx) }
 
 // DroppedRefusals is the number of refusals dropped because the queue was full.
 func (s *Server) DroppedRefusals() uint64 { return s.refusals.dropped.Load() }
+
+// LimitedRefusals is the number of refusals left unrecorded because their
+// token was over its bound of 60 a minute.
+func (s *Server) LimitedRefusals() uint64 { return s.refusals.limited.Load() }

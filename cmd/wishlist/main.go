@@ -114,6 +114,8 @@ func run() error {
 	}
 	refusalsDropped := metrics.NewCounter(registry, "mcp_refusal_audits_dropped_total",
 		"Audit rows of refused MCP tokens lost to a full queue.")
+	refusalsLimited := metrics.NewCounter(registry, "mcp_refusal_audits_limited_total",
+		"Audit rows of refused MCP tokens not recorded because the token was over 60 a minute.")
 
 	// Pictures stay off without an object store. The interface is left nil then,
 	// never a nil *objectstore.Client, which would look configured.
@@ -141,6 +143,7 @@ func run() error {
 		mcpTokens:  db.MCPTokens(),
 		mcpWorker:  startWorker,
 		mcpDropped: refusalsDropped,
+		mcpLimited: refusalsLimited,
 		cfg:        cfg,
 		ips:        ips,
 		views:      views,
@@ -200,6 +203,9 @@ type handlerDeps struct {
 	mcpWorker func(run func(context.Context))
 	// mcpDropped counts an audit row lost to a full queue. Nil counts nothing.
 	mcpDropped func()
+	// mcpLimited counts an audit row not recorded because its token was over
+	// its bound. Nil counts nothing.
+	mcpLimited func()
 	cfg        config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
@@ -293,6 +299,7 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 			Logger:   logger,
 			// A refusal's audit row is lost to a full queue, see internal/mcp.
 			OnRefusalDropped: d.mcpDropped,
+			OnRefusalLimited: d.mcpLimited,
 		})
 		if err != nil {
 			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)

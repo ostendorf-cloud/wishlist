@@ -45,6 +45,10 @@ five tools run through the owner side of the store only.
   blocks, so the client's answer and its timing do not depend on the database. A worker writes
   the rows. A full queue drops the refusal and counts it
   (`mcp_refusal_audits_dropped_total`). The row holds no secret and no hash.
+- The refusal rows of a token have the bound of its tool call rows: 60 a minute. The hook takes
+  from the same govue limiter that bounds the calls of the token, keyed by token id, before it
+  queues. A refusal over the bound is counted (`mcp_refusal_audits_limited_total`) and never
+  queued. A refused token makes no call, so the two kinds of row share one budget.
 - The worker skips every refusal with an empty token id. An unknown secret names no token, so no
   row can name one, and nobody can fill the table by guessing secrets. The filter sits at the
   drain of the queue and not in the hook, because the hook takes the same step for every reason.
@@ -92,9 +96,14 @@ five tools run through the owner side of the store only.
   The address stays in the access log and in the failed attempt budget, which keeps it in
   memory only. The privacy text does not change for this.
 - Negative: the audit of a refused token is best effort. A full queue or a failed write loses the
-  row, which is logged and counted, and the client's answer stays the same. A refusal of an
-  unknown secret leaves no row by design. The access log and the failed attempt budget still see
-  it. The privacy text names the row and the limit of 10.
+  row, which is logged and counted, and the client's answer stays the same. So does a refusal
+  over the 60 a minute of its token. A refusal of an unknown secret leaves no row by design. The
+  access log and the failed attempt budget still see it. The privacy text names the row, the
+  limit of 10 and the bound of 60.
+- Negative: the bound limits the rate of the rows, not their number. A client that keeps using a
+  token that expired and was never revoked adds up to 60 rows a minute for as long as it does,
+  and those rows are not pruned, because a token is pruned only after a revoke. Revoking the
+  token ends the growth and starts the 90 days.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
   and is pruned only with its token, 90 days after revocation.

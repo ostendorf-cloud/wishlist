@@ -708,10 +708,11 @@ import { OPERATOR, STORAGE } from './operator'
           tool (such as add_item), the number of the list or wish concerned and the outcome (done,
           refused or failed). A request with a revoked or expired token is refused before any tool
           runs. For this the server records the time, the token and the reason (revoked or expired),
-          without the token itself. This record can fail in rare cases, such as under heavy load. A
-          request with a token the server does not know leaves no record. The records hold no IP
-          address and no content of a wish. They serve to trace what a token did and when it was
-          refused, are not shown in the app and are not passed on to third parties.
+          without the token itself. The server makes at most 60 such records per token and minute.
+          This record can fail in rare cases, such as under heavy load. A request with a token the
+          server does not know leaves no record. The records hold no IP address and no content of a
+          wish. They serve to trace what a token did and when it was refused, are not shown in the
+          app and are not passed on to third parties.
         </p>
         <p>
           To protect the endpoint, the server counts calls per token (at most 60 per minute) and
