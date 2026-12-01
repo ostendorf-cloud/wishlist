@@ -115,7 +115,7 @@ func run() error {
 	refusalsDropped := metrics.NewCounter(registry, "mcp_refusal_audits_dropped_total",
 		"Audit rows of refused MCP tokens lost to a full queue.")
 	refusalsLimited := metrics.NewCounter(registry, "mcp_refusal_audits_limited_total",
-		"Audit rows of refused MCP tokens not recorded because the token was over 60 a minute.")
+		"Audit rows of refused MCP tokens not recorded because the token was over 60 a minute. Refusals of unknown secrets share one key and count here too.")
 
 	// Pictures stay off without an object store. The interface is left nil then,
 	// never a nil *objectstore.Client, which would look configured.

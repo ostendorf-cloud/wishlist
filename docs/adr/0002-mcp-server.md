@@ -48,7 +48,8 @@ five tools run through the owner side of the store only.
 - The refusal rows of a token have the bound of its tool call rows: 60 a minute. The hook takes
   from the same govue limiter that bounds the calls of the token, keyed by token id, before it
   queues. A refusal over the bound is counted (`mcp_refusal_audits_limited_total`) and never
-  queued. A refused token makes no call, so the two kinds of row share one budget.
+  queued. A refused token makes no call, so the two kinds of row share one budget. Refusals of
+  unknown secrets share the empty key, so the counter also counts those over 60 a minute.
 - The worker skips every refusal with an empty token id. An unknown secret names no token, so no
   row can name one, and nobody can fill the table by guessing secrets. The filter sits at the
   drain of the queue and not in the hook, because the hook takes the same step for every reason.
