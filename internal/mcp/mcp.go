@@ -106,6 +106,10 @@ type Config struct {
 	Logger   *slog.Logger
 	// Now is the clock. Nil is time.Now.
 	Now func() time.Time
+	// OnRefusalDropped is called once for every refused token whose audit row
+	// was dropped because the queue was full. Nil counts nothing, see
+	// Server.DroppedRefusals.
+	OnRefusalDropped func()
 }
 
 // Server is the MCP endpoint and the owner's token service behind it.
@@ -116,6 +120,8 @@ type Server struct {
 	pictures Pictures
 	logger   *slog.Logger
 	tools    []tool
+	// refusals queues the refused tokens for their audit rows, see refusals.go.
+	refusals *refusalQueue
 	// handler is the SDK's streamable HTTP handler, see sdk.go.
 	handler http.Handler
 }
@@ -139,6 +145,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Now != nil {
 		failed.Now, calls.Now = cfg.Now, cfg.Now
 	}
+	refusals := newRefusalQueue(cfg.Tokens, logger, cfg.OnRefusalDropped)
 	guard, err := mcpauth.New(mcpauth.Config{
 		Store:          guardStore{tokens: cfg.Tokens},
 		Logger:         logger,
@@ -147,12 +154,13 @@ func New(cfg Config) (*Server, error) {
 		ClientIP:       cfg.ClientIP,
 		Calls:          calls,
 		Covers:         covers,
+		OnRefusal:      refusals.hook,
 		Now:            cfg.Now,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("mcp: guard: %w", err)
 	}
-	s := &Server{guard: guard, owner: cfg.Owner, tokens: cfg.Tokens, pictures: cfg.Pictures, logger: logger}
+	s := &Server{guard: guard, owner: cfg.Owner, tokens: cfg.Tokens, pictures: cfg.Pictures, logger: logger, refusals: refusals}
 	s.tools = s.toolTable()
 	s.handler = s.newHandler()
 	return s, nil

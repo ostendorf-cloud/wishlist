@@ -53,9 +53,15 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   outcome. A change writes it in the transaction of the change (`CreateWishAudited` and its
   siblings), so a change that cannot be recorded does not happen. No client address, no wish
   content.
-- A revoked or expired token is refused by govue's `mcpauth` guard before `invoke`, and the guard
-  has no audit hook. That attempt leaves no row. Only the access log and the in memory failed
-  attempt budget see it. A govue hook for authentication failures would close the gap.
+- A revoked or expired token is refused by govue's `mcpauth` guard before `invoke`. The guard's
+  `OnRefusal` hook (`refusals.go`) hands every refusal to one bounded queue, whatever its
+  reason, and `Server.Run` (started by `cmd/wishlist`, ended before the database closes) writes
+  one `mcp_audit` row: tool `authenticate`, subject the reason, outcome `refused`. The hook never
+  holds a secret or a hash, never blocks and never filters. A full queue drops the refusal and
+  counts it (`mcp_refusal_audits_dropped_total`).
+- The drain skips every refusal with an empty `TokenID`: an unknown secret now, a blocked client
+  once govue sends that reason. No token to name, no row, and no way to fill the table by
+  guessing.
 - Limits are constants in `mcp.go`: 60 calls per minute per token, 10 failed attempts per 15
   minutes per client address. A body over 64 KiB is refused with 413.
 - Moving a limit or adding a stored field changes the privacy text in the same commit:

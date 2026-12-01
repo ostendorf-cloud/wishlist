@@ -41,6 +41,25 @@ func mcpDeps(withMCP bool) handlerDeps {
 	return d
 }
 
+func TestTheRefusalWorkerStartsWithTheEndpointOnly(t *testing.T) {
+	for _, withMCP := range []bool{false, true} {
+		started := 0
+		d := mcpDeps(withMCP)
+		d.mcpWorker = func(run func(context.Context)) {
+			if run == nil {
+				t.Error("the worker got no run function")
+			}
+			started++
+		}
+		if _, err := webappConfig(slog.New(slog.DiscardHandler), d); err != nil {
+			t.Fatalf("webappConfig() error = %v", err)
+		}
+		if want := map[bool]int{false: 0, true: 1}[withMCP]; started != want {
+			t.Errorf("withMCP=%v: workers started = %d, want %d", withMCP, started, want)
+		}
+	}
+}
+
 func TestTheMCPEndpointIsWiredBehindTheToken(t *testing.T) {
 	tests := []struct {
 		name       string

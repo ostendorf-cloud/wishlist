@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -95,6 +96,25 @@ func run() error {
 		}
 	}()
 
+	// The worker that writes the audit rows of refused MCP tokens outlives the
+	// server: it ends after the listener has drained, and before the database
+	// closes (this defer runs before the one above).
+	workerCtx, endWorkers := context.WithCancel(context.Background())
+	var workers sync.WaitGroup
+	defer func() {
+		endWorkers()
+		workers.Wait()
+	}()
+	startWorker := func(run func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			run(workerCtx)
+		}()
+	}
+	refusalsDropped := metrics.NewCounter(registry, "mcp_refusal_audits_dropped_total",
+		"Audit rows of refused MCP tokens lost to a full queue.")
+
 	// Pictures stay off without an object store. The interface is left nil then,
 	// never a nil *objectstore.Client, which would look configured.
 	var pictures webapp.Pictures
@@ -119,6 +139,8 @@ func run() error {
 		pictures:   pictures,
 		mcpOwner:   db.Owners(),
 		mcpTokens:  db.MCPTokens(),
+		mcpWorker:  startWorker,
+		mcpDropped: refusalsDropped,
 		cfg:        cfg,
 		ips:        ips,
 		views:      views,
@@ -172,7 +194,13 @@ type handlerDeps struct {
 	// uses. Both nil mounts no MCP route and no token route.
 	mcpOwner  mcp.Owner
 	mcpTokens mcp.Tokens
-	cfg       config.Config
+	// mcpWorker starts the background work of the MCP endpoint (the audit rows
+	// of refused tokens) and owns its end. Nil starts nothing, so a test that
+	// needs the rows starts the worker itself.
+	mcpWorker func(run func(context.Context))
+	// mcpDropped counts an audit row lost to a full queue. Nil counts nothing.
+	mcpDropped func()
+	cfg        config.Config
 	// ips resolves the client address. Nil builds it from cfg.TrustedProxies.
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
@@ -263,9 +291,14 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 			Pictures: wishPictures,
 			ClientIP: ips,
 			Logger:   logger,
+			// A refusal's audit row is lost to a full queue, see internal/mcp.
+			OnRefusalDropped: d.mcpDropped,
 		})
 		if err != nil {
 			return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+		}
+		if d.mcpWorker != nil {
+			d.mcpWorker(srv.Run)
 		}
 		mcpRoutes = srv
 		mcpTokens = srv.Tokens()
