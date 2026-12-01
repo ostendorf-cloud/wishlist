@@ -167,9 +167,10 @@ route sends. That holds for the routes in `Routes()` only. Two tests keep it tru
 `TestOnlyTheAdapterWritesAResponse` fails when any file under `internal/webapp` writes a body
 outside the adapter, and `TestEveryRegisteredPatternComesFromTheRouteTable` fails when a
 handler is registered anywhere except from the table (and the two catch alls in `webapp.go`).
-Error bodies are govue's envelope, which the walk does not see: `fieldProblem` in `validate.go`
-is the only place that sets details, and it fails closed unless every key is a known request
-field and every value one of the three codes.
+Error bodies are govue's envelope, which the walk does not see: `validate.go` holds the only two
+places that set details. `fieldProblem` fails closed unless every key is a known request field
+and every value one of the three codes. `tokenLimitProblem` takes no argument and sends one
+fixed reason key (`token_limit`).
 `blindness_test.go` walks each response type: struct fields (embedded too), pointers, slices,
 arrays and maps. It fails on any named type of `internal/store` (which covers `Reservation`,
 `GuestWish`, `GuestList` and whatever is added to `guest.go` later), on a type or field whose Go

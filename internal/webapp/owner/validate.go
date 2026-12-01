@@ -65,11 +65,12 @@ func (f fieldErrors) err() error {
 	return fieldProblem("some fields are not valid", f)
 }
 
-// fieldProblem is the one place an error body gets details. The error body is
-// govue's envelope, which the blindness walk does not see, so the details are
-// held to a type it can: a map of string to string, with keys from knownFields
-// and values from knownCodes. Anything else fails closed as an internal error,
-// never as a detail the client reads.
+// fieldProblem is one of the two places an error body gets details, with
+// tokenLimitProblem below. The error body is govue's envelope, which the
+// blindness walk does not see, so the details are held to a type it can: a map
+// of string to string, with keys from knownFields and values from knownCodes.
+// Anything else fails closed as an internal error, never as a detail the
+// client reads.
 func fieldProblem(message string, f map[string]string) error {
 	for field, code := range f {
 		if !knownFields[field] || !knownCodes[code] {
@@ -83,7 +84,7 @@ func fieldProblem(message string, f map[string]string) error {
 	return api.Invalid(message).WithDetails(details)
 }
 
-// tokenLimitProblem is the second and last error body that carries details: a
+// tokenLimitProblem is the second and last place an error body gets details: a
 // 409 with one fixed reason key, the shape of a guest conflict. It takes no
 // argument, so nothing a client or a store sent can reach the body.
 func tokenLimitProblem() error {
