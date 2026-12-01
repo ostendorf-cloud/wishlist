@@ -109,6 +109,54 @@ func TestTheTokenLimitRefusesTheNextMintAndARevokeFreesASlot(t *testing.T) {
 	}
 }
 
+// Two mints of one owner that start together at one slot below the limit give
+// one token and one ErrTokenLimit. The count runs under the lock of the owner
+// row, so neither can see the slot the other takes.
+func TestTwoParallelMintsAtTheLimitGiveOneTokenAndOneRefusal(t *testing.T) {
+	c := newCore(t)
+	ctx := t.Context()
+	f := seed(t, c)
+	tokens := c.MCPTokens()
+	expires := time.Now().Add(24 * time.Hour)
+
+	for i := range testLimit - 1 {
+		if _, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(byte(30+i)), testLimit); err != nil {
+			t.Fatalf("mint %d: %v", i+1, err)
+		}
+	}
+
+	const parallel = 2
+	start := make(chan struct{})
+	errs := make(chan error, parallel)
+	for i := range parallel {
+		go func() {
+			<-start
+			_, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(byte(40+i)), testLimit)
+			errs <- err
+		}()
+	}
+	close(start)
+
+	var ok, refused int
+	for range parallel {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrTokenLimit):
+			refused++
+		default:
+			t.Errorf("a parallel mint failed with %v, want nil or ErrTokenLimit", err)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Errorf("parallel mints: %d succeeded and %d refused, want 1 and 1", ok, refused)
+	}
+	live, err := tokens.LiveTokens(ctx, f.owner.ID)
+	if err != nil || len(live) != testLimit {
+		t.Errorf("live tokens = %d, %v, want %d", len(live), err, testLimit)
+	}
+}
+
 func TestATokenCaseTable(t *testing.T) {
 	c := newCore(t)
 	ctx := t.Context()
