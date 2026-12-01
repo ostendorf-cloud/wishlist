@@ -106,7 +106,9 @@ five tools run through the owner side of the store only.
   token ends the growth and starts the 90 days.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
-  and is pruned only with its token, 90 days after revocation.
+  and is pruned only with its token. Pruning runs at the owner's next mint and removes the
+  tokens of that owner revoked more than 90 days ago, so an owner who never mints again keeps
+  the rows until the account is deleted.
 - Negative: the adapter relies on SDK behaviour read in v1.7.0: stateless mode, the per request
   server and the method names of its middleware. An SDK update needs the adapter tests run, and
   a new protocol version may add a method that needs a refusal like `subscriptions/listen`.
