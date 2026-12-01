@@ -16,7 +16,7 @@ import (
 var errBoom = errors.New("boom")
 
 // fakeTokens is an in memory token store. It keeps the rule of the real one:
-// a new token replaces the live token of its owner.
+// a mint revokes nothing, and a mint over the limit is store.ErrTokenLimit.
 type fakeTokens struct {
 	mu        sync.Mutex
 	tokens    map[int64]store.MCPToken
@@ -30,15 +30,18 @@ func newFakeTokens() *fakeTokens {
 	return &fakeTokens{tokens: map[int64]store.MCPToken{}, hashes: map[string]int64{}}
 }
 
-func (f *fakeTokens) CreateToken(_ context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte) (store.MCPToken, error) {
+func (f *fakeTokens) CreateToken(_ context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte, limit int) (store.MCPToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	now := time.Now()
-	for id, t := range f.tokens {
+	live := 0
+	for _, t := range f.tokens {
 		if t.OwnerID == ownerID && t.RevokedAt == nil {
-			t.RevokedAt = &now
-			f.tokens[id] = t
+			live++
 		}
+	}
+	if live >= limit {
+		return store.MCPToken{}, store.ErrTokenLimit
 	}
 	f.next++
 	t := store.MCPToken{ID: f.next, OwnerID: ownerID, Name: name, Scope: scope, ExpiresAt: expiresAt, CreatedAt: now}
@@ -57,15 +60,16 @@ func (f *fakeTokens) TokenByHash(_ context.Context, hash []byte) (store.MCPToken
 	return f.tokens[id], nil
 }
 
-func (f *fakeTokens) CurrentToken(_ context.Context, ownerID int64) (store.MCPToken, error) {
+func (f *fakeTokens) LiveTokens(_ context.Context, ownerID int64) ([]store.MCPToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, t := range f.tokens {
-		if t.OwnerID == ownerID && t.RevokedAt == nil {
-			return t, nil
+	var out []store.MCPToken
+	for id := int64(1); id <= f.next; id++ {
+		if t := f.tokens[id]; t.OwnerID == ownerID && t.RevokedAt == nil {
+			out = append(out, t)
 		}
 	}
-	return store.MCPToken{}, store.ErrNotFound
+	return out, nil
 }
 
 func (f *fakeTokens) RevokeToken(_ context.Context, id int64, at time.Time) error {

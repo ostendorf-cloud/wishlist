@@ -732,23 +732,26 @@ import { OPERATOR, STORAGE } from './operator'
         <p>
           Mit einem Konto können Sie ein API-Token erzeugen, mit dem ein Assistent Ihrer Wahl Ihre
           Listen lesen und, wenn Sie es erlauben, Wünsche darauf hinzufügen, ändern und entfernen
-          kann. Sie haben jeweils ein Token, und ein neues widerruft das alte. Der Server speichert
-          in der Datenbank den SHA-256-Wert des Tokens, nie das Token selbst, den Namen, den Sie ihm
-          geben, ob es nur lesen oder auch schreiben darf, den Zeitpunkt der Erstellung, das
-          Ablaufdatum (90 Tage, wenn Sie nichts anderes wählen) und den Zeitpunkt des Widerrufs. Der
-          Assistent sieht keine Reservierungen, Beteiligungen, Kommentare oder Namen von Gästen. Ein
-          widerrufenes Token und seine Aufzeichnungen werden entfernt, wenn Sie das nächste Token
-          erzeugen, frühestens 90 Tage nach dem Widerruf. Löschen Sie Ihr Konto, werden sie mit
-          gelöscht.
+          kann. Sie können bis zu 10 Token gleichzeitig haben, etwa eines je Assistent, und ein
+          neues widerruft kein anderes. Der Server speichert in der Datenbank den SHA-256-Wert des
+          Tokens, nie das Token selbst, den Namen, den Sie ihm geben, ob es nur lesen oder auch
+          schreiben darf, den Zeitpunkt der Erstellung, das Ablaufdatum (90 Tage, wenn Sie nichts
+          anderes wählen) und den Zeitpunkt des Widerrufs. Der Assistent sieht keine Reservierungen,
+          Beteiligungen, Kommentare oder Namen von Gästen. Ein widerrufenes Token und seine
+          Aufzeichnungen werden entfernt, wenn Sie ein späteres Token erzeugen, frühestens 90 Tage
+          nach dem Widerruf. Löschen Sie Ihr Konto, werden sie mit gelöscht.
         </p>
         <p>
           Der Server zeichnet jeden Werkzeugaufruf eines gültigen Tokens auf: den Zeitpunkt, das
           Token, den Namen des Werkzeugs (etwa add_item), die Nummer der betroffenen Liste oder des
           Wunsches und das Ergebnis (erledigt, abgelehnt oder fehlgeschlagen). Eine Anfrage mit
-          einem widerrufenen oder abgelaufenen Token wird abgewiesen, bevor ein Werkzeug läuft, und
-          hinterlässt keine solche Aufzeichnung. Die Aufzeichnung enthält keine IP-Adresse und
-          keinen Inhalt eines Wunsches. Sie dient dazu nachzuvollziehen, was das Token getan hat,
-          wird in der App nicht angezeigt und nicht an Dritte weitergegeben.
+          einem widerrufenen oder abgelaufenen Token wird abgewiesen, bevor ein Werkzeug läuft. Dazu
+          zeichnet der Server den Zeitpunkt, das Token und den Grund (widerrufen oder abgelaufen)
+          auf, ohne das Token selbst. Diese Aufzeichnung kann in seltenen Fällen ausfallen, etwa bei
+          hoher Last. Eine Anfrage mit einem Token, das der Server nicht kennt, hinterlässt keine
+          Aufzeichnung. Die Aufzeichnungen enthalten keine IP-Adresse und keinen Inhalt eines
+          Wunsches. Sie dienen dazu nachzuvollziehen, was ein Token getan hat und wann es abgewiesen
+          wurde, werden in der App nicht angezeigt und nicht an Dritte weitergegeben.
         </p>
         <p>
           Zum Schutz des Zugangs zählt der Server die Aufrufe je Token (höchstens 60 pro Minute) und

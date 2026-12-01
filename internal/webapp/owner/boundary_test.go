@@ -84,6 +84,7 @@ var mcpNames = map[string]bool{
 	"MCPTokenStore": true,
 	"MCPToken":      true,
 	"MCPAudit":      true,
+	"ErrTokenLimit": true,
 }
 
 // storeViolations returns what one parsed file does against the rules: an

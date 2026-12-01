@@ -694,22 +694,24 @@ import { OPERATOR, STORAGE } from './operator'
         <h3 class="text-lg font-semibold text-text">API token for an assistant</h3>
         <p>
           With an account you can create an API token that lets an assistant of your choice read
-          your lists and, if you allow it, add, change and remove wishes on them. You have one token
-          at a time, and a new one revokes the old one. The server stores in the database the
-          SHA-256 value of the token, never the token itself, the name you give it, whether it may
-          only read or also write, the time of creation, the expiry (90 days unless you choose
-          otherwise) and the time of revocation. The assistant cannot see reservations,
-          contributions, comments or the names of guests. A revoked token and its records are
-          removed when you create the next token, at the earliest 90 days after the revocation.
-          Deleting your account deletes them with it.
+          your lists and, if you allow it, add, change and remove wishes on them. You can have up to
+          10 tokens at a time, such as one per assistant, and a new one revokes no other. The server
+          stores in the database the SHA-256 value of the token, never the token itself, the name
+          you give it, whether it may only read or also write, the time of creation, the expiry (90
+          days unless you choose otherwise) and the time of revocation. The assistant cannot see
+          reservations, contributions, comments or the names of guests. A revoked token and its
+          records are removed when you create a later token, at the earliest 90 days after the
+          revocation. Deleting your account deletes them with it.
         </p>
         <p>
           The server records every tool call of a valid token: the time, the token, the name of the
           tool (such as add_item), the number of the list or wish concerned and the outcome (done,
           refused or failed). A request with a revoked or expired token is refused before any tool
-          runs and leaves no such record. The record holds no IP address and no content of a wish.
-          It serves to trace what the token did, is not shown in the app and is not passed on to
-          third parties.
+          runs. For this the server records the time, the token and the reason (revoked or expired),
+          without the token itself. This record can fail in rare cases, such as under heavy load. A
+          request with a token the server does not know leaves no record. The records hold no IP
+          address and no content of a wish. They serve to trace what a token did and when it was
+          refused, are not shown in the app and are not passed on to third parties.
         </p>
         <p>
           To protect the endpoint, the server counts calls per token (at most 60 per minute) and

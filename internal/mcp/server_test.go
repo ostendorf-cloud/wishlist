@@ -49,11 +49,18 @@ func newRig(t *testing.T) *rig {
 // mint returns the secret of a new token of the owner.
 func (r *rig) mint(t *testing.T, ownerID int64, scope string) string {
 	t.Helper()
-	secret, _, err := r.srv.Tokens().Mint(context.Background(), ownerID, "test", scope, 24*time.Hour)
+	secret, _ := r.mintToken(t, ownerID, scope)
+	return secret
+}
+
+// mintToken is mint that also returns the id of the token.
+func (r *rig) mintToken(t *testing.T, ownerID int64, scope string) (secret string, id int64) {
+	t.Helper()
+	secret, info, err := r.srv.Tokens().Mint(context.Background(), ownerID, "test", scope, 24*time.Hour)
 	if err != nil {
 		t.Fatalf("Mint: %v", err)
 	}
-	return secret
+	return secret, info.ID
 }
 
 func (r *rig) post(secret, body string, header ...string) *httptest.ResponseRecorder {
@@ -308,16 +315,17 @@ func TestTheEndpointNeedsAUsableToken(t *testing.T) {
 		{name: "unknown token", secret: func(*rig, *testing.T) string { return SecretPrefix + strings.Repeat("a", 43) }, want: 401},
 		{name: "valid token", secret: func(r *rig, t *testing.T) string { return r.mint(t, ownerA, "read") }, want: 200},
 		{name: "revoked token", want: 401, secret: func(r *rig, t *testing.T) string {
-			s := r.mint(t, ownerA, "read")
-			if err := r.srv.Tokens().Revoke(context.Background(), ownerA); err != nil {
+			s, id := r.mintToken(t, ownerA, "read")
+			if err := r.srv.Tokens().Revoke(context.Background(), ownerA, id); err != nil {
 				t.Fatal(err)
 			}
 			return s
 		}},
-		{name: "replaced token", want: 401, secret: func(r *rig, t *testing.T) string {
-			old := r.mint(t, ownerA, "read")
+		// A later mint revokes nothing: the first token still works.
+		{name: "token of an owner with a second token", want: 200, secret: func(r *rig, t *testing.T) string {
+			first := r.mint(t, ownerA, "read")
 			r.mint(t, ownerA, "write")
-			return old
+			return first
 		}},
 		{name: "expired token", want: 401, secret: func(r *rig, t *testing.T) string {
 			s := r.mint(t, ownerA, "read")

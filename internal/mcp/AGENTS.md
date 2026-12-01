@@ -13,8 +13,14 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   the access log still apply. The token check is govue's `mcpauth` guard, `Server.Register`.
 - Tools (`toolset.go`): `list_wishlists`, `list_items`, `add_item`, `change_item` (scope
   `write`), `remove_item` (scope `write`, destructive). The first two need `read`.
-- `Server.Tokens()` is the `owner.Tokens` the three owner API routes mint, read and revoke
-  with. The secret is shown once, at the mint. The store keeps its SHA-256 only.
+- `Server.Tokens()` is the `owner.Tokens` the three owner API routes mint, list and revoke
+  with (`POST` and `GET /mcp-tokens`, `DELETE /mcp-tokens/{id}`). The secret is shown once, at
+  the mint. The store keeps its SHA-256 only.
+- An owner holds up to `MaxLiveTokens` (10) tokens that are not revoked, one per client. A mint
+  revokes none. The mint counts them under the lock of the owner row, so two mints cannot pass
+  the limit together. The 11th is `owner.ErrTokenLimit`, a 409 with the reason `token_limit`.
+  An expired token that is not revoked holds its slot until the owner revokes it. Revoking a
+  token of another owner, a revoked one and a missing one are one `owner.ErrNoToken`.
 
 ## The seam
 
@@ -63,6 +69,7 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   once govue sends that reason. No token to name, no row, and no way to fill the table by
   guessing.
 - Limits are constants in `mcp.go`: 60 calls per minute per token, 10 failed attempts per 15
-  minutes per client address. A body over 64 KiB is refused with 413.
+  minutes per client address, 10 live tokens per owner (`MaxLiveTokens`). A body over 64 KiB is
+  refused with 413.
 - Moving a limit or adding a stored field changes the privacy text in the same commit:
   `web/src/legal/PrivacyText*.vue` and `legalTexts.test.ts`.

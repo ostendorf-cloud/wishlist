@@ -16,7 +16,11 @@ import (
 
 func hashOf(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 
-func TestAMintRevokesTheCurrentTokenOfThatOwnerOnly(t *testing.T) {
+// testLimit is the limit these tests pass. The number the service uses lives
+// in internal/mcp.
+const testLimit = 3
+
+func TestAMintRevokesNothingAndLiveTokensAreScopedByOwner(t *testing.T) {
 	c := newCore(t)
 	ctx := t.Context()
 	f := seed(t, c)
@@ -27,15 +31,15 @@ func TestAMintRevokesTheCurrentTokenOfThatOwnerOnly(t *testing.T) {
 	tokens := c.MCPTokens()
 	expires := time.Now().Add(24 * time.Hour)
 
-	first, err := tokens.CreateToken(ctx, f.owner.ID, "laptop", "read", expires, hashOf(1))
+	first, err := tokens.CreateToken(ctx, f.owner.ID, "laptop", "read", expires, hashOf(1), testLimit)
 	if err != nil {
 		t.Fatalf("CreateToken() error = %v", err)
 	}
-	bobs, err := tokens.CreateToken(ctx, other.ID, "bob", "write", expires, hashOf(2))
+	bobs, err := tokens.CreateToken(ctx, other.ID, "bob", "write", expires, hashOf(2), testLimit)
 	if err != nil {
 		t.Fatalf("CreateToken() error = %v", err)
 	}
-	second, err := tokens.CreateToken(ctx, f.owner.ID, "laptop", "write", expires, hashOf(3))
+	second, err := tokens.CreateToken(ctx, f.owner.ID, "phone", "write", expires, hashOf(3), testLimit)
 	if err != nil {
 		t.Fatalf("CreateToken() error = %v", err)
 	}
@@ -44,16 +48,64 @@ func TestAMintRevokesTheCurrentTokenOfThatOwnerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TokenByHash() error = %v", err)
 	}
-	if old.ID != first.ID || old.RevokedAt == nil {
-		t.Errorf("first token = %+v, want revoked by the second mint", old)
+	if old.ID != first.ID || old.RevokedAt != nil {
+		t.Errorf("first token = %+v, want it live after the second mint", old)
 	}
-	cur, err := tokens.CurrentToken(ctx, f.owner.ID)
-	if err != nil || cur.ID != second.ID || cur.Scope != "write" {
-		t.Errorf("CurrentToken() = %+v, %v, want the second token", cur, err)
+	live, err := tokens.LiveTokens(ctx, f.owner.ID)
+	if err != nil || len(live) != 2 || live[0].ID != first.ID || live[1].ID != second.ID {
+		t.Errorf("LiveTokens() = %+v, %v, want both tokens, oldest first", live, err)
 	}
-	b, err := tokens.CurrentToken(ctx, other.ID)
-	if err != nil || b.ID != bobs.ID || b.RevokedAt != nil {
-		t.Errorf("CurrentToken(bob) = %+v, %v, want the untouched token of the other owner", b, err)
+	b, err := tokens.LiveTokens(ctx, other.ID)
+	if err != nil || len(b) != 1 || b[0].ID != bobs.ID {
+		t.Errorf("LiveTokens(bob) = %+v, %v, want only the token of the other owner", b, err)
+	}
+}
+
+func TestTheTokenLimitRefusesTheNextMintAndARevokeFreesASlot(t *testing.T) {
+	c := newCore(t)
+	ctx := t.Context()
+	f := seed(t, c)
+	other, err := c.Owners().UpsertOwner(ctx, "subject-2", "bob", "Bob", "bob@example.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := c.MCPTokens()
+	expires := time.Now().Add(24 * time.Hour)
+
+	var ids []int64
+	for i := range testLimit {
+		tok, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(byte(10+i)), testLimit)
+		if err != nil {
+			t.Fatalf("mint %d of %d: %v", i+1, testLimit, err)
+		}
+		ids = append(ids, tok.ID)
+	}
+	if _, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(20), testLimit); !errors.Is(err, ErrTokenLimit) {
+		t.Fatalf("mint over the limit error = %v, want ErrTokenLimit", err)
+	}
+	if _, err := tokens.TokenByHash(ctx, hashOf(20)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the refused mint left a row: %v", err)
+	}
+	if _, err := tokens.CreateToken(ctx, other.ID, "c", "read", expires, hashOf(21), testLimit); err != nil {
+		t.Errorf("the tokens of one owner count for another: %v", err)
+	}
+
+	if err := tokens.RevokeToken(ctx, ids[1], time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(22), testLimit); err != nil {
+		t.Errorf("mint after a revoke error = %v, want a free slot", err)
+	}
+
+	// An expired token that is not revoked holds its slot.
+	if _, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(23), testLimit); !errors.Is(err, ErrTokenLimit) {
+		t.Errorf("mint at the limit again error = %v, want ErrTokenLimit", err)
+	}
+	if _, err := c.pool.Exec(ctx, `update mcp_tokens set expires_at = now() - interval '1 day' where id = $1`, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokens.CreateToken(ctx, f.owner.ID, "c", "read", expires, hashOf(24), testLimit); !errors.Is(err, ErrTokenLimit) {
+		t.Errorf("mint with an expired token error = %v, want ErrTokenLimit: it is not revoked", err)
 	}
 }
 
@@ -78,7 +130,7 @@ func TestATokenCaseTable(t *testing.T) {
 		{name: "valid", owner: f.owner.ID, scope: "read", hash: hashOf(6)},
 	}
 	for _, tc := range cases {
-		_, err := tokens.CreateToken(ctx, tc.owner, "n", tc.scope, expires, tc.hash)
+		_, err := tokens.CreateToken(ctx, tc.owner, "n", tc.scope, expires, tc.hash, testLimit)
 		switch {
 		case tc.wantErr != nil && !errors.Is(err, tc.wantErr):
 			t.Errorf("%s: error = %v, want %v", tc.name, err, tc.wantErr)
@@ -96,7 +148,7 @@ func TestRevokeTokenWorksOnce(t *testing.T) {
 	f := seed(t, c)
 	tokens := c.MCPTokens()
 
-	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "read", time.Now().Add(time.Hour), hashOf(7))
+	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "read", time.Now().Add(time.Hour), hashOf(7), testLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +158,8 @@ func TestRevokeTokenWorksOnce(t *testing.T) {
 	if err := tokens.RevokeToken(ctx, tok.ID, time.Now()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second RevokeToken() error = %v, want ErrNotFound", err)
 	}
-	if _, err := tokens.CurrentToken(ctx, f.owner.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("CurrentToken() error = %v, want ErrNotFound after a revoke", err)
+	if live, err := tokens.LiveTokens(ctx, f.owner.ID); err != nil || len(live) != 0 {
+		t.Errorf("LiveTokens() = %+v, %v, want none after a revoke", live, err)
 	}
 }
 
@@ -117,7 +169,7 @@ func TestDeletingTheOwnerDeletesTokensAndAudit(t *testing.T) {
 	f := seed(t, c)
 	tokens := c.MCPTokens()
 
-	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "write", time.Now().Add(time.Hour), hashOf(8))
+	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "write", time.Now().Add(time.Hour), hashOf(8), testLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +193,7 @@ func TestAnAuditedChangeCommitsOrRollsBackWithItsRecord(t *testing.T) {
 	ctx := t.Context()
 	f := seed(t, c)
 	tokens := c.MCPTokens()
-	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "write", time.Now().Add(time.Hour), hashOf(9))
+	tok, err := tokens.CreateToken(ctx, f.owner.ID, "n", "write", time.Now().Add(time.Hour), hashOf(9), testLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

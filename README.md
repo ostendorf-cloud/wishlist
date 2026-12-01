@@ -131,16 +131,19 @@ API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the a
   layer is the official Go SDK, stateless, with JSON answers. No stream, no session, no batch.
 - Tools: `list_wishlists`, `list_items`, `add_item`, `change_item`, `remove_item`. A token has
   the scope `read` or `write`, and `write` includes `read`.
-- The owner mints a token with `POST /api/v1/owner/mcp-token` and revokes it with `DELETE` on the
-  same path. `GET` shows its name, scope and expiry. The secret is shown once, at the mint. One
-  token per owner, 90 days unless the request says otherwise.
+- The owner mints a token with `POST /api/v1/owner/mcp-tokens` and revokes one with `DELETE
+  /api/v1/owner/mcp-tokens/{id}`. `GET /api/v1/owner/mcp-tokens` lists the live tokens with id,
+  name, scope and expiry. The secret is shown once, at the mint. An owner holds up to 10 live
+  tokens, one per client. A mint revokes none of them, and the 11th is refused with 409 and the
+  reason `token_limit`. A token lives 90 days unless the request says otherwise.
 - The database holds the SHA-256 value of the token only.
 - Minting and revoking are API only. The app has no screen for them, a follow-up issue adds one.
   A signed in owner calls the routes with the session cookie and the CSRF token.
 - No tool returns a reservation, a pledge, a comment or the name of a guest.
 - A tool checks an item with the same rules as the owner API, so both refuse the same input.
 - Every call writes a row to `mcp_audit` (token, tool, id, outcome, time). It holds no client
-  address and no wish content.
+  address and no wish content. A request with a revoked or expired token leaves one row too,
+  without the secret.
 - Limits: 60 calls per minute per token, 10 failed attempts per 15 minutes per client address.
 - The privacy text names what the token and the audit store, see `PrivacyTextDe.vue` and
   `PrivacyTextEn.vue`.

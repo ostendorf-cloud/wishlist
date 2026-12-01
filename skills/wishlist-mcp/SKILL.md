@@ -53,9 +53,10 @@ name of a guest. Do not look for a way around that. It is the point of the servi
 ## Limits
 
 - 60 calls per minute per token. Read a list once and keep the answer.
-- One token per owner, with a scope of `read` or `write` and an expiry. The owner creates and
-  revokes it through the owner API (`POST` and `DELETE /api/v1/owner/mcp-token`). An expired
-  or revoked token answers 401.
+- A token has a scope of `read` or `write` and an expiry. An owner holds up to 10 live tokens,
+  one per client. The owner creates and revokes them through the owner API (`POST
+  /api/v1/owner/mcp-tokens` and `DELETE /api/v1/owner/mcp-tokens/{id}`). An expired or revoked
+  token answers 401.
 - Every call is written to an audit record: tool, id and outcome, no content.
 - One request carries one call. A JSON-RPC batch is refused with 400, so send the calls one by
   one. The server keeps no session and no stream.

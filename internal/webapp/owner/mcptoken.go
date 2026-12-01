@@ -12,9 +12,10 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner/dto"
 )
 
-// The token of the MCP endpoint is minted and revoked here, behind the owner's
-// session, and nowhere else: a token cannot mint another one. The secret is in
-// the answer of the mint and never again.
+// The tokens of the MCP endpoint are minted and revoked here, behind the
+// owner's session, and nowhere else: a token cannot mint another one. An owner
+// holds several, one per client. The secret is in the answer of the mint and
+// never again.
 
 // Limits of a token request.
 const (
@@ -29,29 +30,40 @@ const (
 	ScopeWrite = "write"
 )
 
-// ErrNoToken is what Tokens returns when the owner has no token that is not
-// revoked.
+// ErrNoToken is what Tokens returns when the owner has no such token that is
+// not revoked: a token of another owner, a revoked one and a missing one look
+// the same.
 var ErrNoToken = errors.New("no token")
+
+// ErrTokenLimit is what Mint returns when the owner holds the most tokens
+// that are not revoked.
+var ErrTokenLimit = errors.New("token limit reached")
+
+// reasonTokenLimit is the stable key a refused mint carries in
+// error.details.reason.
+const reasonTokenLimit = "token_limit"
 
 // TokenInfo is a token as the owner reads it. It has no secret and no hash.
 type TokenInfo struct {
+	ID        int64
 	Name      string
 	Scope     string
 	ExpiresAt time.Time
 	CreatedAt time.Time
 }
 
-// Tokens is the owner's token, as far as this API uses it. internal/mcp
+// Tokens is the owner's tokens, as far as this API uses it. internal/mcp
 // implements it. It takes the owner id from the caller, which got it from the
 // Resolver, so a request body can never name another owner.
 type Tokens interface {
-	// Mint revokes the owner's live token, creates a new one and returns its
-	// secret, which is never stored in the clear.
+	// Mint creates one more token and returns its secret, which is never
+	// stored in the clear. It revokes no other token. At the limit it returns
+	// ErrTokenLimit.
 	Mint(ctx context.Context, ownerID int64, name, scope string, lifetime time.Duration) (secret string, info TokenInfo, err error)
-	// Current returns the live token or ErrNoToken.
-	Current(ctx context.Context, ownerID int64) (TokenInfo, error)
-	// Revoke ends the live token or returns ErrNoToken.
-	Revoke(ctx context.Context, ownerID int64) error
+	// List returns the tokens that are not revoked, oldest first.
+	List(ctx context.Context, ownerID int64) ([]TokenInfo, error)
+	// Revoke ends one token of the owner or returns ErrNoToken.
+	Revoke(ctx context.Context, ownerID, tokenID int64) error
 }
 
 // WithTokens turns on the token routes. Without it they refuse like a row that
@@ -62,6 +74,7 @@ func WithTokens(t Tokens) Option {
 
 func (a *API) tokenDTO(i TokenInfo) dto.MCPToken {
 	return dto.MCPToken{
+		ID:        i.ID,
 		Name:      i.Name,
 		Scope:     i.Scope,
 		ExpiresAt: i.ExpiresAt,
@@ -70,19 +83,19 @@ func (a *API) tokenDTO(i TokenInfo) dto.MCPToken {
 	}
 }
 
-func (a *API) getToken(r *http.Request, owner int64) (dto.MCPTokenStatus, error) {
+func (a *API) listTokens(r *http.Request, owner int64) (dto.MCPTokenList, error) {
 	if a.tokens == nil {
-		return dto.MCPTokenStatus{}, refusal
+		return dto.MCPTokenList{}, refusal
 	}
-	info, err := a.tokens.Current(r.Context(), owner)
-	if errors.Is(err, ErrNoToken) {
-		return dto.MCPTokenStatus{}, nil
-	}
+	infos, err := a.tokens.List(r.Context(), owner)
 	if err != nil {
-		return dto.MCPTokenStatus{}, err
+		return dto.MCPTokenList{}, err
 	}
-	t := a.tokenDTO(info)
-	return dto.MCPTokenStatus{Token: &t}, nil
+	out := dto.MCPTokenList{Tokens: make([]dto.MCPToken, 0, len(infos))}
+	for _, i := range infos {
+		out.Tokens = append(out.Tokens, a.tokenDTO(i))
+	}
+	return out, nil
 }
 
 func (a *API) mintToken(r *http.Request, owner int64) (dto.MCPTokenCreated, error) {
@@ -98,6 +111,9 @@ func (a *API) mintToken(r *http.Request, owner int64) (dto.MCPTokenCreated, erro
 		return dto.MCPTokenCreated{}, err
 	}
 	secret, info, err := a.tokens.Mint(r.Context(), owner, name, scope, lifetime)
+	if errors.Is(err, ErrTokenLimit) {
+		return dto.MCPTokenCreated{}, tokenLimitProblem()
+	}
 	if err != nil {
 		return dto.MCPTokenCreated{}, fail(err)
 	}
@@ -108,7 +124,11 @@ func (a *API) revokeToken(r *http.Request, owner int64) error {
 	if a.tokens == nil {
 		return refusal
 	}
-	err := a.tokens.Revoke(r.Context(), owner)
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	err = a.tokens.Revoke(r.Context(), owner, id)
 	if errors.Is(err, ErrNoToken) {
 		return refusal
 	}

@@ -137,9 +137,9 @@ func (a *API) Routes() []Route {
 		endpoint(a, http.MethodGet, "/wishes/{id}/comments", http.StatusOK, a.listComments),
 		endpoint(a, http.MethodPost, "/comments/{id}/reply", http.StatusCreated, a.replyToComment),
 		endpoint(a, http.MethodPost, "/link-preview", http.StatusOK, a.linkPreview),
-		endpoint(a, http.MethodGet, "/mcp-token", http.StatusOK, a.getToken),
-		endpoint(a, http.MethodPost, "/mcp-token", http.StatusCreated, a.mintToken),
-		action(a, http.MethodDelete, "/mcp-token", a.revokeToken),
+		endpoint(a, http.MethodGet, "/mcp-tokens", http.StatusOK, a.listTokens),
+		endpoint(a, http.MethodPost, "/mcp-tokens", http.StatusCreated, a.mintToken),
+		action(a, http.MethodDelete, "/mcp-tokens/{id}", a.revokeToken),
 	}
 }
 

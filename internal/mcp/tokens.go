@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -19,9 +20,9 @@ import (
 // Tokens is the token side of the store, as far as this package uses it.
 // *store.MCPTokenStore satisfies it.
 type Tokens interface {
-	CreateToken(ctx context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte) (store.MCPToken, error)
+	CreateToken(ctx context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte, limit int) (store.MCPToken, error)
 	TokenByHash(ctx context.Context, hash []byte) (store.MCPToken, error)
-	CurrentToken(ctx context.Context, ownerID int64) (store.MCPToken, error)
+	LiveTokens(ctx context.Context, ownerID int64) ([]store.MCPToken, error)
 	RevokeToken(ctx context.Context, id int64, at time.Time) error
 	RecordAudit(ctx context.Context, e store.MCPAudit) error
 }
@@ -29,8 +30,12 @@ type Tokens interface {
 var _ Tokens = (*store.MCPTokenStore)(nil)
 
 // guardStore adapts Tokens to govue's mcpauth.Store. The token id and the
-// owner id travel as decimal strings, the shape mcpauth wants.
-type guardStore struct{ tokens Tokens }
+// owner id travel as decimal strings, the shape mcpauth wants. limit is the most
+// tokens an owner may hold that are not revoked.
+type guardStore struct {
+	tokens Tokens
+	limit  int
+}
 
 var _ mcpauth.Store = guardStore{}
 
@@ -70,7 +75,7 @@ func (g guardStore) Create(ctx context.Context, t mcpauth.Token, hash []byte) (m
 	if err != nil {
 		return mcpauth.Token{}, fmt.Errorf("owner: %w", err)
 	}
-	got, err := g.tokens.CreateToken(ctx, ownerID, t.Name, string(t.Scope), t.ExpiresAt, hash)
+	got, err := g.tokens.CreateToken(ctx, ownerID, t.Name, string(t.Scope), t.ExpiresAt, hash, g.limit)
 	if err != nil {
 		return mcpauth.Token{}, mapNotFound(err)
 	}
@@ -111,9 +116,10 @@ func (r recorder) Record(ctx context.Context, e mcpauth.AuditEntry) error {
 	return r.tokens.RecordAudit(ctx, store.MCPAudit{TokenID: id, Tool: e.Action, Subject: e.Subject, Outcome: outcomeOK})
 }
 
-// Service is the owner's side of the token: it mints, reads and revokes the
-// one token of an owner. It implements owner.Tokens, so the owner API gets
-// the guard's mint and never builds a secret itself.
+// Service is the owner's side of the tokens: it mints, lists and revokes the
+// tokens of an owner, up to MaxLiveTokens at a time. It implements
+// owner.Tokens, so the owner API gets the guard's mint and never builds a
+// secret itself.
 type Service struct {
 	guard  *mcpauth.Guard
 	tokens Tokens
@@ -121,11 +127,17 @@ type Service struct {
 
 var _ owner.Tokens = (*Service)(nil)
 
-func info(t mcpauth.Token) owner.TokenInfo {
-	return owner.TokenInfo{Name: t.Name, Scope: string(t.Scope), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+func info(t mcpauth.Token) (owner.TokenInfo, error) {
+	id, err := parseID(t.ID)
+	if err != nil {
+		return owner.TokenInfo{}, fmt.Errorf("token: %w", err)
+	}
+	return owner.TokenInfo{ID: id, Name: t.Name, Scope: string(t.Scope), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}, nil
 }
 
-// Mint replaces the owner's token with a new one and returns its secret.
+// Mint creates one more token for the owner and returns its secret. It
+// revokes no other token. An owner that holds MaxLiveTokens tokens that are not
+// revoked gets owner.ErrTokenLimit.
 func (s *Service) Mint(ctx context.Context, ownerID int64, name, scope string, lifetime time.Duration) (string, owner.TokenInfo, error) {
 	// A token of a scope nobody covers would be valid and useless, so refuse it
 	// here and not only in the owner API in front.
@@ -133,34 +145,47 @@ func (s *Service) Mint(ctx context.Context, ownerID int64, name, scope string, l
 		return "", owner.TokenInfo{}, fmt.Errorf("mint: unknown scope %q", scope)
 	}
 	secret, t, err := s.guard.Mint(ctx, mcpauth.Token{Owner: formatID(ownerID), Name: name, Scope: mcpauth.Scope(scope)}, lifetime)
+	if errors.Is(err, store.ErrTokenLimit) {
+		return "", owner.TokenInfo{}, owner.ErrTokenLimit
+	}
 	if err != nil {
 		return "", owner.TokenInfo{}, err
 	}
-	return secret, info(t), nil
-}
-
-// Current returns the token of the owner that is not revoked.
-func (s *Service) Current(ctx context.Context, ownerID int64) (owner.TokenInfo, error) {
-	t, err := s.tokens.CurrentToken(ctx, ownerID)
-	if errors.Is(err, store.ErrNotFound) {
-		return owner.TokenInfo{}, owner.ErrNoToken
-	}
+	i, err := info(t)
 	if err != nil {
-		return owner.TokenInfo{}, err
+		return "", owner.TokenInfo{}, err
 	}
-	return info(guardToken(t)), nil
+	return secret, i, nil
 }
 
-// Revoke ends the token of the owner.
-func (s *Service) Revoke(ctx context.Context, ownerID int64) error {
-	t, err := s.tokens.CurrentToken(ctx, ownerID)
-	if errors.Is(err, store.ErrNotFound) {
-		return owner.ErrNoToken
+// List returns the tokens of the owner that are not revoked, oldest first.
+func (s *Service) List(ctx context.Context, ownerID int64) ([]owner.TokenInfo, error) {
+	tokens, err := s.tokens.LiveTokens(ctx, ownerID)
+	if err != nil {
+		return nil, err
 	}
+	out := make([]owner.TokenInfo, 0, len(tokens))
+	for _, t := range tokens {
+		i, err := info(guardToken(t))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, nil
+}
+
+// Revoke ends one token of the owner. A token of another owner, one that is
+// revoked already and one that does not exist are all owner.ErrNoToken.
+func (s *Service) Revoke(ctx context.Context, ownerID, tokenID int64) error {
+	tokens, err := s.tokens.LiveTokens(ctx, ownerID)
 	if err != nil {
 		return err
 	}
-	if err := s.guard.Revoke(ctx, formatID(t.ID)); err != nil {
+	if !slices.ContainsFunc(tokens, func(t store.MCPToken) bool { return t.ID == tokenID }) {
+		return owner.ErrNoToken
+	}
+	if err := s.guard.Revoke(ctx, formatID(tokenID)); err != nil {
 		if errors.Is(err, mcpauth.ErrNotFound) {
 			return owner.ErrNoToken
 		}

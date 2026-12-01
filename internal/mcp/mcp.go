@@ -58,6 +58,11 @@ const (
 	outcomeFailed  = "failed"
 )
 
+// MaxLiveTokens is the most tokens an owner may hold that are not revoked, one
+// per client. An expired token counts until it is revoked. The 11th mint is
+// refused (ADR 0002).
+const MaxLiveTokens = 10
+
 // The limits are constants on purpose: a setting nobody tunes is one more
 // thing to get wrong (ADR 0002). A failed token check spends from the budget
 // of the client address, a valid token from its own.
@@ -147,7 +152,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	refusals := newRefusalQueue(cfg.Tokens, logger, cfg.OnRefusalDropped)
 	guard, err := mcpauth.New(mcpauth.Config{
-		Store:          guardStore{tokens: cfg.Tokens},
+		Store:          guardStore{tokens: cfg.Tokens, limit: MaxLiveTokens},
 		Logger:         logger,
 		Prefix:         SecretPrefix,
 		FailedAttempts: failed,

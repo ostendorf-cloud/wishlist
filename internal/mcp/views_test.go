@@ -173,10 +173,10 @@ func TestServiceMintsReadsAndRevokes(t *testing.T) {
 	r := newRig(t)
 	svc := r.srv.Tokens()
 
-	if _, err := svc.Current(ctx, ownerA); !errors.Is(err, owner.ErrNoToken) {
-		t.Fatalf("Current without a token: %v", err)
+	if got, err := svc.List(ctx, ownerA); err != nil || len(got) != 0 {
+		t.Fatalf("List without a token = %+v, %v", got, err)
 	}
-	if err := svc.Revoke(ctx, ownerA); !errors.Is(err, owner.ErrNoToken) {
+	if err := svc.Revoke(ctx, ownerA, 1); !errors.Is(err, owner.ErrNoToken) {
 		t.Fatalf("Revoke without a token: %v", err)
 	}
 
@@ -190,23 +190,86 @@ func TestServiceMintsReadsAndRevokes(t *testing.T) {
 	if info.Name != "laptop" || info.Scope != "read" || !info.ExpiresAt.Equal(r.clock.Add(48*time.Hour)) {
 		t.Fatalf("info = %+v", info)
 	}
-	if got, err := svc.Current(ctx, ownerA); err != nil || got.Name != "laptop" {
-		t.Fatalf("Current = %+v, %v", got, err)
+	if got, err := svc.List(ctx, ownerA); err != nil || len(got) != 1 || got[0].ID != info.ID || got[0].Name != "laptop" {
+		t.Fatalf("List = %+v, %v", got, err)
 	}
-	if _, err := svc.Current(ctx, ownerB); !errors.Is(err, owner.ErrNoToken) {
-		t.Fatalf("the token of A is visible to B: %v", err)
+	if got, err := svc.List(ctx, ownerB); err != nil || len(got) != 0 {
+		t.Fatalf("the token of A is visible to B: %+v, %v", got, err)
 	}
-	if err := svc.Revoke(ctx, ownerB); !errors.Is(err, owner.ErrNoToken) {
+	if err := svc.Revoke(ctx, ownerB, info.ID); !errors.Is(err, owner.ErrNoToken) {
 		t.Fatalf("B revoked the token of A: %v", err)
 	}
-	if err := svc.Revoke(ctx, ownerA); err != nil {
+	if err := svc.Revoke(ctx, ownerA, info.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Current(ctx, ownerA); !errors.Is(err, owner.ErrNoToken) {
-		t.Fatalf("Current after revoke: %v", err)
+	if err := svc.Revoke(ctx, ownerA, info.ID); !errors.Is(err, owner.ErrNoToken) {
+		t.Fatalf("a second revoke: %v", err)
+	}
+	if got, err := svc.List(ctx, ownerA); err != nil || len(got) != 0 {
+		t.Fatalf("List after revoke = %+v, %v", got, err)
 	}
 	if _, _, err := svc.Mint(ctx, ownerA, "x", "admin", time.Hour); err == nil {
 		t.Fatal("Mint accepted a scope that does not exist")
+	}
+}
+
+// An owner holds up to MaxLiveTokens tokens. A mint revokes nothing, the next
+// one is refused, and a revoke frees a slot. Another owner is not counted.
+func TestAnOwnerHoldsUpToTheLimitOfLiveTokens(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newRig(t)
+	svc := r.srv.Tokens()
+
+	secrets := make([]string, 0, MaxLiveTokens)
+	ids := make([]int64, 0, MaxLiveTokens)
+	for i := range MaxLiveTokens {
+		secret, info, err := svc.Mint(ctx, ownerA, "client", "read", time.Hour)
+		if err != nil {
+			t.Fatalf("mint %d of %d: %v", i+1, MaxLiveTokens, err)
+		}
+		secrets = append(secrets, secret)
+		ids = append(ids, info.ID)
+	}
+	if got, err := svc.List(ctx, ownerA); err != nil || len(got) != MaxLiveTokens {
+		t.Fatalf("List = %d tokens, %v, want %d: a mint revoked one", len(got), err, MaxLiveTokens)
+	}
+	for i, s := range secrets {
+		if rec := r.post(s, pingBody); rec.Code != 200 {
+			t.Fatalf("token %d answers %d after the later mints, want 200", i+1, rec.Code)
+		}
+	}
+
+	if _, _, err := svc.Mint(ctx, ownerA, "one too many", "read", time.Hour); !errors.Is(err, owner.ErrTokenLimit) {
+		t.Fatalf("mint %d: %v, want owner.ErrTokenLimit", MaxLiveTokens+1, err)
+	}
+	if got, _ := svc.List(ctx, ownerA); len(got) != MaxLiveTokens {
+		t.Fatalf("the refused mint left %d tokens", len(got))
+	}
+	if _, _, err := svc.Mint(ctx, ownerB, "other owner", "read", time.Hour); err != nil {
+		t.Fatalf("the tokens of A count for B: %v", err)
+	}
+
+	if err := svc.Revoke(ctx, ownerA, ids[3]); err != nil {
+		t.Fatal(err)
+	}
+	if rec := r.post(secrets[3], pingBody); rec.Code != 401 {
+		t.Fatalf("the revoked token answers %d, want 401", rec.Code)
+	}
+	if rec := r.post(secrets[4], pingBody); rec.Code != 200 {
+		t.Fatalf("a revoke ended another token: %d", rec.Code)
+	}
+	if _, _, err := svc.Mint(ctx, ownerA, "after a revoke", "read", time.Hour); err != nil {
+		t.Fatalf("a revoke freed no slot: %v", err)
+	}
+}
+
+// MaxLiveTokens is the number the owner decided on. A change is a decision of
+// the owner and a change of the ADR and the privacy text.
+func TestTheLimitOfLiveTokensIsTen(t *testing.T) {
+	t.Parallel()
+	if MaxLiveTokens != 10 {
+		t.Fatalf("MaxLiveTokens = %d, want 10: change ADR 0002 and the privacy text with it", MaxLiveTokens)
 	}
 }
 

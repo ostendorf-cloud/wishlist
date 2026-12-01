@@ -166,9 +166,10 @@ type MCPTokenRequest struct {
 	ExpiresInDays *int   `json:"expires_in_days"`
 }
 
-// MCPToken is what the owner reads about the token that is live now. It
+// MCPToken is what the owner reads about a token that is not revoked. It
 // never holds the secret: that is shown once, at the mint.
 type MCPToken struct {
+	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	Scope     string    `json:"scope"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -177,10 +178,10 @@ type MCPToken struct {
 	Expired bool `json:"expired"`
 }
 
-// MCPTokenStatus answers GET /mcp-token. Token is null when the owner has no
-// token that is not revoked.
-type MCPTokenStatus struct {
-	Token *MCPToken `json:"token"`
+// MCPTokenList answers GET /mcp-tokens: the tokens that are not revoked,
+// oldest first. It is empty, never null, when the owner has none.
+type MCPTokenList struct {
+	Tokens []MCPToken `json:"tokens"`
 }
 
 // MCPTokenCreated answers the mint. Secret is shown this once and is never

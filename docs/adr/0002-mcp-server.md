@@ -2,8 +2,8 @@
 
 ## Status
 
-proposed. Needs the owner's review before it is accepted. Two choices are assumptions, marked
-under Consequences.
+Accepted by the owner on 2026-12-01, with two decisions of that day: an owner holds several live
+tokens up to a limit of 10, and a refused token is audited through govue's `OnRefusal` hook.
 
 ## Context
 
@@ -27,16 +27,31 @@ five tools run through the owner side of the store only.
 
 - The token is a random 256 bit secret with the prefix `wlt_`. Only its SHA-256 hash is stored,
   in `mcp_tokens`. The secret is shown once, in the answer of the mint route.
-- An owner has one live token. A new mint revokes the old one. A token carries one scope and an
-  expiry, 90 days by default. Mint and revoke are owner API routes under the session.
-- The guard is govue's `mcpauth` (v0.13.0). The endpoint reaches the store through `OwnerStore`
+- An owner holds up to 10 live tokens, one per client. A live token is one that is not revoked.
+  A mint revokes none, and the 11th is refused: the owner API answers 409 with the reason
+  `token_limit`. The mint counts under the lock of the owner row, so two mints cannot pass the
+  limit together. An expired token that is not revoked still holds its slot until the owner
+  revokes it. A revoked token frees its slot at once. A token carries one scope and an expiry,
+  90 days by default. List, mint and revoke are owner API routes under the session
+  (`/mcp-tokens`, `/mcp-tokens/{id}`).
+- The guard is govue's `mcpauth` (v0.14.0). The endpoint reaches the store through `OwnerStore`
   and `MCPTokenStore` only. The owner id of a call is the owner id of the token. No tool takes one.
 - Every tool call of a valid token writes one `mcp_audit` row: token id, tool, id of the list or
   wish, outcome. A change writes its row in the transaction of the change. The row holds no
-  client address. A request with an unknown, revoked or expired token never reaches a tool and
-  writes no row.
-- Limits are constants: 60 calls per minute per token, and 10 failed attempts per 15 minutes
-  per client address. A request body is capped at 64 KiB.
+  client address.
+- A request with a revoked or expired token never reaches a tool, but it writes one row: tool
+  `authenticate`, the reason as subject, outcome `refused`. It comes from the guard's
+  `OnRefusal` hook, which only puts the refusal into a bounded queue (256 entries) and never
+  blocks, so the client's answer and its timing do not depend on the database. A worker writes
+  the rows. A full queue drops the refusal and counts it
+  (`mcp_refusal_audits_dropped_total`). The row holds no secret and no hash.
+- The worker skips every refusal with an empty token id. An unknown secret names no token, so no
+  row can name one, and nobody can fill the table by guessing secrets. The filter sits at the
+  drain of the queue and not in the hook, because the hook takes the same step for every reason.
+  govue v0.14.0 has no reason for a blocked client and no way to skip the lookup, and a refusal
+  of that kind would carry no token id either.
+- Limits are constants: 60 calls per minute per token, 10 failed attempts per 15 minutes per
+  client address, and 10 live tokens per owner. A request body is capped at 64 KiB.
 - The protocol handler sits behind one seam: `Server.describe` and `Server.invoke`. One file,
   `internal/mcp/sdk.go`, imports the SDK and calls those two and nothing else. A test keeps every
   other file off the SDK.
@@ -68,15 +83,18 @@ five tools run through the owner side of the store only.
 - Positive: a stolen database dump gives no token, and an expired or revoked token stops at once.
 - Positive: the rule bodies of the owner API run for every tool call, so both doors refuse the
   same input with the same codes.
-- Negative: one live token per owner. Two clients share one secret, and revoking one cuts both.
-  This is an assumption for the owner to confirm.
+- Negative: no screen lists the tokens yet, so an owner manages them through the API only. A
+  follow-up issue adds the screen.
+- Negative: a token that expires without a revoke keeps its slot, so a forgotten client can fill
+  the 10 slots until the owner revokes them. Counting only unexpired tokens would change when a
+  row is pruned, and the owner did not ask for that.
 - Negative: no client address in the audit. An abusive address cannot be named from the table.
-  This is an assumption for the owner to confirm. The address stays in the access log and in the
-  failed attempt budget, which keeps it in memory only. The privacy text does not change.
-- Negative: an attempt with a revoked or expired token leaves no audit row. govue's `mcpauth`
-  (v0.13.0) refuses it in the guard before `invoke` runs, and the guard has no audit hook. Only
-  the access log and the failed attempt budget, which lives in memory, see it. A hook for
-  authentication failures in govue would close the gap.
+  The address stays in the access log and in the failed attempt budget, which keeps it in
+  memory only. The privacy text does not change for this.
+- Negative: the audit of a refused token is best effort. A full queue or a failed write loses the
+  row, which is logged and counted, and the client's answer stays the same. A refusal of an
+  unknown secret leaves no row by design. The access log and the failed attempt budget still see
+  it. The privacy text names the row and the limit of 10.
 - Negative: the limits are constants, and without trusted proxies all clients share one budget.
 - Negative: a new module, the SDK, and its dependencies. The audit table grows with every call
   and is pruned only with its token, 90 days after revocation.
@@ -97,8 +115,10 @@ five tools run through the owner side of the store only.
   and the session would then reach every owner route.
 - A hand written protocol layer: rejected, the owner chose the official SDK, so spec changes
   arrive with a dependency update.
-- One token per client: rejected for now, it needs a list screen and a limit per owner, and the
-  issue asks for one token.
+- One live token per owner, a new mint revoking the old one: rejected by the owner on
+  2026-12-01. Two clients would share one secret, and revoking one would cut both.
+- Unlimited tokens per owner: rejected, the table and the list would have no bound. The limit is
+  10.
 - A client address in the audit row: rejected, it is personal data the audit does not need and
   it would enter the privacy text.
 

@@ -35,23 +35,15 @@ func (r *rig) refusedBy(t *testing.T, reason mcpauth.RefusalReason) (secret stri
 	case mcpauth.ReasonUnknown:
 		return SecretPrefix + strings.Repeat("a", 43), 0
 	case mcpauth.ReasonRevoked:
-		secret = r.mint(t, ownerA, "read")
-		tok, err := r.tokens.CurrentToken(context.Background(), ownerA)
-		if err != nil {
+		secret, tokenID = r.mintToken(t, ownerA, "read")
+		if err := r.srv.Tokens().Revoke(context.Background(), ownerA, tokenID); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.srv.Tokens().Revoke(context.Background(), ownerA); err != nil {
-			t.Fatal(err)
-		}
-		return secret, tok.ID
+		return secret, tokenID
 	case mcpauth.ReasonExpired:
-		secret = r.mint(t, ownerA, "read")
-		tok, err := r.tokens.CurrentToken(context.Background(), ownerA)
-		if err != nil {
-			t.Fatal(err)
-		}
+		secret, tokenID = r.mintToken(t, ownerA, "read")
 		r.clock = r.clock.Add(48 * time.Hour)
-		return secret, tok.ID
+		return secret, tokenID
 	}
 	t.Fatalf("no setup for reason %q", reason)
 	return "", 0

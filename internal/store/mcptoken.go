@@ -9,6 +9,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -63,16 +64,21 @@ func scanToken(row pgx.Row, t *MCPToken) error {
 	return row.Scan(&t.ID, &t.OwnerID, &t.Name, &t.Scope, &t.ExpiresAt, &t.RevokedAt, &t.CreatedAt)
 }
 
-// CreateToken stores a token with the hash of its secret, in one transaction
-// that first revokes the token the owner has now, so an owner has one live
-// token at most. It also removes the owner's tokens that were revoked more
-// than 90 days ago, with their audit rows. An owner that does not exist is
+// ErrTokenLimit is what CreateToken returns when the owner already holds the
+// most tokens that are not revoked.
+var ErrTokenLimit = errors.New("token limit reached")
+
+// CreateToken stores a token with the hash of its secret, in one transaction.
+// It revokes nothing: an owner may hold up to limit tokens that are not
+// revoked (an expired one counts until it is revoked), and a mint over that is
+// ErrTokenLimit. It also removes the owner's tokens that were revoked more than
+// 90 days ago, with their audit rows. An owner that does not exist is
 // ErrNotFound.
-func (s *MCPTokenStore) CreateToken(ctx context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte) (MCPToken, error) {
+func (s *MCPTokenStore) CreateToken(ctx context.Context, ownerID int64, name, scope string, expiresAt time.Time, hash []byte, limit int) (MCPToken, error) {
 	var t MCPToken
 	err := runTx(ctx, s.pool, func(tx pgx.Tx) error {
 		// The owner row is locked, so two mints of one owner run one after the
-		// other and the unique index of live tokens never fires.
+		// other and the count below cannot be passed by a second mint.
 		var id int64
 		if err := tx.QueryRow(ctx, `select id from owners where id = $1 for update`, ownerID).Scan(&id); err != nil {
 			return notFound(err)
@@ -84,12 +90,15 @@ func (s *MCPTokenStore) CreateToken(ctx context.Context, ownerID int64, name, sc
 		); err != nil {
 			return fmt.Errorf("remove old tokens: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `
-			update mcp_tokens set revoked_at = now()
-			where owner_id = $1 and revoked_at is null`,
+		var live int
+		if err := tx.QueryRow(ctx, `
+			select count(*) from mcp_tokens where owner_id = $1 and revoked_at is null`,
 			ownerID,
-		); err != nil {
-			return fmt.Errorf("revoke the current token: %w", err)
+		).Scan(&live); err != nil {
+			return fmt.Errorf("count live tokens: %w", err)
+		}
+		if live >= limit {
+			return ErrTokenLimit
 		}
 		if err := scanToken(tx.QueryRow(ctx, `
 			insert into mcp_tokens (owner_id, name, scope, token_hash, expires_at)
@@ -123,19 +132,31 @@ func (s *MCPTokenStore) TokenByHash(ctx context.Context, hash []byte) (MCPToken,
 	return t, nil
 }
 
-// CurrentToken returns the token of the owner that is not revoked, expired or
-// not, or ErrNotFound.
-func (s *MCPTokenStore) CurrentToken(ctx context.Context, ownerID int64) (MCPToken, error) {
-	var t MCPToken
-	err := scanToken(s.pool.QueryRow(ctx, `
+// LiveTokens returns the tokens of the owner that are not revoked, expired or
+// not, oldest first. It never returns another owner's token.
+func (s *MCPTokenStore) LiveTokens(ctx context.Context, ownerID int64) ([]MCPToken, error) {
+	rows, err := s.pool.Query(ctx, `
 		select `+tokenColumns+`
 		from mcp_tokens
-		where owner_id = $1 and revoked_at is null`,
-		ownerID), &t)
+		where owner_id = $1 and revoked_at is null
+		order by id`,
+		ownerID)
 	if err != nil {
-		return MCPToken{}, fmt.Errorf("current token: %w", notFound(err))
+		return nil, fmt.Errorf("live tokens: %w", err)
 	}
-	return t, nil
+	defer rows.Close()
+	var out []MCPToken
+	for rows.Next() {
+		var t MCPToken
+		if err := scanToken(rows, &t); err != nil {
+			return nil, fmt.Errorf("live tokens: %w", err)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("live tokens: %w", err)
+	}
+	return out, nil
 }
 
 // RevokeToken sets the revocation time once. A token that is revoked already

@@ -83,6 +83,13 @@ func fieldProblem(message string, f map[string]string) error {
 	return api.Invalid(message).WithDetails(details)
 }
 
+// tokenLimitProblem is the second and last error body that carries details: a
+// 409 with one fixed reason key, the shape of a guest conflict. It takes no
+// argument, so nothing a client or a store sent can reach the body.
+func tokenLimitProblem() error {
+	return api.Conflict("token limit reached").WithDetails(map[string]any{"reason": reasonTokenLimit})
+}
+
 // decode reads a JSON body. Unlike api.Decode it requires the content type:
 // a missing header is refused too, so a form post cannot reach a handler.
 func decode(r *http.Request, into any) error {

@@ -332,8 +332,8 @@ func TestEveryRouteRefusesWithoutAnOwner(t *testing.T) {
 	calls := append(routeCalls(w, w.aliceList, w.aliceWish1, w.aliceComment),
 		call{method: "GET", path: "/lists"}, call{method: "POST", path: "/lists", body: `{"title":"x"}`},
 		call{method: "POST", path: "/link-preview", body: `{"url":"https://shop.example/p/1"}`},
-		call{method: "GET", path: "/mcp-token"}, call{method: "POST", path: "/mcp-token", body: `{"name":"x","scope":"read"}`},
-		call{method: "DELETE", path: "/mcp-token"})
+		call{method: "GET", path: "/mcp-tokens"}, call{method: "POST", path: "/mcp-tokens", body: `{"name":"x","scope":"read"}`},
+		call{method: "DELETE", path: "/mcp-tokens/1"})
 	if len(calls) != len(w.routes(t)) {
 		t.Fatalf("%d calls for %d routes: a route has no test", len(calls), len(w.routes(t)))
 	}
