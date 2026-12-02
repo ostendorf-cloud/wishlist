@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostendorf-cloud/govue/api"
+
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
 )
 
@@ -64,7 +66,16 @@ func (r *rig) mintToken(t *testing.T, ownerID int64, scope string) (secret strin
 }
 
 func (r *rig) post(secret, body string, header ...string) *httptest.ResponseRecorder {
+	return r.postFrom("", secret, body, header...)
+}
+
+// postFrom is post from the given client address, host and port. Empty keeps
+// the one httptest sets, so the failure budget of that address is shared.
+func (r *rig) postFrom(addr, secret, body string, header ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequestWithContext(r.ctx, http.MethodPost, Pattern, strings.NewReader(body))
+	if addr != "" {
+		req.RemoteAddr = addr
+	}
 	// The SDK's transport wants both, even for a server that never streams.
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -140,6 +151,44 @@ func (tr toolReply) errorKey(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return e.Error
+}
+
+// TestTheGuardCapsTheBody pins the cap handed to govue's mcpauth. The adapter
+// refuses a long body and a batch too, but as plain text. The error envelope
+// of govue's api package says the guard refused first, so the guard has a cap
+// and the adapter is not the only one.
+func TestTheGuardCapsTheBody(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "over the cap", body: `{"jsonrpc":"2.0","id":1,"method":"ping","params":"` + strings.Repeat("a", maxBody) + `"}`, wantStatus: http.StatusRequestEntityTooLarge, wantCode: api.CodeRequestTooLarge},
+		{name: "a batch", body: `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, wantStatus: http.StatusBadRequest, wantCode: api.CodeInvalidArgument},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			rec := r.post(r.mint(t, ownerA, "read"), tt.body)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			var got struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("response is not the error envelope: %v: %s", err, rec.Body.String())
+			}
+			if got.Error.Code != tt.wantCode {
+				t.Fatalf("code = %q, want %q", got.Error.Code, tt.wantCode)
+			}
+		})
+	}
 }
 
 func TestProtocol(t *testing.T) {
@@ -823,9 +872,19 @@ func TestFailedTokensSpendFromTheAddressBudget(t *testing.T) {
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("status after %d failures = %d, want 429", failedBurst+1, last)
 	}
-	// The budget is the failures of an address: a valid token is still served.
+	// govue 0.15 checks the budget before the token lookup, so an address with
+	// an empty budget is refused whatever it sends, a valid token included.
+	if rec := r.post(good, ping); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("valid token from a blocked address: status = %d, want 429", rec.Code)
+	}
+	// Another address is not blocked.
+	if rec := r.postFrom("192.0.2.77:4000", good, ping); rec.Code != http.StatusOK {
+		t.Fatalf("valid token from another address: status = %d, want 200", rec.Code)
+	}
+	// The budget refills with the injected clock.
+	r.clock = r.clock.Add(failedPer)
 	if rec := r.post(good, ping); rec.Code != http.StatusOK {
-		t.Fatalf("valid token after failures: status = %d", rec.Code)
+		t.Fatalf("valid token after the budget refilled: status = %d, want 200", rec.Code)
 	}
 }
 
