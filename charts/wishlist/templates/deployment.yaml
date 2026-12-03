@@ -26,6 +26,16 @@ spec:
   {{ fail "auth.trustedProxies must be set when ingress.enabled or httpRoute.enabled is true: with no trusted proxy every request is attributed to the proxy's own address, which collapses the per address sign in limits into one shared bucket for every caller. Set it to the CIDR of the ingress controller or gateway pods; see README.md." }}
   {{- end }}
   {{/*
+  The NetworkPolicy admits the http port from the ingress controller only. With a
+  route on and no source named, the policy would drop every request the controller
+  sends. A missing enabled key counts as on, like templates/networkpolicy.yaml.
+  */}}
+  {{- $np := .Values.networkPolicy }}
+  {{- $ic := $np.ingressController | default dict }}
+  {{- if and (or (not (hasKey $np "enabled")) $np.enabled) (or .Values.ingress.enabled .Values.httpRoute.enabled) (not $ic.from) }}
+  {{ fail "networkPolicy.ingressController.from needs at least one peer when networkPolicy.enabled and a route are set: the policy would drop every request the ingress controller or Gateway sends. Name the controller pods (a namespaceSelector with a podSelector), or turn networkPolicy.enabled off." }}
+  {{- end }}
+  {{/*
   Sessions live in the memory of one process. More than one replica would give
   every pod its own sessions: this guard and values.schema.json both refuse it.
   */}}

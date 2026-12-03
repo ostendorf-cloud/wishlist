@@ -61,6 +61,12 @@ tests:
       auth:
         trustedProxies:
           - 10.42.0.0/16
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

@@ -21,8 +21,10 @@ auth:
   # X-Forwarded-For is believed. Required when ingress.enabled or
   # httpRoute.enabled is true: the render fails otherwise, because every sign
   # in limit would key by the proxy's address and all callers would share one
-  # bucket. Set the ingress controller's or gateway's pod range. Without it no
-  # page view is counted either, because the proxy is a private address.
+  # bucket. List the addresses of the controller or gateway pods only, not the
+  # whole pod range: every address listed is believed about who the caller is.
+  # A range with the prefix length 0 is refused by values.schema.json. Without it
+  # no page view is counted either, because the proxy is a private address.
   trustedProxies: []
   # OIDC sign in as a second way in beside the own account. Off unless issuer,
   # clientId and existingSecret.name are all set: one or two of them fail the
@@ -243,3 +245,29 @@ readinessProbe:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Restricts ingress to the pod. On by default. The policy type is Ingress only: it
+# does not restrict egress, so the database, the object store, OIDC, Umami and DNS
+# work as they do without it. The http port (service.port) is admitted from the
+# ingress controller only, see templates/networkpolicy.yaml. The admin port is
+# not admitted: kubelet probes come from the node of the pod and are always
+# allowed. With no source named the policy denies all ingress to the pod, so
+# enabling an Ingress or HTTPRoute needs ingressController below (the render
+# fails without it). This object does nothing on a cluster whose CNI does not
+# enforce NetworkPolicy, with no error or warning either way.
+networkPolicy:
+  enabled: true
+  # The pods that may reach the http port, as raw NetworkPolicy peers: a
+  # podSelector, a namespaceSelector, both in one peer, or an ipBlock (a range
+  # with the prefix length 0 is refused). Name the controller pods and not a
+  # whole namespace or pod range when the controller has its own labels. For
+  # example the ingress-nginx controller:
+  #   from:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: ingress-nginx
+  #       podSelector:
+  #         matchLabels:
+  #           app.kubernetes.io/name: ingress-nginx
+  ingressController:
+    from: []
