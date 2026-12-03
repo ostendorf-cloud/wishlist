@@ -103,7 +103,46 @@ single-backend assumption `ingress.hosts` already makes.
 Behind an `Ingress` or an `HTTPRoute` every request reaches the pod from the proxy. With no
 trusted proxy the sign in limits would key by the proxy's address, and all callers would share
 one bucket. So the render fails when `ingress.enabled` or `httpRoute.enabled` is true and
-`auth.trustedProxies` is empty. Set it to the pod CIDR of the ingress controller or gateway.
+`auth.trustedProxies` is empty.
+
+The value lists the controller or gateway pods only, not the whole pod range: the service
+believes the `X-Forwarded-For` of every address listed. Use the address or the narrowest range
+that covers the controller pods. `values.schema.json` refuses a range with the prefix length 0,
+such as `0.0.0.0/0` or `::/0`.
+
+### Network policy
+
+`networkPolicy.enabled` is `true` by default and renders a `NetworkPolicy` that restricts
+ingress to the pod:
+
+- It selects this release's pods and has the policy type `Ingress` only.
+- It admits the http port (`service.port`) from `networkPolicy.ingressController.from`, a list of
+  raw `NetworkPolicy` peers, and from nothing else.
+- It does not restrict egress. The database, the object store, OIDC, Umami and DNS work as they
+  do without the policy.
+- It admits no other port. Probe traffic of the kubelet comes from the node of the pod and is
+  always allowed. A scraper that reads the admin port (`service.adminPort`) from another pod is
+  not admitted.
+- The render fails when `networkPolicy.enabled` and a route are on and
+  `networkPolicy.ingressController.from` is empty, because the policy would drop every request.
+  With no route and no source the policy denies all ingress.
+- It has an effect only on a cluster whose network plugin enforces `NetworkPolicy`.
+
+Name the controller pods, not a whole namespace:
+
+```yaml
+networkPolicy:
+  ingressController:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: ingress-nginx
+```
+
+An `ipBlock` peer with the prefix length 0 is refused by `values.schema.json`.
 
 ### Registration
 
@@ -148,7 +187,9 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `image.tag` | Image tag | `.Chart.AppVersion` |
 | `replicaCount` | Pod replicas. At most `1`: sessions live in the memory of the process, a higher value fails the render. Scaling out needs a shared session store in the service first. | `1` |
 | `auth.registrationOpen` | Anybody can create an owner account. `true` opens registration (`REGISTRATION_OPEN`). Closed by default, like the binary. Only docker-compose sets it open, for local development. Accounts whose TOTP secret is not confirmed are deleted at the next signup after 24 hours | `false` |
-| `auth.trustedProxies` | Proxy addresses or CIDR ranges whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). Required when `ingress.enabled` or `httpRoute.enabled` is true: the render fails with it empty. Without the ingress range no page view is counted either | `[]` |
+| `auth.trustedProxies` | Addresses or CIDR ranges of the controller or gateway pods whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). List the controller pods only, not the whole pod range. Required when `ingress.enabled` or `httpRoute.enabled` is true: the render fails with it empty. A range with the prefix length 0 is refused. Without the controller addresses no page view is counted either | `[]` |
+| `networkPolicy.enabled` | Render a `NetworkPolicy` of the type `Ingress` that admits the http port from `networkPolicy.ingressController.from` only. It does not restrict egress. See "Network policy" above | `true` |
+| `networkPolicy.ingressController.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the ingress controller or Gateway pods. Required while a route and the policy are on: the render fails with it empty | `[]` |
 | `auth.oidc.issuer` | OIDC issuer URL (`OIDC_ISSUER`). Set together with the next two, or none. Needs `config.siteUrl` | `""` |
 | `auth.oidc.clientId` | OIDC client id (`OIDC_CLIENT_ID`). Not a secret | `""` |
 | `auth.oidc.existingSecret.name` | Secret holding the client secret. Mounted as a file, read through `OIDC_CLIENT_SECRET_FILE` | `""` |
@@ -182,8 +223,8 @@ No breaking change has shipped yet; `Chart.yaml`'s `version` tracks that going f
 helm uninstall wishlist
 ```
 
-Removes the `Deployment`, `Service`, `ServiceAccount`, and the `Ingress` or `HTTPRoute`,
-whichever was enabled, all created by this chart.
+Removes the `Deployment`, `Service`, `ServiceAccount`, the `NetworkPolicy`, and the `Ingress`
+or `HTTPRoute`, whichever was enabled, all created by this chart.
 
 ## Verification
 

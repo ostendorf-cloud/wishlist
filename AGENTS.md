@@ -296,6 +296,12 @@ the same owners row.
   believed. Empty trusts nothing, and then all callers behind an ingress share one limit bucket.
   The chart render fails when `ingress.enabled` or `httpRoute.enabled` is true and
   `auth.trustedProxies` is empty (`templates/deployment.yaml`, `tests/accounts_test.yaml`).
+  The value lists the controller pods only. `values.schema.json` refuses a range with the prefix
+  length 0 per item (`tests/trusted_proxies_schema_test.yaml`). `templates/networkpolicy.yaml`
+  admits the http port from `networkPolicy.ingressController.from` only, policy type Ingress,
+  egress unrestricted. The render fails while a route and the policy are on and the source is
+  empty (`tests/networkpolicy_test.yaml`). The admin port gets no rule: kubelet probes are always
+  allowed and a scraper in another pod is not admitted.
 - Security headers: see "Security headers" below.
 - Tests: `cmd/wishlist/signin_test.go` runs the whole flow through the real handler (register,
   confirm, owner request, logout, stolen cookie, CSRF, limits, closed registration) over an in
