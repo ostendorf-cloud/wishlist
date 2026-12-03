@@ -321,3 +321,131 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: networkPolicy
+
+  - it: refuses a namespaceSelector with empty matchLabels, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a namespaceSelector with empty matchExpressions, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchExpressions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a podSelector with empty matchLabels, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a podSelector with empty matchExpressions, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchExpressions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: accepts a namespaceSelector with one matchLabels entry
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+
+  - it: accepts a namespaceSelector with one matchExpressions item
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchExpressions:
+                  - key: kubernetes.io/metadata.name
+                    operator: In
+                    values:
+                      - ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchExpressions:
+                  - key: kubernetes.io/metadata.name
+                    operator: In
+                    values:
+                      - ingress-nginx
+
+  - it: accepts a podSelector with one matchLabels entry
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+
+  - it: accepts a podSelector with one matchExpressions item
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - ingress-nginx
