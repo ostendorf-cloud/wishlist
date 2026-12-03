@@ -20,7 +20,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "not": { "pattern": "/0+($|[,\\s])" }
+            "not": { "pattern": "/0+([^0-9]|$)" }
           }
         },
         "oidc": {
@@ -188,14 +188,14 @@
           "properties": {
             "from": {
               "type": "array",
-              "description": "NetworkPolicy peers that may reach the http port: the pods of the ingress controller or the Gateway. An empty peer would match every pod, so each needs a selector or an ipBlock. Required while a route is on; enforced by a template fail guard.",
+              "description": "NetworkPolicy peers that may reach the http port: the pods of the ingress controller or the Gateway. An empty peer, or an empty selector in a peer, would match every pod, so each needs a non empty selector or an ipBlock. Required while a route is on; enforced by a template fail guard.",
               "items": {
                 "type": "object",
                 "minProperties": 1,
                 "additionalProperties": false,
                 "properties": {
-                  "podSelector": { "type": "object" },
-                  "namespaceSelector": { "type": "object" },
+                  "podSelector": { "type": "object", "minProperties": 1 },
+                  "namespaceSelector": { "type": "object", "minProperties": 1 },
                   "ipBlock": {
                     "type": "object",
                     "required": ["cidr"],

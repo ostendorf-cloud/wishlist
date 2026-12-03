@@ -299,3 +299,25 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: networkPolicy
+
+  - it: refuses an empty namespaceSelector, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses an empty podSelector, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
