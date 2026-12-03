@@ -249,8 +249,11 @@ func TestARefusedRequestSpendsFromTheBoundOfItsToken(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	secret, _ := r.refusedBy(t, mcpauth.ReasonRevoked)
-	for range callBurst + 3 {
-		r.post(secret, pingBody)
+	// Every refusal spends from the failure budget of its address, and an
+	// empty budget blocks the address before the token is read. Each request
+	// comes from its own address, so the bound of the token is the one limit.
+	for i := range callBurst + 3 {
+		r.postFrom("192.0.2."+strconv.Itoa(i+1)+":4000", secret, pingBody)
 	}
 	if got := r.srv.LimitedRefusals(); got != 3 {
 		t.Errorf("limited = %d, want 3", got)
@@ -269,6 +272,7 @@ func TestTheDrainSkipsARefusalWithoutATokenID(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, Pattern, nil)
 	for _, f := range []mcpauth.Refusal{
 		{Reason: mcpauth.ReasonUnknown},
+		{Reason: mcpauth.ReasonBlocked},
 		{Reason: mcpauth.ReasonRevoked},
 		{Reason: mcpauth.ReasonRevoked, TokenID: "3"},
 		{Reason: mcpauth.ReasonExpired, TokenID: "4"},

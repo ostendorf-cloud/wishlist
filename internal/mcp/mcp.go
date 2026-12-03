@@ -72,7 +72,11 @@ const (
 	callBurst   = 60
 	callPer     = time.Minute
 	limiterKeys = 10_000
-	// maxBody bounds a request. The largest tool call is one wish.
+	// maxBody bounds a request, for the guard (mcpauth.Config.MaxBodyBytes)
+	// and for the adapter. The largest tool call is add_item or change_item:
+	// the text fields of a wish hold at most about 8,500 characters, which is
+	// under 35 KiB even at four bytes each. 64 KiB is the same cap the owner
+	// API sets for its JSON bodies.
 	maxBody = 64 << 10
 )
 
@@ -163,6 +167,7 @@ func New(cfg Config) (*Server, error) {
 		FailedAttempts: failed,
 		ClientIP:       cfg.ClientIP,
 		Calls:          calls,
+		MaxBodyBytes:   maxBody,
 		Covers:         covers,
 		OnRefusal:      refusals.hook,
 		Now:            cfg.Now,
