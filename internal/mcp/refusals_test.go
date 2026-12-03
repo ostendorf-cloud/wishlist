@@ -272,6 +272,7 @@ func TestTheDrainSkipsARefusalWithoutATokenID(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, Pattern, nil)
 	for _, f := range []mcpauth.Refusal{
 		{Reason: mcpauth.ReasonUnknown},
+		{Reason: mcpauth.ReasonBlocked},
 		{Reason: mcpauth.ReasonRevoked},
 		{Reason: mcpauth.ReasonRevoked, TokenID: "3"},
 		{Reason: mcpauth.ReasonExpired, TokenID: "4"},

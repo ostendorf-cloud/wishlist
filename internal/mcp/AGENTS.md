@@ -70,9 +70,9 @@ alternatives are in `docs/adr/0002-mcp-server.md`. When to use which tool is in
   queues. A refusal over the bound is counted (`mcp_refusal_audits_limited_total`) and never
   queued. Never build a second limiter for it. An expired token that is never revoked keeps its
   rows, because only a revoked token is pruned.
-- The drain skips every refusal with an empty `TokenID`: an unknown secret now, a blocked client
-  once govue sends that reason. No token to name, no row, and no way to fill the table by
-  guessing.
+- The drain skips every refusal with an empty `TokenID`: an unknown secret and a blocked client
+  (`ReasonBlocked`, which govue sends since v0.15.0). No token to name, no row, and no way to
+  fill the table by guessing.
 - Limits are constants in `mcp.go`: 60 calls per minute per token, 10 failed attempts per 15
   minutes per client address, 10 live tokens per owner (`MaxLiveTokens`). A body over 64 KiB is
   refused with 413.

@@ -145,6 +145,8 @@ API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the a
   address and no wish content. A request with a revoked or expired token leaves one row too,
   without the secret.
 - Limits: 60 calls per minute per token, 10 failed attempts per 15 minutes per client address.
+  A client address with no failed attempts left is refused with 429 before the token is read,
+  so a valid token from it is refused too until the budget refills.
 - The privacy text names what the token and the audit store, see `PrivacyTextDe.vue` and
   `PrivacyTextEn.vue`.
 
