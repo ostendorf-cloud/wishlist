@@ -1,0 +1,36 @@
+{{- /*
+Ingress to the pod, restricted to the ingress controller. The policy type is Ingress only: it
+does not restrict egress, so the database, the object store, OIDC, Umami and DNS keep working
+as they do without a policy.
+
+The http port is admitted from networkPolicy.ingressController.from and from nothing else. With
+no source the policy renders no ingress rule and so denies all ingress. templates/deployment.yaml
+refuses that while a route is enabled. The admin port is not admitted: kubelet probe traffic from
+the node of the pod is always allowed (see
+https://kubernetes.io/docs/concepts/services-networking/network-policies/), so the probes need
+no rule.
+*/ -}}
+{{- $np := .Values.networkPolicy -}}
+{{- if or (not (hasKey $np "enabled")) $np.enabled -}}
+{{- $ic := $np.ingressController | default dict -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "wishlist.fullname" . }}
+  labels:
+    {{- include "wishlist.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wishlist.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  {{- with $ic.from }}
+  ingress:
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $.Values.service.port }}
+  {{- end }}
+{{- end -}}

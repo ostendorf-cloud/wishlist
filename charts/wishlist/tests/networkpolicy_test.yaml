@@ -1,0 +1,451 @@
+suite: NetworkPolicy
+templates:
+  - templates/networkpolicy.yaml
+  - templates/deployment.yaml
+tests:
+  - it: renders by default, named after the release and selecting only the pods of the release
+    template: templates/networkpolicy.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-wishlist
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: wishlist
+            app.kubernetes.io/instance: RELEASE-NAME
+      - notExists:
+          path: metadata.namespace
+
+  - it: has the policy type Ingress only and restricts no egress
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+      - notExists:
+          path: spec.egress
+      - notContains:
+          path: spec.policyTypes
+          content: Egress
+
+  - it: renders no ingress rule without a source, which denies all ingress
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+      - notExists:
+          path: spec.ingress
+
+  - it: admits the http port from the named controller pods and nothing else
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ingress-nginx
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
+
+  - it: admits no admin port
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].ports
+          count: 1
+      - notContains:
+          path: spec.ingress[0].ports
+          content:
+            protocol: TCP
+            port: 8081
+
+  - it: follows a changed http port
+    template: templates/networkpolicy.yaml
+    set:
+      service:
+        port: 9090
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9090
+
+  - it: replaces the sources instead of merging into the default
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - ipBlock:
+                cidr: 10.42.1.5/32
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - ipBlock:
+                cidr: 10.42.1.5/32
+
+  - it: renders nothing once disabled
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no Egress type with a route and a source
+    template: templates/networkpolicy.yaml
+    set:
+      ingress:
+        enabled: true
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+
+  - it: fails the render behind an ingress when no controller source is named
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy.ingressController.from needs at least one peer
+
+  - it: fails the render behind an HTTPRoute when no controller source is named
+    template: templates/deployment.yaml
+    set:
+      httpRoute:
+        enabled: true
+        parentRefs:
+          name: shared-gateway
+          namespace: gateway-system
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy.ingressController.from needs at least one peer
+
+  - it: fails the render when enabled is null, since a missing key counts as on
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+      networkPolicy:
+        enabled: null
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy.ingressController.from needs at least one peer
+
+  - it: renders behind an ingress without a source once the policy is off
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+      networkPolicy:
+        enabled: false
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: renders without a source while no route is enabled
+    template: templates/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: renders behind an HTTPRoute with a source
+    template: templates/deployment.yaml
+    set:
+      httpRoute:
+        enabled: true
+        parentRefs:
+          name: shared-gateway
+          namespace: gateway-system
+      auth:
+        trustedProxies:
+          - 10.42.1.5/32
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: fails the render behind an ingress with a source but without trusted proxies
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: auth.trustedProxies must be set
+
+  - it: fails the render when the trusted proxies are an explicit empty list behind a route
+    template: templates/deployment.yaml
+    set:
+      httpRoute:
+        enabled: true
+        parentRefs:
+          name: shared-gateway
+          namespace: gateway-system
+      auth:
+        trustedProxies: []
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: auth.trustedProxies must be set
+
+  - it: refuses an ipBlock source with the prefix length 0
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses an empty peer, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses an empty namespaceSelector, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses an empty podSelector, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a namespaceSelector with empty matchLabels, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a namespaceSelector with empty matchExpressions, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchExpressions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a podSelector with empty matchLabels, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses a podSelector with empty matchExpressions, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchExpressions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: accepts a namespaceSelector with one matchLabels entry
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+
+  - it: accepts a namespaceSelector with one matchExpressions item
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - namespaceSelector:
+                matchExpressions:
+                  - key: kubernetes.io/metadata.name
+                    operator: In
+                    values:
+                      - ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchExpressions:
+                  - key: kubernetes.io/metadata.name
+                    operator: In
+                    values:
+                      - ingress-nginx
+
+  - it: accepts a podSelector with one matchLabels entry
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+
+  - it: accepts a podSelector with one matchExpressions item
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - ingress-nginx
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - ingress-nginx

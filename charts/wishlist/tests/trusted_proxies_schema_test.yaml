@@ -1,0 +1,102 @@
+suite: trusted proxies schema
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: refuses an IPv4 range with the prefix length 0
+    set:
+      auth:
+        trustedProxies:
+          - 0.0.0.0/0
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses an IPv6 range with the prefix length 0
+    set:
+      auth:
+        trustedProxies:
+          - ::/0
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses the prefix length 0 on any address, not only the all zero one
+    set:
+      auth:
+        trustedProxies:
+          - 10.42.0.0/0
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses a zero prefix with leading zeros
+    set:
+      auth:
+        trustedProxies:
+          - 10.42.0.0/00
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses a zero prefix hidden in a comma separated item
+    set:
+      auth:
+        trustedProxies:
+          - 10.42.0.0/16,0.0.0.0/0
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses a zero prefix after the first item
+    set:
+      auth:
+        trustedProxies:
+          - 10.42.0.0/16
+          - 0.0.0.0/0
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses a zero prefix followed by a no break space
+    set:
+      auth:
+        trustedProxies:
+          - "0.0.0.0/0 "
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: refuses a zero prefix followed by a vertical tab
+    set:
+      auth:
+        trustedProxies:
+          - "::/0\v"
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedProxies
+
+  - it: accepts a range whose prefix length only starts with 0 or ends in 0
+    set:
+      auth:
+        trustedProxies:
+          - 10.0.0.0/8
+          - 10.42.0.0/10
+          - fd00::/8
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: 10.0.0.0/8,10.42.0.0/10,fd00::/8
+
+  - it: accepts a single address without a prefix
+    set:
+      auth:
+        trustedProxies:
+          - 192.0.2.1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            value: 192.0.2.1
