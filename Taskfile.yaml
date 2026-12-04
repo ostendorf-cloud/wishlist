@@ -72,9 +72,11 @@ tasks:
       - shfmt --diff --indent 2 --case-indent scripts/*.sh
 
   # The chart depends on the ostendorf-netpol library chart from ghcr, and every Helm target below
-  # needs it in charts/wishlist/charts/. No Chart.lock is committed: without one, helm dependency
-  # build resolves the version from Chart.yaml like helm dependency update does. The timestamp
-  # method skips the pull while the packaged dependency is newer than Chart.yaml.
+  # needs it in charts/wishlist/charts/. Chart.lock is gitignored and rebuilt: the first command
+  # drops a lock left from an earlier version, because helm dependency build fails on a lock that
+  # no longer matches Chart.yaml, and without a lock it resolves the version from Chart.yaml like
+  # helm dependency update does. The timestamp method skips the pull while the packaged
+  # dependency is newer than Chart.yaml.
   helm:deps:
     desc: Pull the chart dependencies into charts/wishlist/charts
     internal: true
@@ -85,6 +87,7 @@ tasks:
     generates:
       - charts/wishlist/charts/*.tgz
     cmds:
+      - rm -f charts/wishlist/Chart.lock
       - helm dependency build charts/wishlist
 
   lint:helm:
