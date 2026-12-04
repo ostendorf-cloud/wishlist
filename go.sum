@@ -25,8 +25,8 @@ github.com/modelcontextprotocol/go-sdk v1.9.0 h1:XVjBrIMg82x7ff2bqwSPgRThLp4TC1l
 github.com/modelcontextprotocol/go-sdk v1.9.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
-github.com/ostendorf-cloud/govue v0.15.0 h1:h43HeeDQF89GSyUsb6YG3ggEZAZ5h5+P/7vhxNM8L7E=
-github.com/ostendorf-cloud/govue v0.15.0/go.mod h1:/q2eOzkRJ75Kq8hVMMN+HdX6/e75cGj3S5AL8LJLIFk=
+github.com/ostendorf-cloud/govue v0.16.0 h1:k8tvC535WxFYGYVZ+fEQluPMOHqJicUyUhmWM/Pz+os=
+github.com/ostendorf-cloud/govue v0.16.0/go.mod h1:/q2eOzkRJ75Kq8hVMMN+HdX6/e75cGj3S5AL8LJLIFk=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/prometheus/client_golang v1.25.0 h1:cDtW1TcFsMi1RJc8khwCKB4VhzwV04aKqbYtNOXuiK0=
 github.com/prometheus/client_golang v1.25.0/go.mod h1:j2X/4/kaQHLPnmyEU8zjmkndo1T317VpCIQEml8LTKk=
