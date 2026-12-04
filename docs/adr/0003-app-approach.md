@@ -172,7 +172,7 @@ iOS:
 - The release job uploads to TestFlight first. External testers are up to 10 000 and their
   first build goes through review.
 - The app ID of the team and the bundle ID go into `apple-app-site-association`.
-- Each store listing needs a privacy declaration that matches the privacy text. A change to what
+- A public listing needs a privacy declaration that matches the privacy text. A change to what
   the app stores changes both in one pull request.
 
 ## Open decisions for the owner
