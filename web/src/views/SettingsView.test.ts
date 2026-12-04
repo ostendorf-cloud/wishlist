@@ -4,7 +4,7 @@
 import { ErrorCode } from '@ostendorf-cloud/govue'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { McpTokenInfo } from '../api/types'
 import { aMcpToken, apiError, fakeApi, fakeAuth, renderApp } from '../testing'
@@ -67,9 +67,50 @@ describe('SettingsView', () => {
     const expired = screen.getByRole('region', { name: 'Expired tokens' })
     expect(within(expired).getByText('Old phone')).toBeVisible()
     expect(within(expired).getByText('Expired')).toBeVisible()
-    expect(within(expired).getByText(/Expired Jan 2, 2020/)).toBeVisible()
+    // The scope is the catalogue label, not the raw key.
+    expect(within(expired).getByText('Write. Expired Jan 2, 2020.')).toBeVisible()
     // The expired token is not in the card's list a second time.
     expect(screen.getAllByText('Old phone')).toHaveLength(1)
+  })
+
+  it('words the scope of an expired token in German', async () => {
+    const { api } = withTokens([
+      aMcpToken({
+        id: 2,
+        name: 'Altes Telefon',
+        scope: 'write',
+        expires_at: '2020-01-02T00:00:00Z',
+        expired: true,
+      }),
+    ])
+    await openSettings(api, { locale: 'de' })
+
+    const expired = await screen.findByRole('region', { name: 'Abgelaufene Token' })
+    expect(within(expired).getByText(/^Schreiben\. /)).toBeVisible()
+    expect(within(expired).queryByText(/^write/)).toBeNull()
+  })
+
+  it('moves a token to the expired section when its expiry passes while the page is open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      vi.setSystemTime(new Date('2030-06-01T12:00:00Z'))
+      const { api } = withTokens([
+        aMcpToken({ id: 1, name: 'Laptop', expires_at: '2030-06-01T12:00:45Z' }),
+      ])
+      await openSettings(api)
+
+      expect(await screen.findByText('Laptop')).toBeVisible()
+      expect(screen.queryByRole('region', { name: 'Expired tokens' })).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      const expired = await screen.findByRole('region', { name: 'Expired tokens' })
+      expect(within(expired).getByText('Laptop')).toBeVisible()
+      expect(within(expired).getByRole('button', { name: 'Revoke Laptop' })).toBeVisible()
+      expect(screen.getAllByText('Laptop')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows an empty list and no expired section when the owner holds no token', async () => {

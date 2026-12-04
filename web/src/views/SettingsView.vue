@@ -26,7 +26,7 @@ import {
   type McpToken,
   type McpTool,
 } from '@ostendorf-cloud/govue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import { useOwnerApi } from '../api/owner'
 import type { McpScopeName, McpTokenInfo } from '../api/types'
@@ -60,13 +60,29 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+/** How often the page checks whether a listed token has expired since it was loaded. */
+const CLOCK_MS = 30_000
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
 
-// What the card shows. A token the server calls expired is listed apart, with its
+onMounted(() => {
+  void load()
+  clock = setInterval(() => {
+    now.value = Date.now()
+  }, CLOCK_MS)
+})
+onUnmounted(() => clearInterval(clock))
+
+/** The server's flag, or an expiry that has passed while the page was open. */
+function isExpired(token: McpTokenInfo): boolean {
+  return token.expired || Date.parse(token.expires_at) <= now.value
+}
+
+// What the card shows. A token that is expired is listed apart, with its
 // own revoke, because the card offers no revoke for it and the server still counts it.
 const activeTokens = computed<McpToken[]>(() =>
   tokens.value
-    .filter((token) => !token.expired)
+    .filter((token) => !isExpired(token))
     .map((token) => ({
       id: String(token.id),
       name: token.name,
@@ -75,7 +91,7 @@ const activeTokens = computed<McpToken[]>(() =>
       expires: token.expires_at,
     })),
 )
-const expiredTokens = computed(() => tokens.value.filter((token) => token.expired))
+const expiredTokens = computed(() => tokens.value.filter(isExpired))
 
 const endpoint = computed(() => `${window.location.origin}/mcp`)
 
@@ -282,7 +298,7 @@ function formatDay(value: string): string {
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-base font-medium text-text">{{ token.name }}</span>
               <span class="text-sm text-text-muted">
-                {{ token.scope }}.
+                {{ t(`settings.scopes.${token.scope}.label`) }}.
                 {{ t('settings.expiredOn', { date: formatDay(token.expires_at) }) }}.
               </span>
             </div>
