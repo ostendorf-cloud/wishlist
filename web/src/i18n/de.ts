@@ -12,6 +12,7 @@ export const de: Catalogue = {
   shell: {
     name: 'Wunschliste',
     home: 'Deine Listen',
+    settings: 'Einstellungen',
     skip: 'Zum Inhalt springen',
   },
 
@@ -294,6 +295,42 @@ export const de: Catalogue = {
         'Auf der Seite steht nichts, was der Import nutzen könnte: kein Titel, kein Preis, kein Bild. Fülle den Wunsch von Hand aus.',
       failed: 'Der Import hat nicht geklappt. Fülle den Wunsch von Hand aus.',
     },
+  },
+
+  settings: {
+    title: 'Einstellungen',
+    lead: 'Verbinde einen KI-Assistenten mit deinen Wunschlisten.',
+    tools: {
+      list_wishlists: 'Listet deine Wunschlisten mit der Zahl der Wünsche je Liste auf.',
+      list_items: 'Liest die Wünsche einer Liste.',
+      add_item: 'Fügt einer Liste einen Wunsch hinzu.',
+      change_item: 'Ändert Felder eines Wunsches.',
+      remove_item: 'Entfernt einen Wunsch endgültig.',
+    },
+    scopes: {
+      read: { label: 'Lesen', description: 'Listet und liest deine Wunschlisten und Wünsche.' },
+      write: {
+        label: 'Schreiben',
+        description: 'Liest und fügt Wünsche außerdem hinzu, ändert und entfernt sie.',
+      },
+    },
+    reasonTitle: 'Das Token wurde nicht angelegt',
+    reasons: {
+      token_limit:
+        'Du hast {n} Token, die nicht widerrufen sind, abgelaufene eingerechnet. Widerrufe eines und lege dann das neue Token an.',
+    },
+    expiredTitle: 'Abgelaufene Token',
+    expiredText:
+      'Ein abgelaufenes Token öffnet den Endpunkt nicht mehr, zählt aber zum Limit von {n}, bis du es widerrufst.',
+    expiredBadge: 'Abgelaufen',
+    expiredOn: 'Abgelaufen am {date}',
+    revoke: 'Widerrufen',
+    revokeFor: '{name} widerrufen',
+    revokeTitle: 'Dieses Token widerrufen?',
+    revokeText: 'Es wird aus deinem Konto entfernt und lässt sich nicht mehr verwenden.',
+    revokeConfirm: 'Token widerrufen',
+    revoked: 'Token widerrufen',
+    minted: 'Token angelegt',
   },
 
   fields: {

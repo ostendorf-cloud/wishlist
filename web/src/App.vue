@@ -14,11 +14,13 @@ import {
 import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
+import { useAuth } from './api/auth'
 import SignOutButton from './components/SignOutButton.vue'
 import { useText } from './i18n'
 import { localeOfPath } from './legal/site'
 
 const { t } = useText()
+const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
 
@@ -54,6 +56,13 @@ function navigate(href: string): boolean {
     </template>
     <template #actions>
       <GovueLanguageSwitch :link-for="linkFor" :navigate="navigate" />
+      <RouterLink
+        v-if="auth.state.signedIn && !onGuestPage"
+        :to="{ name: 'settings' }"
+        class="text-sm font-medium text-text hover:underline"
+      >
+        {{ t('shell.settings') }}
+      </RouterLink>
       <SignOutButton v-if="!onGuestPage" />
     </template>
   </GovueHeader>

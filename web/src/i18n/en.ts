@@ -13,6 +13,7 @@ export const en = {
   shell: {
     name: 'Wishlist',
     home: 'Your lists',
+    settings: 'Settings',
     skip: 'Skip to content',
   },
 
@@ -297,6 +298,45 @@ export const en = {
         'The page has no title, price or picture the import could use. Fill in the wish by hand.',
       failed: 'The import did not work. Fill in the wish by hand.',
     } satisfies Record<PreviewReason, string>,
+  },
+
+  // The settings page: the MCP access of the owner's account. The texts of the
+  // card itself (endpoint, token list, mint form, secret) are govue's.
+  settings: {
+    title: 'Settings',
+    lead: 'Connect an AI assistant to your wish lists.',
+    tools: {
+      list_wishlists: 'Lists your wish lists with the number of wishes in each.',
+      list_items: 'Reads the wishes of one list.',
+      add_item: 'Adds a wish to a list.',
+      change_item: 'Changes fields of one wish.',
+      remove_item: 'Removes one wish for good.',
+    },
+    scopes: {
+      read: { label: 'Read', description: 'Lists and reads your wish lists and wishes.' },
+      write: {
+        label: 'Write',
+        description: 'Reads, and also adds, changes and removes wishes.',
+      },
+    },
+    // The reasons of a refused mint, by the key the server sends in details.reason.
+    reasonTitle: 'The token was not created',
+    reasons: {
+      token_limit:
+        'You hold {n} tokens that are not revoked, expired ones included. Revoke one, then create the new token.',
+    },
+    expiredTitle: 'Expired tokens',
+    expiredText:
+      'An expired token no longer opens the endpoint, but it counts toward the limit of {n} until you revoke it.',
+    expiredBadge: 'Expired',
+    expiredOn: 'Expired {date}',
+    revoke: 'Revoke',
+    revokeFor: 'Revoke {name}',
+    revokeTitle: 'Revoke this token?',
+    revokeText: 'It is removed from your account and cannot be used again.',
+    revokeConfirm: 'Revoke token',
+    revoked: 'Token revoked',
+    minted: 'Token created',
   },
 
   fields: {

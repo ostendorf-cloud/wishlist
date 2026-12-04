@@ -13,5 +13,6 @@
   ],
   "fields": ["invalid", "required", "too_long"],
   "conflicts": ["closed", "comment_limit", "has_pledge", "has_reservation", "taken"],
+  "tokens": ["token_limit"],
   "previews": ["failed", "not_a_page", "nothing_found", "status", "timeout", "unreachable"]
 }

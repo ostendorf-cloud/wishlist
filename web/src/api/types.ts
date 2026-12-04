@@ -130,6 +130,42 @@ export interface LinkPreview {
   currency: string
 }
 
+/** The two scopes of an MCP token. `write` includes `read`. */
+export type McpScopeName = 'read' | 'write'
+
+/**
+ * A token of the MCP endpoint that is not revoked. It never holds the secret:
+ * that is shown once, in the answer of the mint.
+ */
+export interface McpTokenInfo {
+  id: number
+  name: string
+  scope: McpScopeName
+  /** RFC 3339. */
+  expires_at: string
+  /** RFC 3339. */
+  created_at: string
+  /** True when the token is past its end. It still holds one of the slots until it is revoked. */
+  expired: boolean
+}
+
+export interface McpTokenList {
+  tokens: McpTokenInfo[]
+}
+
+export interface McpTokenRequest {
+  name: string
+  scope: McpScopeName
+  /** 1 to 365. The server answers 90 for an absent value. */
+  expires_in_days: number
+}
+
+/** The answer of a mint. The secret is shown once and is never stored or read back. */
+export interface McpTokenCreated {
+  secret: string
+  token: McpTokenInfo
+}
+
 /** A shared list as internal/guest sends it. No owner id, no token, no other guest. */
 export interface GuestList {
   title: string

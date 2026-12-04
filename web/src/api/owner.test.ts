@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 import { createAuth } from './auth'
 import { createOwnerApi } from './owner'
-import type { ListRequest, WishRequest } from './types'
+import { aMcpToken } from '../testing'
+import type { ListRequest, McpTokenRequest, WishRequest } from './types'
 
 interface Seen {
   method: string
@@ -151,6 +152,50 @@ describe('owner api', () => {
       ['POST', '/api/v1/owner/link-preview', { url: 'https://shop.example/p/1' }],
       ['DELETE', '/api/v1/owner/wishes/4/picture', undefined],
     ])
+  })
+
+  describe('mcp tokens', () => {
+    const request: McpTokenRequest = { name: 'Laptop', scope: 'write', expires_in_days: 90 }
+
+    it('maps the three calls to their endpoint, method and body', async () => {
+      const { api, seen } = recorded()
+      await api.mcpTokens()
+      await api.mintMcpToken(request)
+      await api.revokeMcpToken(7)
+
+      expect(seen.map((s) => [s.method, s.url, s.body])).toEqual([
+        ['GET', '/api/v1/owner/mcp-tokens', undefined],
+        ['POST', '/api/v1/owner/mcp-tokens', request],
+        ['DELETE', '/api/v1/owner/mcp-tokens/7', undefined],
+      ])
+      expect(seen[1]?.headers['X-CSRF-Token']).toBe('token-1')
+    })
+
+    it('hands back the list and the secret of a mint as the server sent them', async () => {
+      const token = aMcpToken({ id: 3, expired: true })
+      const list = recorded(200, { tokens: [token] })
+      await expect(list.api.mcpTokens()).resolves.toEqual({ tokens: [token] })
+
+      const minted = recorded(201, { secret: 'wl_abc', token })
+      await expect(minted.api.mintMcpToken(request)).resolves.toEqual({ secret: 'wl_abc', token })
+    })
+
+    it('throws the 409 of a full list with its reason', async () => {
+      const { api } = recorded(409, {
+        error: {
+          code: 'conflict',
+          message: 'token limit reached',
+          details: { reason: 'token_limit' },
+          request_id: 'r3',
+        },
+      })
+
+      await expect(api.mintMcpToken(request)).rejects.toMatchObject({
+        status: 409,
+        code: 'conflict',
+        details: { reason: 'token_limit' },
+      })
+    })
   })
 
   describe('picture upload', () => {

@@ -18,6 +18,7 @@ import GuestListView from './views/GuestListView.vue'
 import ListFormView from './views/ListFormView.vue'
 import ListView from './views/ListView.vue'
 import LoginView from './views/LoginView.vue'
+import SettingsView from './views/SettingsView.vue'
 import SignupView from './views/SignupView.vue'
 import WishFormView from './views/WishFormView.vue'
 
@@ -45,6 +46,7 @@ export const routes: RouteRecordRaw[] = [
     props: true,
   },
   { path: '/wishes/:id(\\d+)/edit', name: 'wish-edit', component: WishFormView, props: true },
+  { path: '/settings', name: 'settings', component: SettingsView },
   // The guest page: the token in the path is the only way in, no session needed.
   {
     path: '/s/:token',
