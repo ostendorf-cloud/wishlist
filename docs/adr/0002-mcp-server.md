@@ -88,8 +88,8 @@ five tools run through the owner side of the store only.
 - Positive: a stolen database dump gives no token, and an expired or revoked token stops at once.
 - Positive: the rule bodies of the owner API run for every tool call, so both doors refuse the
   same input with the same codes.
-- Negative: no screen lists the tokens yet, so an owner manages them through the API only. A
-  follow-up issue adds the screen.
+- Positive: the settings page lists the tokens, mints one and revokes one, so an owner needs no
+  API client to manage them.
 - Negative: a token that expires without a revoke keeps its slot, so a forgotten client can fill
   the 10 slots until the owner revokes them. Counting only unexpired tokens would change when a
   row is pruned, and the owner did not ask for that.
