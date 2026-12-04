@@ -1,0 +1,17 @@
+suite: Service
+templates:
+  - templates/service.yaml
+tests:
+  - it: names the second port admin and selects the pods the ServiceMonitor selects
+    asserts:
+      - equal:
+          path: spec.ports[1].name
+          value: admin
+      - equal:
+          path: spec.ports[1].port
+          value: 8081
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: wishlist
+            app.kubernetes.io/instance: RELEASE-NAME

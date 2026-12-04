@@ -41,17 +41,25 @@ tests:
           path: spec.policyTypes
           content: Egress
 
-  - it: renders no ingress rule without a source, which denies all ingress
+  - it: renders only the scraper rule without a controller source, so the http port stays closed
     template: templates/networkpolicy.yaml
     asserts:
       - equal:
           path: spec.policyTypes
           value:
             - Ingress
-      - notExists:
+      - equal:
           path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: monitoring
+              ports:
+                - protocol: TCP
+                  port: 8081
 
-  - it: admits the http port from the named controller pods and nothing else
+  - it: admits the http port from the named controller pods and the admin port from the scraper
     template: templates/networkpolicy.yaml
     set:
       networkPolicy:
@@ -66,7 +74,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 1
+          count: 2
       - equal:
           path: spec.ingress[0]
           value:
@@ -80,8 +88,18 @@ tests:
             ports:
               - protocol: TCP
                 port: 8080
+      - equal:
+          path: spec.ingress[1]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
 
-  - it: admits no admin port
+  - it: does not admit the admin port from the controller
     template: templates/networkpolicy.yaml
     set:
       networkPolicy:
@@ -276,6 +294,131 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: auth.trustedProxies must be set
+
+  - it: admits the admin port from the monitoring namespace by default, whatever the ServiceMonitor does
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: monitoring
+              ports:
+                - protocol: TCP
+                  port: 8081
+
+  - it: replaces the default scraper peers instead of merging into them
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        scraper:
+          from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: alloy
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 1
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: alloy
+
+  - it: follows a changed admin port
+    template: templates/networkpolicy.yaml
+    set:
+      service:
+        adminPort: 9000
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 9000
+
+  - it: puts the scraper rule after the http rule and keeps both
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: 8081
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+
+  - it: fails the render when the scraper peer list is empty, with the ServiceMonitor off too
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        scraper:
+          from: []
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
+            admin port from every source.
+
+  - it: renders nothing, and so no scraper guard, once the policy is off
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        enabled: false
+        scraper:
+          from: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an empty peer in the scraper list, which would match every pod
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        scraper:
+          from:
+            - {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
+
+  - it: refuses an empty namespaceSelector in the scraper list, which would match every namespace
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy:
+        scraper:
+          from:
+            - namespaceSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: networkPolicy
 
   - it: refuses an ipBlock source with the prefix length 0
     template: templates/networkpolicy.yaml
