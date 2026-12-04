@@ -38,6 +38,11 @@ web/playwright-report/
 # which is what a sandboxed run does.
 .pnpm-store/
 
+# The chart dependencies, built by task helm:deps from Chart.yaml.
+charts/*/charts/
+# Written by helm dependency build, never committed: a stale one fails the build after a bump.
+charts/*/Chart.lock
+
 # Task's scratch directory. `task test:helm` builds a helm plugin directory here
 # rather than relying on helm's own, which a cached tool install never populates.
 .task/

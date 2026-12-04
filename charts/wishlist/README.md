@@ -8,6 +8,8 @@ Installs [wishlist](https://github.com/ostendorf-cloud/wishlist) on a Kubernetes
 - Only if `httpRoute.enabled` is set: the Gateway API CRDs and a running `Gateway` with a
   listener that allows this release's namespace. See "External routing" below; this chart
   ships neither.
+- Only if `metrics.serviceMonitor.enabled` is set: the `ServiceMonitor` CRD of the Prometheus
+  Operator. See "Health, readiness and metrics" below; this chart ships no CRD.
 
 ## Installing
 
@@ -60,8 +62,31 @@ yet, so a pod without a database receives no traffic. `/healthz` does not depend
 (`service.adminPort`, default `8081`), never on the public `service.port`:
 `templates/deployment.yaml`'s `startupProbe`, `livenessProbe` and `readinessProbe` all point
 at the `admin` container port, and `templates/ingress.yaml`/`templates/httproute.yaml` only
-ever route to `service.port`. A `ServiceMonitor` or `PodMonitor` (not part of this chart) can
-scrape `service.adminPort` directly, in-cluster.
+ever route to `service.port`.
+
+The chart ships an optional `ServiceMonitor` (`templates/servicemonitor.yaml`) for the
+Prometheus Operator. It is off by default, because the CRD must exist:
+
+- `metrics.serviceMonitor.enabled` renders it. It selects this release's `Service` and scrapes
+  the port named `admin` on the path `/metrics`.
+- `metrics.serviceMonitor.interval` is a Prometheus duration such as `30s`. Empty leaves the
+  field out, so the scrape interval of the Prometheus applies.
+- `metrics.serviceMonitor.labels` are extra labels on the `ServiceMonitor`, for example the label
+  its Prometheus selects monitors by. A key that the chart also sets takes the value from here.
+- The `NetworkPolicy` admits the scraper to the admin port whether or not the `ServiceMonitor` is
+  on, see "Network policy" below.
+
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    labels:
+      release: prometheus
+```
+
+The template is a copy of the reference in the `ostendorf-netpol` library chart. A library chart
+renders no CRD, so each application chart carries its own copy.
 
 ## External routing
 
@@ -120,12 +145,22 @@ ingress to the pod:
   raw `NetworkPolicy` peers, and from nothing else.
 - It does not restrict egress. The database, the object store, OIDC, Umami and DNS work as they
   do without the policy.
+- It also admits the admin port (`service.adminPort`) from `networkPolicy.scraper.from`, a list of
+  raw `NetworkPolicy` peers. This rule is always on while the policy is on, whether or not
+  `metrics.serviceMonitor.enabled` is `true`. It comes from the `ostendorf-netpol.scraperRule`
+  helper of the `ostendorf-netpol` library chart, which this chart uses for that helper only. The
+  default peer is every pod of the namespace `monitoring`. It is not verified against a running
+  collector, so override it where the scraper lives elsewhere. The list replaces the default and
+  does not merge into it.
+- The render fails when `networkPolicy.scraper.from` is empty, because the admin port would open
+  to every source. To run without the rule, turn the whole policy off with
+  `networkPolicy.enabled: false`.
 - It admits no other port. Probe traffic of the kubelet comes from the node of the pod and is
-  always allowed. A scraper that reads the admin port (`service.adminPort`) from another pod is
-  not admitted.
+  always allowed.
 - The render fails when `networkPolicy.enabled` and a route are on and
-  `networkPolicy.ingressController.from` is empty, because the policy would drop every request.
-  With no route and no source the policy denies all ingress.
+  `networkPolicy.ingressController.from` is empty, because the policy would drop every request
+  to the http port. With no route and no source the policy admits the scraper on the admin port
+  only.
 - It has an effect only on a cluster whose network plugin enforces `NetworkPolicy`.
 
 Name the controller pods, not a whole namespace:
@@ -188,8 +223,12 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `replicaCount` | Pod replicas. At most `1`: sessions live in the memory of the process, a higher value fails the render. Scaling out needs a shared session store in the service first. | `1` |
 | `auth.registrationOpen` | Anybody can create an owner account. `true` opens registration (`REGISTRATION_OPEN`). Closed by default, like the binary. Only docker-compose sets it open, for local development. Accounts whose TOTP secret is not confirmed are deleted at the next signup after 24 hours | `false` |
 | `auth.trustedProxies` | Addresses or CIDR ranges of the controller or gateway pods whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). List the controller pods only, not the whole pod range. Required when `ingress.enabled` or `httpRoute.enabled` is true: the render fails with it empty. A range with the prefix length 0 is refused. Without the controller addresses no page view is counted either | `[]` |
-| `networkPolicy.enabled` | Render a `NetworkPolicy` of the type `Ingress` that admits the http port from `networkPolicy.ingressController.from` only. It does not restrict egress. See "Network policy" above | `true` |
+| `networkPolicy.enabled` | Render a `NetworkPolicy` of the type `Ingress` that admits the http port from `networkPolicy.ingressController.from` and the admin port from `networkPolicy.scraper.from`. It does not restrict egress. See "Network policy" above | `true` |
 | `networkPolicy.ingressController.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the ingress controller or Gateway pods. Required while a route and the policy are on: the render fails with it empty | `[]` |
+| `networkPolicy.scraper.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the metrics scraper. Always admitted to `service.adminPort` while the policy is on, whether or not `metrics.serviceMonitor.enabled` is true. It must not be empty: the render fails. Replaces the default, does not merge into it. The namespace `monitoring` is an unverified default | every pod of the namespace `monitoring` |
+| `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the port `admin` and the path `/metrics`. Needs the CRD of the Prometheus Operator. Does not change the `NetworkPolicy`, which admits the scraper in any case. See "Health, readiness and metrics" above | `false` |
+| `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out | `""` |
+| `metrics.serviceMonitor.labels` | Extra labels on the `ServiceMonitor`, for example the label the Prometheus selects monitors by | `{}` |
 | `auth.oidc.issuer` | OIDC issuer URL (`OIDC_ISSUER`). Set together with the next two, or none. Needs `config.siteUrl` | `""` |
 | `auth.oidc.clientId` | OIDC client id (`OIDC_CLIENT_ID`). Not a secret | `""` |
 | `auth.oidc.existingSecret.name` | Secret holding the client secret. Mounted as a file, read through `OIDC_CLIENT_SECRET_FILE` | `""` |
@@ -217,14 +256,23 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 
 No breaking change has shipped yet; `Chart.yaml`'s `version` tracks that going forward.
 
+The chart depends on the library chart `ostendorf-netpol` (`oci://ghcr.io/ostendorf-cloud/charts`,
+version `0.2.0`), for its `scraperRule` helper only. Run `helm dependency build charts/wishlist`
+before `helm lint`, `helm template` or `helm package` from a checkout. The published chart carries
+the dependency. The `ServiceMonitor` is off by default and renders nothing. The `NetworkPolicy`
+changes with this version: it now also admits the admin port from `networkPolicy.scraper.from`,
+by default every pod of the namespace `monitoring`. Before, nothing reached the admin port from
+another pod. Set `networkPolicy.scraper.from` where the scraper lives elsewhere.
+
 ## Uninstalling
 
 ```sh
 helm uninstall wishlist
 ```
 
-Removes the `Deployment`, `Service`, `ServiceAccount`, the `NetworkPolicy`, and the `Ingress`
-or `HTTPRoute`, whichever was enabled, all created by this chart.
+Removes the `Deployment`, `Service`, `ServiceAccount`, the `NetworkPolicy`, the `ServiceMonitor`
+if it was enabled, and the `Ingress` or `HTTPRoute`, whichever was enabled, all created by this
+chart.
 
 ## Verification
 
@@ -248,4 +296,5 @@ This chart is verified with:
   `helm unittest charts/wishlist`; see `mise.toml` for how the plugin is pinned.
 
 `task lint:helm`, `task validate:kubeconform` and `task test:helm` run each of these, one job
-per check in CI.
+per check in CI. Each of them first builds the chart dependency into `charts/wishlist/charts/`
+(`task helm:deps`), which needs read access to `ghcr.io`.

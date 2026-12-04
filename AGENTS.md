@@ -300,8 +300,8 @@ the same owners row.
   length 0 per item (`tests/trusted_proxies_schema_test.yaml`). `templates/networkpolicy.yaml`
   admits the http port from `networkPolicy.ingressController.from` only, policy type Ingress,
   egress unrestricted. The render fails while a route and the policy are on and the source is
-  empty (`tests/networkpolicy_test.yaml`). The admin port gets no rule: kubelet probes are always
-  allowed and a scraper in another pod is not admitted.
+  empty (`tests/networkpolicy_test.yaml`). The admin port rule comes from the `ostendorf-netpol`
+  library chart (`task helm:deps`, never copied), see "Network policy" in the chart README.
 - Security headers: see "Security headers" below.
 - Tests: `cmd/wishlist/signin_test.go` runs the whole flow through the real handler (register,
   confirm, owner request, logout, stolen cookie, CSRF, limits, closed registration) over an in

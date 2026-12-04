@@ -16,3 +16,9 @@ maintainers:
 keywords:
   - wishlist
   - vue
+# The library chart is used for its scraperRule helper only. The rest of the NetworkPolicy
+# stays in templates/networkpolicy.yaml.
+dependencies:
+  - name: ostendorf-netpol
+    version: 0.2.0
+    repository: oci://ghcr.io/ostendorf-cloud/charts

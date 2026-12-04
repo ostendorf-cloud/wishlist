@@ -177,7 +177,7 @@ jobs:
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Package the chart
-        run: helm package charts/wishlist
+        run: helm package --dependency-update charts/wishlist
 
       - name: Verify the packaged chart version matches the release
         env:

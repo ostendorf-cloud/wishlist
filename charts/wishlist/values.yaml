@@ -102,8 +102,8 @@ service:
   # this chart's own Ingress or HTTPRoute (templates/ingress.yaml and
   # templates/httproute.yaml only ever reference service.port above).
   # Reached only from inside the cluster, by a kubelet's probe or a
-  # Prometheus ServiceMonitor/PodMonitor (not part of this chart). The
-  # binary listens on :8081, fixed, for this one.
+  # Prometheus ServiceMonitor (see metrics below) or a PodMonitor (not part
+  # of this chart). The binary listens on :8081, fixed, for this one.
   adminPort: 8081
 
 # Ingress and httpRoute below are two ways to reach this chart's own Service
@@ -246,14 +246,31 @@ nodeSelector: {}
 tolerations: []
 affinity: {}
 
+# Scraping of the admin port by the Prometheus Operator. The ServiceMonitor
+# targets the Service port admin and the path /metrics, see
+# templates/servicemonitor.yaml. Off by default, because it needs the
+# ServiceMonitor CRD. The NetworkPolicy admits the scraper whether or not
+# this is on, see networkPolicy.scraper below.
+metrics:
+  serviceMonitor:
+    enabled: false
+
+    # How often Prometheus scrapes, for example 30s. Empty leaves the field out,
+    # so the scrape interval of the Prometheus applies.
+    interval: ""
+
+    # Extra labels on the ServiceMonitor, for example the label its Prometheus
+    # selects monitors by. They come on top of the labels of the chart.
+    labels: {}
+
 # Restricts ingress to the pod. On by default. The policy type is Ingress only: it
 # does not restrict egress, so the database, the object store, OIDC, Umami and DNS
 # work as they do without it. The http port (service.port) is admitted from the
 # ingress controller only, see templates/networkpolicy.yaml. The admin port is
-# not admitted: kubelet probes come from the node of the pod and are always
-# allowed. With no source named the policy denies all ingress to the pod, so
-# enabling an Ingress or HTTPRoute needs ingressController below (the render
-# fails without it). This object does nothing on a cluster whose CNI does not
+# admitted from the scraper, see scraper below. Kubelet probes come from the
+# node of the pod and are always allowed. With no ingress controller named the
+# policy admits the scraper only, so enabling an Ingress or HTTPRoute needs
+# ingressController below (the render fails without it). This object does nothing on a cluster whose CNI does not
 # enforce NetworkPolicy, with no error or warning either way.
 networkPolicy:
   enabled: true
@@ -271,3 +288,15 @@ networkPolicy:
   #           app.kubernetes.io/name: ingress-nginx
   ingressController:
     from: []
+  # Who may scrape the admin port, as raw NetworkPolicy peers. Always read while
+  # the policy is on, whether or not metrics.serviceMonitor.enabled is true. A
+  # list replaces the default, it is not merged into it. Must not be empty: the
+  # render fails, because a rule with no peer would admit the admin port from
+  # every source. The default, every pod of the namespace monitoring, is not
+  # verified against a running collector: override it where the scraper lives
+  # elsewhere.
+  scraper:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
