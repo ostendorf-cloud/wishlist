@@ -58,12 +58,18 @@ describe.each(Object.entries(catalogues))('the %s catalogue', (_name, catalogue)
     expect((catalogue.guest.reasons as Record<string, string>)[reason]?.trim()).not.toBe('')
   })
 
+  it.each(codes.tokens)('words the token refusal reason %s', (reason) => {
+    expect(catalogue.settings.reasons).toHaveProperty(reason)
+    expect((catalogue.settings.reasons as Record<string, string>)[reason]?.trim()).not.toBe('')
+  })
+
   it('words no code that the server cannot send', () => {
     const known = new Set<string>([...codes.errors, ...clientCodes])
     expect(Object.keys(catalogue.apiErrors).filter((code) => !known.has(code))).toEqual([])
     expect(Object.keys(catalogue.fieldErrors).sort()).toEqual([...codes.fields].sort())
     expect(Object.keys(catalogue.wishForm.importReasons).sort()).toEqual([...codes.previews].sort())
     expect(Object.keys(catalogue.guest.reasons).sort()).toEqual([...codes.conflicts].sort())
+    expect(Object.keys(catalogue.settings.reasons).sort()).toEqual([...codes.tokens].sort())
   })
 
   it('has no empty text', () => {

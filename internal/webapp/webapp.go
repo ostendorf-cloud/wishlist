@@ -261,7 +261,7 @@ func Handler(cfg Config) (http.Handler, error) {
 // built file is a plain 404, so the public port never answers /metrics,
 // /healthz or an unknown path with an HTML page (the smoke test pins that).
 // TestSPARoutesCoverTheRouter keeps this list and the router in step.
-var spaRoutes = []string{"/lists", "/wishes", "/login", "/signup", "/s"}
+var spaRoutes = []string{"/lists", "/wishes", "/login", "/signup", "/s", "/settings"}
 
 // isSPARoute compares without regard to case, because the router in
 // web/src/router.ts does: vue-router matches paths case insensitively unless a

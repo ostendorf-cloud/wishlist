@@ -17,6 +17,7 @@ import type {
   GuestPledge,
   GuestWish,
   List,
+  McpTokenInfo,
   OwnerComment,
   Wish,
 } from './api/types'
@@ -77,6 +78,18 @@ export function anOwnerComment(overrides: Partial<OwnerComment> = {}): OwnerComm
   }
 }
 
+export function aMcpToken(overrides: Partial<McpTokenInfo> = {}): McpTokenInfo {
+  return {
+    id: 1,
+    name: 'Laptop',
+    scope: 'read',
+    expires_at: '2099-01-01T00:00:00Z',
+    created_at: '2030-01-01T00:00:00Z',
+    expired: false,
+    ...overrides,
+  }
+}
+
 /** A fake API whose every call is a spy that resolves to a sensible default. */
 export function fakeApi(
   overrides: Partial<OwnerApi> = {},
@@ -99,6 +112,11 @@ export function fakeApi(
     relocateWish: vi.fn().mockResolvedValue(aWish({ list_id: 2 })),
     uploadPicture: vi.fn().mockResolvedValue(aWish({ has_picture: true })),
     deletePicture: vi.fn().mockResolvedValue(undefined),
+    mcpTokens: vi.fn().mockResolvedValue({ tokens: [] }),
+    mintMcpToken: vi
+      .fn()
+      .mockResolvedValue({ secret: 'wl_secret-value', token: aMcpToken({ id: 2, name: 'New' }) }),
+    revokeMcpToken: vi.fn().mockResolvedValue(undefined),
     comments: vi.fn().mockResolvedValue({ comments: [] }),
     reply: vi.fn().mockResolvedValue(anOwnerComment({ id: 99, from_owner: true, reply_to: 1 })),
     previewLink: vi.fn().mockResolvedValue({

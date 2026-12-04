@@ -137,8 +137,12 @@ API token. The decision is in `docs/adr/0002-mcp-server.md`, the guide for the a
   tokens, one per client. A mint revokes none of them, and the 11th is refused with 409 and the
   reason `token_limit`. A token lives 90 days unless the request says otherwise.
 - The database holds the SHA-256 value of the token only.
-- Minting and revoking are API only. The app has no screen for them, a follow-up issue adds one.
-  A signed in owner calls the routes with the session cookie and the CSRF token.
+- The settings page at `/settings`, linked in the header of a signed in owner, lists the tokens
+  and mints and revokes them. A mint offers a lifetime of 30, 90 or 365 days, starting on 90,
+  sent as `expires_in_days`. The secret is shown once with a copy action and is never read
+  again. An expired token still holds a slot until it is revoked, so the page lists it apart
+  and revokes it after a question. A signed in owner calls the routes with the session cookie
+  and the CSRF token.
 - No tool returns a reservation, a pledge, a comment or the name of a guest.
 - A tool checks an item with the same rules as the owner API, so both refuse the same input.
 - Every call writes a row to `mcp_audit` (token, tool, id, outcome, time). It holds no client

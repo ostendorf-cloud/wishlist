@@ -14,6 +14,9 @@ import type {
   ListOverview,
   LinkPreview,
   ListRequest,
+  McpTokenCreated,
+  McpTokenList,
+  McpTokenRequest,
   Wish,
   WishRequest,
 } from './types'
@@ -54,6 +57,16 @@ export interface OwnerApi {
   uploadPicture(id: number, file: Blob): Promise<Wish>
   /** Removes the wish's picture. A wish without one answers the same. */
   deletePicture(id: number): Promise<void>
+  /** The MCP tokens that are not revoked, oldest first. An expired one is in it until revoked. */
+  mcpTokens(): Promise<McpTokenList>
+  /**
+   * Creates a token. The secret is in the answer and nowhere else: the server
+   * keeps its hash only. At the limit of 10 the server answers 409 with the
+   * reason `token_limit`.
+   */
+  mintMcpToken(body: McpTokenRequest): Promise<McpTokenCreated>
+  /** Ends one token at once. A token that is gone or not the owner's answers 404. */
+  revokeMcpToken(id: number): Promise<void>
 }
 
 export const ownerApiKey: InjectionKey<OwnerApi> = Symbol('owner-api')
@@ -83,6 +96,9 @@ export function createOwnerApi(client: ApiClient, upload: Auth['upload']): Owner
     previewLink: (url) => client.post(`${base}/link-preview`, { url }),
     uploadPicture: (id, file) => upload(`${base}/wishes/${id}/picture`, file),
     deletePicture: (id) => client.del(`${base}/wishes/${id}/picture`),
+    mcpTokens: () => client.get(`${base}/mcp-tokens`),
+    mintMcpToken: (body) => client.post(`${base}/mcp-tokens`, body),
+    revokeMcpToken: (id) => client.del(`${base}/mcp-tokens/${id}`),
   }
 }
 
