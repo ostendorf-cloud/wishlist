@@ -10,8 +10,9 @@ to `app.<domain>`. Issue 125. The app itself is described in [wishlist.md](wishl
   visitor signs in.
 - The imprint and the privacy notice ship inside the app bundle and the app binary. A product page
   cannot show them without the app.
-- Public pages and the app share one process. Registration is closed by default, so a visitor who
-  wants to try the product has no path to it.
+- Public pages and the app share one process. Registration is closed by default
+  (`REGISTRATION_OPEN`), so a visitor who wants to try the product has no path to it. The owner
+  concept of 2026-12-03 says local registration is always offered, see "Registration and OIDC".
 - The app runs one replica, because its sessions live in process memory. A public page tied to it
   inherits that limit and every app rollout.
 
@@ -24,15 +25,19 @@ Read from this repository on 2026-12-03.
   redirects. Source: `internal/legal`, `web/src/legal`.
 - The footer of the SPA links the imprint and the privacy notice on every route.
   Source: `web/src/App.vue`.
-- The public origin is `SITE_URL`. Its binary default is `https://my-wishes.de`. The imprint
-  contact is `info@my-wishes.de`. The sitemap origin of the legal pages is the same host.
-  Source: `internal/config/config.go`, `web/src/legal/operator.ts`, `web/src/legal/site.ts`.
+- The public origin is `SITE_URL`. Its binary default is `https://my-wishes.de`. The sitemap
+  origin of the legal pages is the same host. Source: `internal/config/config.go`,
+  `web/src/legal/site.ts`.
+- The operator facts of the imprint, among them the contact `info@my-wishes.de`, are written
+  into the repository in `web/src/legal/operator.ts`. The owner rule is that operator facts come
+  from the govue `operator` package, loaded from `OPERATOR_*` variables.
 - The chart names no real host. `ingress.hosts` and `httpRoute.hostnames` default to
   `wishlist.example.com` or empty. The infrastructure repository was not read.
 - So `my-wishes.de` is the host the code assumes. The owner says the page was never live.
 - `SITE_URL` also builds the OIDC callback and the post logout URL, and names the Umami hostname.
 - The app has no terms. `/terms` and `/agb` do not exist, by design. Source: `AGENTS.md`.
-- Registration is closed by default (`auth.registrationOpen: false`).
+- Registration is closed by default: the binary default of `REGISTRATION_OPEN` and the chart value
+  `auth.registrationOpen` are false. Only docker-compose opens it.
 - Cookies are host only: `__Host-session`, `__Host-login` and `__Host-guest`.
   Share links have the form `/s/<token>` on the app origin.
 
@@ -46,11 +51,13 @@ Read from this repository on 2026-12-03.
 - Every page of the landing and of the app carries a footer. Its legal links are absolute and
   point to the apex.
 - The landing deploys, scales and fails independently of the app. It has its own chart and image.
-- The landing holds no secret, keeps no state and reads no app data.
+- The landing holds no secret, keeps no state and reads no app data. The operator facts are public
+  imprint data, not secrets.
 - A capability on the page is called available only if the code has it. The rest says planned.
   A test fails on a present tense claim without a planned word.
-- The start page has a login button to the app host. A sign up button shows only if registration
-  is open.
+- The start page has a login button to the app host. Whether a sign up button shows follows the
+  `REGISTRATION_OPEN` default of the app, see the open questions. The landing chart holds no
+  second copy of that flag.
 - Light and dark mode with govue's theme and theme switch, in both languages.
 
 ## Non goals
@@ -77,6 +84,10 @@ Read from this repository on 2026-12-03.
   `app.my-wishes.de`.
 - 2026-12-03, owner: the page was never live, so nothing migrates. Old share links
   `/s/<token>` need no redirect, and the host only cookies need no handling.
+- 2026-12-03, owner: local registration is always offered, OIDC logins are linked per account,
+  and OIDC providers come only from environment variables. Wishlist issues 100 and 122 build it.
+- Owner rule, govue concept: operator facts come from the govue `operator` package, loaded from
+  `OPERATOR_*` variables. No site writes them into its repository.
 - 2026-12-03, issue 125: product wording and sections are the owner's decisions.
   They are open questions below.
 
@@ -85,16 +96,30 @@ Read from this repository on 2026-12-03.
 ### Landing
 
 - `landing/` holds the Vue project on govue, with its own `package.json` and `pnpm-lock.yaml`.
-  It shares no code with `web/`. The theme is a copy of `web/src/theme/`, and a test fails on drift.
+  It shares no code with `web/`.
+- The theme comes from one `seeds.json` for both projects. govue's `generate-theme` writes the
+  CSS of `web/` and of `landing/` from it, so no copy exists and no drift test is needed. Each
+  project keeps its own contrast test.
 - `pnpm run build` is `vite build`, then `govue-prerender` and `govue-check-legal`, as in `web/`.
 - Routes: the start page, the imprint and the privacy notice per language, a 404 per language and
   a sitemap. Legal routes, aliases and the `/` redirect come from govue.
 - The server is `cmd/site-frontend`: govue's `frontend` package in prerendered mode. No API.
-- Runtime values are read from `/config.json`, never baked in: the login URL, the sign up URL and
-  whether sign up shows. The build is the same for every environment.
+- Operator facts come from the govue `operator` package. The server calls `operator.Load` on the
+  `OPERATOR_*` variables at startup and `Inject` on the build, so the values reach the imprint and
+  the privacy page as one JSON meta tag. A missing required variable stops the start. The chart
+  passes the variables from its values. The prerendered legal pages carry the placeholder token as
+  the content of the meta tag, and `landing/` writes the script that reads it.
+  `web/src/legal/operator.ts` leaves the repository, and with it the address and the contact.
+- Runtime values come from one mechanism, a meta tag filled by the server at startup, never baked
+  into the build. This is govue's own mechanism, as `operator.Inject` uses it. `Inject` carries
+  the operator JSON only, so the login URL, the app origin and any other value need a generic
+  value tag in govue first. That is a govue issue, and it is step 0 of the rollout. There is no
+  `/config.json`. The build is the same for every environment.
 - The footer is `GovueFooter` with the imprint and the privacy notice. Dark and light mode through
   the theme switch.
-- Page counting through govue `analytics` is an open question.
+- Page counting is configuration only. govue `analytics` runs when `UMAMI_URL` and
+  `UMAMI_WEBSITE_ID` are both set and is off when either is empty. The chart passes both from its
+  values. The privacy text covers both states.
 
 ### Deployment
 
@@ -109,17 +134,31 @@ Read from this repository on 2026-12-03.
 
 ### App changes
 
-- `SITE_URL` becomes the app origin, `https://app.<domain>`. OIDC callback URLs and the Umami
-  hostname follow it. The provider registration changes with it.
+- `SITE_URL` becomes the app origin, `https://app.<domain>`. The OIDC callback URLs and the Umami
+  hostname follow it. The redirect URL changes at every configured provider, not at one. The Umami
+  site of the app needs the new host too.
 - A new setting names the landing origin, `LANDING_URL` in the binary and `config.landingUrl` in
   the chart. The binary refuses a value that is not an origin.
 - `internal/legal` stops serving pages. It keeps the redirects: `language.HandleLegal` with
   `Origin` set to the landing origin. The handler layer tests follow.
 - The SPA drops `web/src/legal` and its prerender step. The texts move to `landing/` and are
-  updated for the landing and the app in one pull request, in German and English.
-- The SPA footer uses `GovueFooter` with `legalOrigin`, filled at runtime from the server.
-  The way the value reaches the SPA is an open question.
-- The app link of the landing is the `/login` route. Registration follows `auth.registrationOpen`.
+  updated for the landing and the app in one pull request, in German and English. What else
+  `operator.ts` holds, such as the storage names, moves with the texts.
+- The SPA footer uses `GovueFooter` with `legalOrigin`, filled at runtime from the server through
+  the same meta tag mechanism as the landing.
+- The app link of the landing is the `/login` route.
+
+### Registration and OIDC
+
+- The owner concept of 2026-12-03 applies: local registration is always offered, OIDC logins are
+  linked per account, and providers load only from environment variables. Issue 122 loads any
+  number of providers and creates an account on first sign in under `REGISTRATION_OPEN`. Issue 100
+  adds the identity list and the link control to the account view.
+- The landing changes none of this. It links to the app and builds no sign in of its own.
+- The landing holds no copy of `REGISTRATION_OPEN`. The sign up button is a question of the
+  default of that flag, see the open questions. A deployment that deviates from the default
+  deviates from the page.
+- Issue 122 waits for govue#352 and govue#353 in a release. The landing does not depend on them.
 
 ### Capabilities and wording
 
@@ -136,9 +175,14 @@ Read from this repository on 2026-12-03.
 
 ### Rollout order
 
+0. Release govue. The `operator` package is on govue main and in no tag. Release PR 345 cuts
+   v0.16.0, which the owner merges. The generic value tag needs its own govue issue and release
+   too. Both govue halves move to the new tag together.
 1. Land the landing, its chart and the image. Nothing routes to it yet.
-2. Route the apex to the landing and `app.<domain>` to the app in the same change.
-3. Switch `SITE_URL`, `LANDING_URL` and the OIDC registration with the app release.
+2. Register the new redirect URL at every configured OIDC provider.
+3. In one change, route the apex to the landing and `app.<domain>` to the app, and switch
+   `SITE_URL` and `LANDING_URL`. The OIDC callback then never points at the apex. If the change
+   must split, the window is accepted, because the page was never live.
 4. Check the redirects and the footer links on the live hosts.
 
 ## Alternatives
@@ -158,7 +202,8 @@ Read from this repository on 2026-12-03.
 ## Open questions
 
 - Are the DNS and the route of both hosts in the infrastructure repository? Recommendation: name it
-  in the issue for that repository, with the OIDC redirect URL change.
+  in the issue for that repository, with the redirect URL change of every OIDC provider and the
+  `OPERATOR_*` values of the landing chart.
 - Terms: the issue lists `/terms` and `/agb`, but wishlist has no terms and sells nothing.
   Recommendation: leave both out, `LegalConfig.Terms` false, so no redirect points at a missing page.
 - Product wording: name, tagline and tone, German formal (Sie) or informal (du).
@@ -167,18 +212,21 @@ Read from this repository on 2026-12-03.
   reservation, guests need no account, pledges and link import, an honest status line, footer.
 - Which optional features the page may name: picture upload, OIDC and MCP depend on the deployment.
   Recommendation: name the picture upload and MCP only after production has them enabled.
-- Sign up button: show it, or login only? Recommendation: login only while registration is closed.
-  Then `site.registrationEnabled` in the landing chart must match `auth.registrationOpen`.
-- Page counting on the landing: Umami through govue `analytics` with its own website id?
-  Recommendation: yes, cookie free, with the privacy text updated. Needs the owner's Umami setup.
-- How `LANDING_URL` reaches the SPA: a meta tag filled at startup, a `/config.json`, or relative
-  links. Recommendation: a meta tag filled by the server, so the build stays environment free.
-  A govue helper for it is a govue issue first.
+- Default of `REGISTRATION_OPEN`: the owner concept says local registration is always offered, and
+  the default is false today. Issue 100 puts a change of the default out of scope. Does the default
+  become true? Recommendation: decide it before the page text. If true, the start page always
+  shows a sign up button. If false, it shows login only. Either way the landing chart holds no flag.
+- Umami on the landing: its own website id, set through `UMAMI_URL` and `UMAMI_WEBSITE_ID`, or off
+  while empty? Recommendation: its own id, cookie free, with the privacy text covering both states.
+  Needs the owner's Umami setup, and the Umami site of the app needs the new host.
+- The generic value tag in govue (see "Landing"): the govue issue is filed first. Its name and
+  shape are for that issue.
 - `SITE_URL` default today is `https://my-wishes.de`, which would be the landing. Recommendation:
   default to the app origin and refuse a start without `LANDING_URL`. Breaking for installs that
   rely on the default.
-- Imprint contact `info@my-wishes.de` and the operator facts stay as they are? The owner reviews
-  both texts again for the landing before they go live.
+- Imprint contact `info@my-wishes.de` and the other operator facts: the values move to the
+  `OPERATOR_*` variables of the landing chart. Do they stay as they are? The owner reviews both
+  texts again for the landing before they go live.
 - Logo and preview images for the page. Recommendation: none at first, a wordmark only.
 
 ## Related decisions
