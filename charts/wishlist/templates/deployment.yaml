@@ -143,6 +143,49 @@ spec:
             - name: TRUSTED_PROXIES
               value: {{ join "," . | quote }}
             {{- end }}
+            {{/*
+            The operator of the site, for the imprint and the privacy page. The five
+            first are required: the service refuses to start without them, and this
+            says so at render time. The others are left out when empty.
+            */}}
+            - name: OPERATOR_NAME
+              value: {{ required "operator.name is required: the imprint names the operator" .Values.operator.name | quote }}
+            - name: OPERATOR_STREET
+              value: {{ required "operator.street is required: the imprint names the postal address" .Values.operator.street | quote }}
+            - name: OPERATOR_POSTAL_CODE
+              value: {{ required "operator.postalCode is required: the imprint names the postal address" .Values.operator.postalCode | quote }}
+            - name: OPERATOR_CITY
+              value: {{ required "operator.city is required: the imprint names the postal address" .Values.operator.city | quote }}
+            - name: OPERATOR_EMAIL
+              value: {{ required "operator.email is required: the imprint names a way to get in touch" .Values.operator.email | quote }}
+            {{- with .Values.operator.country }}
+            - name: OPERATOR_COUNTRY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.phone }}
+            - name: OPERATOR_PHONE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.representative }}
+            - name: OPERATOR_REPRESENTATIVE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.register }}
+            - name: OPERATOR_REGISTER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.vatId }}
+            - name: OPERATOR_VAT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.contentResponsible }}
+            - name: OPERATOR_CONTENT_RESPONSIBLE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.operator.dataProtection }}
+            - name: OPERATOR_DATA_PROTECTION
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.config.siteUrl }}
             - name: SITE_URL
               value: {{ . | quote }}

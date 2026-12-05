@@ -32,7 +32,7 @@ func mcpDeps(withMCP bool) handlerDeps {
 	d := handlerDeps{
 		owners:   ownertest.New(),
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{RegistrationOpen: true},
+		cfg:      config.Config{RegistrationOpen: true, Operator: testOperator},
 	}
 	if withMCP {
 		d.mcpOwner = noOwner{}

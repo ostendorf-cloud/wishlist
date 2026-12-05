@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { screen, within } from '@testing-library/vue'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { routes } from '../router'
-import { fakeApi, renderApp } from '../testing'
+import { fakeApi, installOperator, operatorFixture, renderApp } from '../testing'
 import { legalRouteRecords, pages } from './site'
 
 const paths = ['/de/imprint', '/en/imprint', '/de/privacy', '/en/privacy']
 
 describe('legal pages', () => {
+  beforeEach(() => {
+    installOperator()
+  })
+
   it('has the four canonical routes and no terms route', () => {
     expect(legalRouteRecords.map((r) => r.path).sort()).toEqual([...paths].sort())
     expect(pages).not.toHaveProperty('terms')
@@ -37,20 +41,20 @@ describe('legal pages', () => {
     const main = within(await screen.findByRole('main'))
 
     // The address stands twice: under the imprint heading and under the MStV heading.
-    expect(main.getAllByText(/Simon Ostendorf/)).toHaveLength(2)
-    expect(main.getAllByText(/Frankenstr\. 8/)).toHaveLength(2)
-    expect(main.getAllByText(/52070 Aachen/)).toHaveLength(2)
+    expect(main.getAllByText(/Erika Mustermann/)).toHaveLength(2)
+    expect(main.getAllByText(/Musterstr\. 12/)).toHaveLength(2)
+    expect(main.getAllByText(/12345 Musterstadt/)).toHaveLength(2)
     expect(main.getByRole('heading', { name: contact })).toBeVisible()
     expect(main.getByRole('heading', { name: vat })).toBeVisible()
-    expect(main.getByRole('link', { name: '+49 1573 0971784' })).toHaveAttribute(
+    expect(main.getByRole('link', { name: operatorFixture.phone })).toHaveAttribute(
       'href',
-      'tel:+4915730971784',
+      'tel:+49301234567',
     )
-    expect(main.getByRole('link', { name: 'info@my-wishes.de' })).toHaveAttribute(
+    expect(main.getByRole('link', { name: operatorFixture.email })).toHaveAttribute(
       'href',
-      'mailto:info@my-wishes.de',
+      `mailto:${operatorFixture.email}`,
     )
-    expect(main.getByText(/DE362164357/)).toBeVisible()
+    expect(main.getByText(/DE123456789/)).toBeVisible()
   })
 
   it.each(paths)('has no dispute resolution section on %s', async (path) => {
@@ -68,7 +72,7 @@ describe('legal pages', () => {
 
     // Guests exist since the share link: the page names their cookie.
     expect(text).toMatch(/__Host-guest/)
-    expect(text).toMatch(/info@my-wishes\.de/)
+    expect(text).toContain(operatorFixture.email)
     expect(text).toMatch(/IP/)
   })
 

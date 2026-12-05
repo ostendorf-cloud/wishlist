@@ -2,7 +2,13 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { OPERATOR, STORAGE } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import OperatorUnavailable from './OperatorUnavailable.vue'
+import { readOperator, STORAGE } from './operator'
+
+// Read once when the page is set up. The prerender has no document and gets undefined.
+const operator = readOperator()
 </script>
 
 <template>
@@ -143,21 +149,12 @@ import { OPERATOR, STORAGE } from './operator'
           Note on the responsible party
         </h3>
         <p>The party responsible for data processing on this website is:</p>
-        <p>
-          {{ OPERATOR.name }}<br />
-          {{ OPERATOR.street }}<br />
-          {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-        </p>
-        <p>
-          Phone:
-          <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-            OPERATOR.phone
-          }}</a><br />
-          Email:
-          <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-            OPERATOR.email
-          }}</a>
-        </p>
+        <OperatorUnavailable v-if="!operator" locale="en" />
+        <template v-else>
+          <OperatorAddress :operator="operator" />
+          <OperatorContact :operator="operator" locale="en" />
+          <p v-if="operator.dataProtection">Data protection: {{ operator.dataProtection }}</p>
+        </template>
         <p>
           The responsible party is the natural or legal person who, alone or jointly with others,
           decides on the purposes and means of the processing of personal data (for example names,

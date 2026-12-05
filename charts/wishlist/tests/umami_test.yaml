@@ -1,6 +1,8 @@
 suite: page view counting through Umami
 templates:
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: sets none of the counting variables by default
     asserts:

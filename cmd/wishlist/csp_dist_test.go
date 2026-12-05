@@ -292,7 +292,7 @@ func TestTheEmbeddedSPAIsServedWithThePolicy(t *testing.T) {
 	handler, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 		owners:   ownertest.New(),
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{},
+		cfg:      config.Config{Operator: testOperator},
 	})
 	if err != nil {
 		t.Fatal(err)

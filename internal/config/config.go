@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/envconf"
 	"github.com/ostendorf-cloud/govue/logging"
+	"github.com/ostendorf-cloud/govue/operator"
 
 	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 )
@@ -60,6 +61,10 @@ type Config struct {
 	// OBJECT_STORE_ENDPOINT is set, and then every other OBJECT_STORE_ variable
 	// is required.
 	ObjectStore ObjectStore
+	// Operator is the person the imprint names and the controller the privacy
+	// page names. The deployment supplies it through the OPERATOR_ variables,
+	// and Load refuses to start without the five required ones.
+	Operator operator.Operator
 }
 
 // OIDC is the identity provider of the second way in.
@@ -459,6 +464,15 @@ func Load(getenv func(string) string) (Config, error) {
 	var storeProblems []error
 	cfg.ObjectStore, storeProblems = loadObjectStore(l)
 	problems = append(problems, storeProblems...)
+
+	// The operator's facts are the imprint and the privacy page. They come from
+	// the deployment, so no operator is ever written into this repository. The
+	// error names each variable and the rule it broke and never a value.
+	op, err := operator.Load(getenv)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	cfg.Operator = op
 
 	// A session cookie over plain http travels in the clear, so it is opt in
 	// twice. The first variable turns it on. It is then honoured only when the

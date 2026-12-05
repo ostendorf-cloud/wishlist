@@ -2,6 +2,8 @@ suite: NetworkPolicy
 templates:
   - templates/networkpolicy.yaml
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: renders by default, named after the release and selecting only the pods of the release
     template: templates/networkpolicy.yaml

@@ -1,6 +1,8 @@
 suite: database configuration
 templates:
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: passes the connection settings as environment variables
     asserts:

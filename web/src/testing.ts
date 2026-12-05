@@ -23,8 +23,43 @@ import type {
 } from './api/types'
 import App from './App.vue'
 import { createAppI18n } from './i18n'
+import { OPERATOR_META, type Operator } from './legal/operator'
 import { localeOfPath } from './legal/site'
 import { createTestRouter } from './router'
+
+/** An operator with the optional facts a test reads set, in the shape of a real deployment. */
+export const operatorFixture: Operator & Required<Pick<Operator, 'phone' | 'vatId' | 'country'>> = {
+  name: 'Erika Mustermann',
+  street: 'Musterstr. 12',
+  postalCode: '12345',
+  city: 'Musterstadt',
+  country: 'Germany',
+  email: 'kontakt@example.invalid',
+  phone: '+49 30 1234567',
+  vatId: 'DE123456789',
+}
+
+export function anOperator(overrides: Partial<Operator> = {}): Operator {
+  return { ...operatorFixture, ...overrides }
+}
+
+/**
+ * Puts the operator into the head the way the server does when it starts: as JSON in the content
+ * of the meta tag. A string is written as it is, so a test can plant a broken value. Nothing
+ * removes the tag after a test, so a test that needs none calls removeOperator.
+ */
+export function installOperator(operator: Operator | string = operatorFixture): void {
+  removeOperator()
+  const meta = document.createElement('meta')
+  meta.setAttribute('name', OPERATOR_META)
+  meta.setAttribute('content', typeof operator === 'string' ? operator : JSON.stringify(operator))
+  document.head.appendChild(meta)
+}
+
+/** Takes the operator meta tag out of the head, as in a page the server never served. */
+export function removeOperator(): void {
+  document.head.querySelector(`meta[name="${OPERATOR_META}"]`)?.remove()
+}
 
 export function aList(overrides: Partial<List> = {}): List {
   return {

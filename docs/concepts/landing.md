@@ -28,9 +28,9 @@ Read from this repository on 2026-12-03.
 - The public origin is `SITE_URL`. Its binary default is `https://my-wishes.de`. The sitemap
   origin of the legal pages is the same host. Source: `internal/config/config.go`,
   `web/src/legal/site.ts`.
-- The operator facts of the imprint, among them the contact `info@my-wishes.de`, are written
-  into the repository in `web/src/legal/operator.ts`. The owner rule is that operator facts come
-  from the govue `operator` package, loaded from `OPERATOR_*` variables.
+- The operator facts of the imprint come from the deployment through the `OPERATOR_*`
+  variables (govue's `operator` package) and the chart values `operator.*`. No fact is written
+  into the repository.
 - The chart names no real host. `ingress.hosts` and `httpRoute.hostnames` default to
   `wishlist.example.com` or empty. The infrastructure repository was not read.
 - So `my-wishes.de` is the host the code assumes. The owner says the page was never live.
@@ -224,9 +224,9 @@ Read from this repository on 2026-12-03.
 - `SITE_URL` default today is `https://my-wishes.de`, which would be the landing. Recommendation:
   default to the app origin and refuse a start without `LANDING_URL`. Breaking for installs that
   rely on the default.
-- Imprint contact `info@my-wishes.de` and the other operator facts: the values move to the
-  `OPERATOR_*` variables of the landing chart. Do they stay as they are? The owner reviews both
-  texts again for the landing before they go live.
+- Imprint contact and the other operator facts: the values move to the `OPERATOR_*` variables
+  of the landing chart. Do they stay as they are? The owner reviews both texts again for the
+  landing before they go live.
 - Logo and preview images for the page. Recommendation: none at first, a wordmark only.
 
 ## Related decisions

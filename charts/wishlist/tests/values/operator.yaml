@@ -1,0 +1,9 @@
+# Fixture operator for the chart's own checks (helm lint, kubeconform, the
+# helm-unittest suites and the must-fail renders in the Taskfile). Not a real
+# operator: the chart ships none, and a deployment sets its own values.
+operator:
+  name: Example Operator
+  street: Example Street 1
+  postalCode: "12345"
+  city: Example City
+  email: operator@example.invalid

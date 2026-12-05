@@ -164,7 +164,7 @@ type rig struct {
 // and the limits given by the caller.
 func newRig(t *testing.T, backend accounts.Backend, open bool, tune func(*auth.Config)) rig {
 	t.Helper()
-	return newRigWith(t, backend, config.Config{RegistrationOpen: open, AllowPlainHTTP: true}, tune)
+	return newRigWith(t, backend, config.Config{RegistrationOpen: open, AllowPlainHTTP: true, Operator: testOperator}, tune)
 }
 
 // newRigWith is newRig with the whole config, for a test that turns the
@@ -309,7 +309,7 @@ func TestSignInEndToEndOnPostgreSQL(t *testing.T) {
 	h, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 		owners:   core.Owners(),
 		accounts: accounts.New(core.Accounts()),
-		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true},
+		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true, Operator: testOperator},
 		tune: func(cfg *auth.Config) {
 			cfg.Now = c.Now
 			cfg.ClientBurst, cfg.LoginBurst, cfg.CeilingBurst = 1000, 1000, 1000
@@ -655,7 +655,7 @@ func TestTheSessionCookieHasTheHostAttributes(t *testing.T) {
 	h, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 		owners:   ownertest.New(),
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{RegistrationOpen: true},
+		cfg:      config.Config{RegistrationOpen: true, Operator: testOperator},
 		tune:     func(cfg *auth.Config) { cfg.Now = c.Now },
 	})
 	if err != nil {
@@ -703,7 +703,7 @@ func TestTheSecurityChecksNoticeAWeakenedWiring(t *testing.T) {
 		cfg, err := webappConfig(slog.New(slog.DiscardHandler), handlerDeps{
 			owners:   ownertest.New(),
 			accounts: accounts.New(newFakeBackend()),
-			cfg:      config.Config{RegistrationOpen: open, AllowPlainHTTP: true},
+			cfg:      config.Config{RegistrationOpen: open, AllowPlainHTTP: true, Operator: testOperator},
 			tune: func(a *auth.Config) {
 				a.Now = c.Now
 				a.ClientBurst, a.LoginBurst, a.CeilingBurst = 1000, 1000, 1000
@@ -756,7 +756,7 @@ func TestTheSecurityChecksNoticeAWeakenedWiring(t *testing.T) {
 		h, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 			owners:   ownertest.New(),
 			accounts: accounts.New(newFakeBackend()),
-			cfg:      config.Config{RegistrationOpen: false, AllowPlainHTTP: true},
+			cfg:      config.Config{RegistrationOpen: false, AllowPlainHTTP: true, Operator: testOperator},
 			tune: func(a *auth.Config) {
 				a.Now = c.Now
 				a.RegistrationOpen = true

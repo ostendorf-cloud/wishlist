@@ -7,7 +7,7 @@ import { files } from '../prerender'
 
 const template = `<!doctype html>
 <html lang="en" data-theme="wishlist">
-  <head><meta charset="UTF-8" /><title>wishlist</title><!--app-head--></head>
+  <head><meta charset="UTF-8" /><title>wishlist</title><meta name="wishlist-operator" content="__WISHLIST_OPERATOR__" /><!--app-head--></head>
   <body><div id="app"><!--app-html--></div></body>
 </html>`
 
@@ -52,6 +52,17 @@ describe('prerender of the legal pages', () => {
       'Imprint | Wishlist',
       'Privacy policy | Wishlist',
     ])
+  })
+
+  it('keeps the operator placeholder for the server and writes no operator fact', async () => {
+    const out = (await files(template)).filter((f) => f.path.endsWith('.html'))
+
+    for (const file of out) {
+      // The server swaps the placeholder at start. The page carries no name before that.
+      expect(file.content).toContain('content="__WISHLIST_OPERATOR__"')
+      expect(file.content).toMatch(/JavaScript/)
+      expect(file.content).not.toMatch(/mailto:/)
+    }
   })
 
   it('lists the four pages in the sitemap on one origin', async () => {

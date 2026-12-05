@@ -53,7 +53,7 @@ func TestAGuestSeesThePictureAndTheViewLeavesNoTraceInTheLog(t *testing.T) {
 		guests:   &sharedLists{owners: fake},
 		pictures: objects,
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true},
+		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true, Operator: testOperator},
 		tune: func(cfg *auth.Config) {
 			cfg.Now = c.Now
 			cfg.ClientBurst, cfg.LoginBurst, cfg.CeilingBurst = 1000, 1000, 1000
