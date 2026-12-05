@@ -126,7 +126,7 @@ func TestEmbeddedDistBuildsAWorkingHandler(t *testing.T) {
 	handler, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 		owners:   ownertest.New(),
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{RegistrationOpen: true},
+		cfg:      config.Config{RegistrationOpen: true, Operator: testOperator},
 	})
 	if err != nil {
 		t.Fatalf("buildHandler() error = %v", err)

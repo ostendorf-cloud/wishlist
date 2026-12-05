@@ -293,7 +293,7 @@ func guestRig(t *testing.T) rig {
 		owners:   fake,
 		guests:   &sharedLists{owners: fake},
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true},
+		cfg:      config.Config{RegistrationOpen: true, AllowPlainHTTP: true, Operator: testOperator},
 		tune: func(cfg *auth.Config) {
 			cfg.Now = c.Now
 			cfg.ClientBurst, cfg.LoginBurst, cfg.CeilingBurst = 1000, 1000, 1000
@@ -436,7 +436,7 @@ func TestWithoutAGuestStoreNoGuestRouteIsMounted(t *testing.T) {
 	h, err := buildHandler(slog.New(slog.DiscardHandler), handlerDeps{
 		owners:   ownertest.New(),
 		accounts: accounts.New(newFakeBackend()),
-		cfg:      config.Config{AllowPlainHTTP: true},
+		cfg:      config.Config{AllowPlainHTTP: true, Operator: testOperator},
 	})
 	if err != nil {
 		t.Fatal(err)

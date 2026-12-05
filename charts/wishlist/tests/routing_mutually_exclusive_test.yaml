@@ -12,6 +12,8 @@ set:
     parentRefs:
       name: shared-gateway
       namespace: gateway-system
+values:
+  - values/operator.yaml
 tests:
   - it: fails the render when both ingress and httpRoute are enabled
     asserts:

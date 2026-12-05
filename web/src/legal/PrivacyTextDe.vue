@@ -2,7 +2,13 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { OPERATOR, STORAGE } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import OperatorUnavailable from './OperatorUnavailable.vue'
+import { readOperator, STORAGE } from './operator'
+
+// Read once when the page is set up. The prerender has no document and gets undefined.
+const operator = readOperator()
 </script>
 
 <template>
@@ -146,21 +152,12 @@ import { OPERATOR, STORAGE } from './operator'
           Hinweis zur verantwortlichen Stelle
         </h3>
         <p>Die verantwortliche Stelle für die Datenverarbeitung auf dieser Website ist:</p>
-        <p>
-          {{ OPERATOR.name }}<br />
-          {{ OPERATOR.street }}<br />
-          {{ OPERATOR.postalCode }} {{ OPERATOR.city }}
-        </p>
-        <p>
-          Telefon:
-          <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-            OPERATOR.phone
-          }}</a><br />
-          E-Mail:
-          <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-            OPERATOR.email
-          }}</a>
-        </p>
+        <OperatorUnavailable v-if="!operator" locale="de" />
+        <template v-else>
+          <OperatorAddress :operator="operator" />
+          <OperatorContact :operator="operator" locale="de" />
+          <p v-if="operator.dataProtection">Datenschutz: {{ operator.dataProtection }}</p>
+        </template>
         <p>
           Verantwortliche Stelle ist die natürliche oder juristische Person, die allein oder
           gemeinsam mit anderen über die Zwecke und Mittel der Verarbeitung von personenbezogenen

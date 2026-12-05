@@ -5,6 +5,8 @@ templates:
   - templates/serviceaccount.yaml
   - templates/ingress.yaml
   - templates/httproute.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: renders exactly one replica by default
     template: templates/deployment.yaml

@@ -2,13 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { render } from '@testing-library/vue'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
+import { anOperator, installOperator, operatorFixture, removeOperator } from '../testing'
 import ImprintTextDe from './ImprintTextDe.vue'
 import ImprintTextEn from './ImprintTextEn.vue'
-import { OPERATOR, STORAGE } from './operator'
+import { STORAGE } from './operator'
 import PrivacyTextDe from './PrivacyTextDe.vue'
 import PrivacyTextEn from './PrivacyTextEn.vue'
+
+// The operator the server would have written into the page.
+const OPERATOR = operatorFixture
+
+beforeEach(() => {
+  installOperator(OPERATOR)
+})
 
 // The texts follow the ostendorf.tech texts, adapted to what this site does. These tests pin the
 // structure and the claims the adaptation rests on, so a later edit cannot drop a section or
@@ -56,6 +64,44 @@ describe('the imprint', () => {
       OPERATOR.vatId,
     ]) {
       expect(text).toContain(fact)
+    }
+  })
+
+  it.each(locales)('leaves out an optional fact the deployment does not set in %s', (locale) => {
+    installOperator(anOperator({ phone: undefined, vatId: undefined, country: undefined }))
+    const text = textOf('imprint', locale)
+
+    expect(text).toContain(OPERATOR.email)
+    expect(text).not.toContain(OPERATOR.phone)
+    expect(text).not.toMatch(/DE123456789|Umsatzsteuer-ID|VAT ID|Germany/)
+  })
+
+  it.each(locales)('names the content responsible when the deployment sets one in %s', (locale) => {
+    installOperator(
+      anOperator({ contentResponsible: 'Max Beispiel, Beispielweg 1, 54321 Beispiel' }),
+    )
+
+    expect(textOf('imprint', locale)).toContain('Max Beispiel, Beispielweg 1, 54321 Beispiel')
+  })
+
+  it.each([
+    ['no tag', undefined],
+    ['the placeholder the server has not replaced', '__WISHLIST_OPERATOR__'],
+    ['a broken value', '{"name":'],
+    ['a value without a required field', JSON.stringify({ ...OPERATOR, email: '' })],
+  ] as const)('says the details are not available for %s, in both pages', (_name, content) => {
+    if (content === undefined) {
+      removeOperator()
+    } else {
+      installOperator(content)
+    }
+
+    for (const page of ['imprint', 'privacy'] as const) {
+      for (const locale of locales) {
+        const text = textOf(page, locale)
+        expect(text).not.toContain(OPERATOR.name)
+        expect(text).toMatch(/JavaScript/)
+      }
     }
   })
 

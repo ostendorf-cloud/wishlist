@@ -46,6 +46,11 @@ docker run \
   --env DB_USER=wishlist \
   --env DB_PASSWORD=smoke-dummy-password-not-real \
   --env DB_SSLMODE=disable \
+  --env OPERATOR_NAME="Example Operator" \
+  --env OPERATOR_STREET="Example Street 1" \
+  --env OPERATOR_POSTAL_CODE=12345 \
+  --env OPERATOR_CITY="Example City" \
+  --env OPERATOR_EMAIL=operator@example.invalid \
   --publish "127.0.0.1:8080:8080" \
   --publish "127.0.0.1:8081:8081" \
   "$image" >/dev/null

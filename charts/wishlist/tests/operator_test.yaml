@@ -1,0 +1,126 @@
+suite: operator facts of the site
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: fails the render when no operator is set
+    asserts:
+      - failedTemplate:
+          errorPattern: operator.name is required
+
+  - it: fails the render for each required value on its own
+    values:
+      - values/operator.yaml
+    set:
+      operator:
+        city: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: operator.city is required
+
+  - it: fails the render without the email
+    values:
+      - values/operator.yaml
+    set:
+      operator:
+        email: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: operator.email is required
+
+  - it: wires the five required values as plain environment values
+    values:
+      - values/operator.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_NAME
+            value: Example Operator
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_STREET
+            value: Example Street 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_POSTAL_CODE
+            value: "12345"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_CITY
+            value: Example City
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_EMAIL
+            value: operator@example.invalid
+
+  - it: leaves the optional values out when they are empty
+    values:
+      - values/operator.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_COUNTRY")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_PHONE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_REPRESENTATIVE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_REGISTER")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_VAT_ID")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_CONTENT_RESPONSIBLE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "OPERATOR_DATA_PROTECTION")]
+
+  - it: wires the optional values when they are set
+    values:
+      - values/operator.yaml
+    set:
+      operator:
+        country: Germany
+        phone: "+49 30 1234567"
+        representative: Erika Mustermann
+        register: HRB 12345, Amtsgericht Musterstadt
+        vatId: DE123456789
+        contentResponsible: Erika Mustermann, Example Street 1, 12345 Example City
+        dataProtection: privacy@example.invalid
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_COUNTRY
+            value: Germany
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_PHONE
+            value: "+49 30 1234567"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_REPRESENTATIVE
+            value: Erika Mustermann
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_REGISTER
+            value: HRB 12345, Amtsgericht Musterstadt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_VAT_ID
+            value: DE123456789
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_CONTENT_RESPONSIBLE
+            value: Erika Mustermann, Example Street 1, 12345 Example City
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_DATA_PROTECTION
+            value: privacy@example.invalid

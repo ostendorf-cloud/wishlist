@@ -94,13 +94,13 @@ tasks:
     desc: Helm chart lint
     deps: [helm:deps]
     cmds:
-      - helm lint charts/wishlist
+      - helm lint charts/wishlist -f charts/wishlist/tests/values/operator.yaml
 
   validate:kubeconform:
     desc: Schema validation of the rendered Helm chart
     deps: [helm:deps]
     cmds:
-      - helm template charts/wishlist | kubeconform -strict -summary
+      - helm template charts/wishlist -f charts/wishlist/tests/values/operator.yaml | kubeconform -strict -summary
 
   # helm-unittest is a Helm plugin, and helm only finds a plugin inside HELM_PLUGINS.
   # The mise entry's postinstall copies it into helm's own plugin directory, but that
@@ -121,6 +121,8 @@ tasks:
     deps: [helm:plugins, helm:deps]
     env:
       HELM_PLUGINS: .task/helm-plugins
+      # The fixture operator: the chart refuses to render without one.
+      OPERATOR_VALUES: charts/wishlist/tests/values/operator.yaml
     cmds:
       - helm unittest charts/wishlist
       # The schema refuses replicaCount above 1 before any template runs, and
@@ -129,14 +131,37 @@ tasks:
       # skips the schema.
       - helm unittest --skip-schema-validation -f 'tests-skip-schema/*_test.yaml' charts/wishlist
       - |
-        if helm template charts/wishlist --set replicaCount=2 >/dev/null 2>&1; then
+        if helm template charts/wishlist -f "$OPERATOR_VALUES" --set replicaCount=2 >/dev/null 2>&1; then
           echo "values.schema.json lets replicaCount 2 through" >&2
           exit 1
         fi
       # A typo under config must fail, not be ignored silently.
       - |
-        if helm template charts/wishlist --set config.siteurl=https://wishes.example.com >/dev/null 2>&1; then
+        if helm template charts/wishlist -f "$OPERATOR_VALUES" --set config.siteurl=https://wishes.example.com >/dev/null 2>&1; then
           echo "values.schema.json lets the typo config.siteurl through" >&2
+          exit 1
+        fi
+      # The operator is required: the render fails without the values, and for
+      # each of the five alone. The message names the value, so a failure for
+      # another reason does not pass this check.
+      - |
+        for key in name street postalCode city email; do
+          out=$(helm template charts/wishlist -f "$OPERATOR_VALUES" --set "operator.${key}=" 2>&1) && {
+            echo "the chart renders without operator.${key}" >&2
+            exit 1
+          }
+          case "$out" in
+            *"operator.${key} is required"*) ;;
+            *)
+              echo "the render without operator.${key} fails for another reason: $out" >&2
+              exit 1
+              ;;
+          esac
+        done
+      # A typo under operator must fail, not be ignored silently.
+      - |
+        if helm template charts/wishlist -f "$OPERATOR_VALUES" --set operator.vatid=DE123456789 >/dev/null 2>&1; then
+          echo "values.schema.json lets the typo operator.vatid through" >&2
           exit 1
         fi
 

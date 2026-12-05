@@ -2,7 +2,13 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
-import { OPERATOR } from './operator'
+import OperatorAddress from './OperatorAddress.vue'
+import OperatorContact from './OperatorContact.vue'
+import OperatorUnavailable from './OperatorUnavailable.vue'
+import { readOperator } from './operator'
+
+// Read once when the page is set up. The prerender has no document and gets undefined.
+const operator = readOperator()
 </script>
 
 <template>
@@ -14,42 +20,31 @@ import { OPERATOR } from './operator'
       >
     </p>
 
-    <section class="flex flex-col gap-3">
-      <p>
-        {{ OPERATOR.name }}<br />
-        {{ OPERATOR.street }}<br />
-        {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-      </p>
-    </section>
+    <OperatorUnavailable v-if="!operator" locale="en" />
+    <template v-else>
+      <section class="flex flex-col gap-3">
+        <OperatorAddress :operator="operator" />
+        <p v-if="operator.representative">Represented by: {{ operator.representative }}</p>
+        <p v-if="operator.register">Register entry: {{ operator.register }}</p>
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">Contact</h2>
-      <p>
-        Phone:
-        <a class="text-accent-text hover:underline" :href="OPERATOR.phoneHref">{{
-          OPERATOR.phone
-        }}</a><br />
-        Email:
-        <a class="text-accent-text hover:underline" :href="`mailto:${OPERATOR.email}`">{{
-          OPERATOR.email
-        }}</a>
-      </p>
-    </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">Contact</h2>
+        <OperatorContact :operator="operator" locale="en" />
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">VAT ID</h2>
-      <p>VAT identification number per Section 27a of the German VAT Act: {{ OPERATOR.vatId }}</p>
-    </section>
+      <section v-if="operator.vatId" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">VAT ID</h2>
+        <p>VAT identification number per Section 27a of the German VAT Act: {{ operator.vatId }}</p>
+      </section>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="text-xl font-semibold text-text">
-        Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
-      </h2>
-      <p>
-        {{ OPERATOR.name }}<br />
-        {{ OPERATOR.street }}<br />
-        {{ OPERATOR.postalCode }} {{ OPERATOR.city }}, {{ OPERATOR.country }}
-      </p>
-    </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold text-text">
+          Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
+        </h2>
+        <p v-if="operator.contentResponsible">{{ operator.contentResponsible }}</p>
+        <OperatorAddress v-else :operator="operator" />
+      </section>
+    </template>
   </div>
 </template>

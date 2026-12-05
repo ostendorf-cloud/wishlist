@@ -1,6 +1,8 @@
 suite: trusted proxies schema
 templates:
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: refuses an IPv4 range with the prefix length 0
     set:

@@ -37,6 +37,12 @@ func validEnv() map[string]string {
 		"DB_NAME":     "wishlist",
 		"DB_USER":     "wishlist",
 		"DB_PASSWORD": dummyPassword,
+
+		"OPERATOR_NAME":        "Example Operator",
+		"OPERATOR_STREET":      "Example Street 1",
+		"OPERATOR_POSTAL_CODE": "12345",
+		"OPERATOR_CITY":        "Example City",
+		"OPERATOR_EMAIL":       "operator@example.invalid",
 	}
 }
 

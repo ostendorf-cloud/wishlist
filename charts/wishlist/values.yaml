@@ -57,6 +57,35 @@ config:
     url: ""
     websiteId: ""
 
+# Who runs this site. The imprint and the privacy page show these facts, and the
+# service reads them from the environment at start. The chart holds no real
+# operator: set the five required values per deployment, the render fails while
+# one is empty. A value is at most 300 characters, trimmed, without control
+# characters, and not a fill in marker such as "TODO" or "[Name]".
+operator:
+  # Required.
+  name: ""
+  street: ""
+  postalCode: ""
+  city: ""
+  # Required. A plain address, shown as a mailto link.
+  email: ""
+  # Optional, left out of the pages when empty.
+  country: ""
+  # Shown as a tel link, for example "+49 30 1234567".
+  phone: ""
+  # For a legal entity: the person who represents it.
+  representative: ""
+  # For a registered operator: the register and its number.
+  register: ""
+  # The VAT identification number. Its section appears only when set.
+  vatId: ""
+  # The person responsible for the content under section 18 MStV. The postal
+  # address is shown when empty.
+  contentResponsible: ""
+  # The contact for data protection questions. Shown on the privacy page.
+  dataProtection: ""
+
 image:
   repository: ghcr.io/ostendorf-cloud/wishlist
   # Defaults to .Chart.AppVersion when left empty.

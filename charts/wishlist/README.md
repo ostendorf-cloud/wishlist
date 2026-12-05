@@ -229,6 +229,8 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the port `admin` and the path `/metrics`. Needs the CRD of the Prometheus Operator. Does not change the `NetworkPolicy`, which admits the scraper in any case. See "Health, readiness and metrics" above | `false` |
 | `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out | `""` |
 | `metrics.serviceMonitor.labels` | Extra labels on the `ServiceMonitor`, for example the label the Prometheus selects monitors by | `{}` |
+| `operator.name`, `operator.street`, `operator.postalCode`, `operator.city`, `operator.email` | The operator of the site (`OPERATOR_*`), shown on the imprint and the privacy page. Required: the render fails while one is empty | `""` |
+| `operator.country`, `operator.phone`, `operator.representative`, `operator.register`, `operator.vatId`, `operator.contentResponsible`, `operator.dataProtection` | Optional facts of the operator. Each is left out of the pages and of the environment when empty | `""` |
 | `auth.oidc.issuer` | OIDC issuer URL (`OIDC_ISSUER`). Set together with the next two, or none. Needs `config.siteUrl` | `""` |
 | `auth.oidc.clientId` | OIDC client id (`OIDC_CLIENT_ID`). Not a secret | `""` |
 | `auth.oidc.existingSecret.name` | Secret holding the client secret. Mounted as a file, read through `OIDC_CLIENT_SECRET_FILE` | `""` |

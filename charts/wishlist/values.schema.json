@@ -4,6 +4,10 @@
   "type": "object",
   "required": ["image", "service"],
   "definitions": {
+    "operatorValue": {
+      "type": "string",
+      "maxLength": 300
+    },
     "peer": {
       "type": "object",
       "minProperties": 1,
@@ -107,6 +111,25 @@
             }
           }
         }
+      }
+    },
+    "operator": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who runs the site, for the imprint and the privacy page. name, street, postalCode, city and email are required, and templates/deployment.yaml fails the render while one is empty. The schema does not require them, because the chart default is empty and a schema failure would say less than the template message.",
+      "properties": {
+        "name": { "$ref": "#/definitions/operatorValue" },
+        "street": { "$ref": "#/definitions/operatorValue" },
+        "postalCode": { "$ref": "#/definitions/operatorValue" },
+        "city": { "$ref": "#/definitions/operatorValue" },
+        "email": { "$ref": "#/definitions/operatorValue" },
+        "country": { "$ref": "#/definitions/operatorValue" },
+        "phone": { "$ref": "#/definitions/operatorValue" },
+        "representative": { "$ref": "#/definitions/operatorValue" },
+        "register": { "$ref": "#/definitions/operatorValue" },
+        "vatId": { "$ref": "#/definitions/operatorValue" },
+        "contentResponsible": { "$ref": "#/definitions/operatorValue" },
+        "dataProtection": { "$ref": "#/definitions/operatorValue" }
       }
     },
     "image": {

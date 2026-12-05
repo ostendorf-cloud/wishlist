@@ -222,6 +222,12 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 	if err != nil {
 		return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
 	}
+	// The imprint and the privacy page read the operator out of the page, see
+	// operator.go. Nothing is served without one.
+	dist, err = withOperator(dist, d.cfg.Operator)
+	if err != nil {
+		return webapp.Config{}, fmt.Errorf("wishlist: %w", err)
+	}
 
 	ips := d.ips
 	if ips == nil {

@@ -1,6 +1,8 @@
 suite: object store of the wish pictures
 templates:
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: is off by default
     asserts:

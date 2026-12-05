@@ -158,6 +158,7 @@ func newOIDCRig(t *testing.T, open bool) oidcRig {
 	cfg := config.Config{
 		RegistrationOpen: open,
 		AllowPlainHTTP:   true,
+		Operator:         testOperator,
 		SiteURL:          idpSiteURL,
 		OIDC:             config.OIDC{Issuer: idpIssuer, ClientID: idpClientID, ClientSecret: "not-a-real-secret"},
 	}

@@ -46,6 +46,8 @@ The binary reads its configuration from the environment; see the Configuration t
 | `DB_SSLROOTCERT` | Path of a PEM file with the root certificate that signed the server's certificate. Required for `verify-ca` and `verify-full`, optional for `require` (which then checks the chain like `verify-ca`), refused for `disable`, `allow` and `prefer` | unset |
 | `DB_MAX_CONNS` | Pool size per pod, 1 to 100 | `10` |
 | `DB_CONNECT_TIMEOUT` | One attempt to open a connection, 1s to 1m | `5s` |
+| `OPERATOR_NAME`, `OPERATOR_STREET`, `OPERATOR_POSTAL_CODE`, `OPERATOR_CITY`, `OPERATOR_EMAIL` | The operator of the site, shown on the imprint and the privacy page. Required: the service does not start without them | none |
+| `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE`, `OPERATOR_DATA_PROTECTION` | Optional facts of the operator, left out of the pages when unset | unset |
 | `SITE_URL` | Public origin of the site; its bare host is sent to Umami as the hostname | `https://my-wishes.de` |
 | `TRUSTED_PROXIES` | Comma separated addresses or CIDRs of the proxies in front of the service, whose `X-Forwarded-For` is believed. Behind a proxy without it no view is counted | unset |
 | `UMAMI_URL` | Base URL of a Umami instance; page views are reported to it from the server | unset |

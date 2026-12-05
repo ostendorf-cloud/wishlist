@@ -529,8 +529,13 @@ allows no other code there to take a `ResponseWriter`. The admin listener is not
 The site has its own imprint and privacy page in German and English, built on govue's legal
 structure. govue ships no text. `web/src/legal/ImprintPage.vue` and `PrivacyPage.vue` are thin
 wrappers around `GovueLegalPage`. The texts are `ImprintTextDe.vue`, `ImprintTextEn.vue`,
-`PrivacyTextDe.vue` and `PrivacyTextEn.vue`, and the operator's facts and the storage names are
-in `operator.ts`. They follow the ostendorf.tech text in section order, headings and wording,
+`PrivacyTextDe.vue` and `PrivacyTextEn.vue`. The storage names are in `operator.ts`. The
+operator's facts are not in the repository: the deployment sets `OPERATOR_*` (govue's `operator`
+package, loaded in `internal/config`, required ones refuse the start), `cmd/wishlist/operator.go`
+writes them as JSON into the `wishlist-operator` meta tag of `index.html` and the four legal
+pages, and `readOperator()` in `operator.ts` reads them. The prerendered pages show the
+"unavailable" text until the client mounts, because the build has no operator.
+They follow the ostendorf.tech text in section order, headings and wording,
 and may state only what the code does today, plus the operator's promises below. A change
 that adds a cookie, a stored field, a log field, an analytics call, guests or a sign in changes
 the privacy text in the same pull request, in German and English. The site has no terms, so

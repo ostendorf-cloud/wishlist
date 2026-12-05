@@ -1,6 +1,8 @@
 suite: database server certificate
 templates:
   - templates/deployment.yaml
+values:
+  - values/operator.yaml
 tests:
   - it: verifies the server certificate by default, against the CloudNativePG cluster CA
     asserts:

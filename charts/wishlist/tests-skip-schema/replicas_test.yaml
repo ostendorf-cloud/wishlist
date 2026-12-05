@@ -4,6 +4,8 @@
 suite: replicaCount guard in the template
 templates:
   - templates/deployment.yaml
+values:
+  - ../tests/values/operator.yaml
 tests:
   - it: fails the render with more than one replica when the schema is skipped
     set:
