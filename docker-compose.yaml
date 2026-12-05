@@ -37,6 +37,15 @@ services:
       OPERATOR_POSTAL_CODE: "${OPERATOR_POSTAL_CODE:-12345}"
       OPERATOR_CITY: "${OPERATOR_CITY:-Example City}"
       OPERATOR_EMAIL: "${OPERATOR_EMAIL:-operator@example.invalid}"
+      # The other seven are optional. Unset, they stay empty and their lines are
+      # left out of the pages.
+      OPERATOR_COUNTRY: "${OPERATOR_COUNTRY:-}"
+      OPERATOR_PHONE: "${OPERATOR_PHONE:-}"
+      OPERATOR_REPRESENTATIVE: "${OPERATOR_REPRESENTATIVE:-}"
+      OPERATOR_REGISTER: "${OPERATOR_REGISTER:-}"
+      OPERATOR_VAT_ID: "${OPERATOR_VAT_ID:-}"
+      OPERATOR_CONTENT_RESPONSIBLE: "${OPERATOR_CONTENT_RESPONSIBLE:-}"
+      OPERATOR_DATA_PROTECTION: "${OPERATOR_DATA_PROTECTION:-}"
       # Counting is off unless both UMAMI_ values are set, in .env.
       UMAMI_URL: "${UMAMI_URL:-}"
       UMAMI_WEBSITE_ID: "${UMAMI_WEBSITE_ID:-}"

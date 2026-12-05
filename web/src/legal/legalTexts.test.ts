@@ -85,6 +85,31 @@ describe('the imprint', () => {
   })
 
   it.each([
+    ['de', 'Vertreten durch: Max Beispiel', 'Registereintrag: HRB 0 Beispielstadt'],
+    ['en', 'Represented by: Max Beispiel', 'Register entry: HRB 0 Beispielstadt'],
+  ] as const)(
+    'names the representative and the register entry when the deployment sets them in %s',
+    (locale, representative, register) => {
+      installOperator(
+        anOperator({ representative: 'Max Beispiel', register: 'HRB 0 Beispielstadt' }),
+      )
+      const text = textOf('imprint', locale)
+
+      expect(text).toContain(representative)
+      expect(text).toContain(register)
+    },
+  )
+
+  it.each(locales)(
+    'leaves out the representative and the register entry when the deployment sets none in %s',
+    (locale) => {
+      const text = textOf('imprint', locale)
+
+      expect(text).not.toMatch(/Vertreten durch|Registereintrag|Represented by|Register entry/)
+    },
+  )
+
+  it.each([
     ['no tag', undefined],
     ['the placeholder the server has not replaced', '__WISHLIST_OPERATOR__'],
     ['a broken value', '{"name":'],
@@ -213,6 +238,27 @@ describe('the privacy policy', () => {
       expect(text).toContain(fact)
     }
   })
+
+  it.each([
+    ['de', 'Datenschutz: Beispiel Datenschutz, datenschutz@example.invalid'],
+    ['en', 'Data protection: Beispiel Datenschutz, datenschutz@example.invalid'],
+  ] as const)(
+    'names the data protection contact when the deployment sets one in %s',
+    (locale, line) => {
+      installOperator(
+        anOperator({ dataProtection: 'Beispiel Datenschutz, datenschutz@example.invalid' }),
+      )
+
+      expect(textOf('privacy', locale)).toContain(line)
+    },
+  )
+
+  it.each(locales)(
+    'leaves out the data protection contact when the deployment sets none in %s',
+    (locale) => {
+      expect(textOf('privacy', locale)).not.toMatch(/Datenschutz: |Data protection: /)
+    },
+  )
 
   it.each(locales)('names every cookie and the one storage key in %s', (locale) => {
     const text = textOf('privacy', locale)
