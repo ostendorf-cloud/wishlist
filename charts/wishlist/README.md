@@ -262,9 +262,11 @@ The chart depends on the library chart `ostendorf-netpol` (`oci://ghcr.io/ostend
 version `0.2.0`), for its `scraperRule` helper only. Run `helm dependency build charts/wishlist`
 before `helm lint`, `helm template` or `helm package` from a checkout. The published chart carries
 the dependency. The `ServiceMonitor` is off by default and renders nothing. The `NetworkPolicy`
-changes with this version: it now also admits the admin port from `networkPolicy.scraper.from`,
-by default every pod of the namespace `monitoring`. Before, nothing reached the admin port from
-another pod. Set `networkPolicy.scraper.from` where the scraper lives elsewhere.
+changes with this version: it now also admits the metrics port from `networkPolicy.scraper.from`,
+by default every pod of the namespace `monitoring`. Before, nothing reached the port, then called
+the admin port, from another pod. The value `service.adminPort` is now `service.metricsPort`, and
+the port name `admin` is now `metrics`. Set `networkPolicy.scraper.from` where the scraper lives
+elsewhere.
 
 ## Uninstalling
 

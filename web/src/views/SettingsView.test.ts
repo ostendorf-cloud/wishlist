@@ -306,10 +306,32 @@ describe('SettingsView', () => {
     expect(screen.getByText('Laptop')).toBeVisible()
   })
 
-  it('words the limit of a full list, expired tokens included, and offers no secret', async () => {
-    // Nine live tokens and one expired one: the card still offers the form, the server refuses.
+  it('replaces the form with the limit text when the list holds ten tokens, expired ones included', async () => {
     const tokens = [
       ...Array.from({ length: 9 }, (_, i) => aMcpToken({ id: i + 1, name: `Client ${i + 1}` })),
+      aMcpToken({ id: 10, name: 'Old phone', expires_at: '2020-01-02T00:00:00Z', expired: true }),
+    ]
+    await openSettings(fakeApi({ mcpTokens: () => Promise.resolve({ tokens }) }))
+
+    expect(await screen.findByText(/You have reached the limit of 10 tokens/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Create token' })).toBeNull()
+    // The expired token holds a slot and can be revoked right there.
+    expect(screen.getByRole('button', { name: 'Revoke Old phone' })).toBeVisible()
+  })
+
+  it('keeps the form while the list holds nine tokens', async () => {
+    const tokens = Array.from({ length: 9 }, (_, i) => aMcpToken({ id: i + 1, name: `Client ${i + 1}` }))
+    await openSettings(fakeApi({ mcpTokens: () => Promise.resolve({ tokens }) }))
+
+    expect(await screen.findByRole('button', { name: 'Create token' })).toBeVisible()
+    expect(screen.queryByText(/You have reached the limit/)).toBeNull()
+  })
+
+  it('words the limit of a full list, expired tokens included, and offers no secret', async () => {
+    // Nine live tokens and one expired one, listed before another client took the slots:
+    // the card still offers the form, the server refuses.
+    const tokens = [
+      ...Array.from({ length: 8 }, (_, i) => aMcpToken({ id: i + 1, name: `Client ${i + 1}` })),
       aMcpToken({ id: 10, name: 'Old phone', expires_at: '2020-01-02T00:00:00Z', expired: true }),
     ]
     const api = fakeApi({
