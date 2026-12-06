@@ -567,6 +567,9 @@ the privacy text in the same pull request, in German and English. The site has n
   then `check:legal` (`govue-check-legal`). The check fails the build when a prerendered page
   lacks the exact footer links of its language. The origin of the sitemap is `ORIGIN` in
   `web/src/legal/site.ts`.
+- The router holds the four legal paths from govue's `legalRoutes`, so the bundle that loads
+  on a legal page shows it instead of redirecting to the dashboard.
+
 ### Operator without JavaScript
 
 - `src/prerender.ts` provides `OPERATOR_TOKENS`, so the legal texts write govue's
@@ -587,9 +590,6 @@ the privacy text in the same pull request, in German and English. The site has n
   filled prerender with the browser render. `TestTheServedLegalPagesNameTheOperatorWithoutAScript`
   and `TestWithOperatorFillsTheTextOfTheLegalPages` in `cmd/wishlist/operator_test.go` fill the
   real build and a fake one.
-
-- The router holds the four legal paths from govue's `legalRoutes`, so the bundle that loads
-  on a legal page shows it instead of redirecting to the dashboard.
 
 ## Page view counting
 
