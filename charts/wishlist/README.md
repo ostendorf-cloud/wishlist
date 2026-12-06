@@ -259,7 +259,7 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 No breaking change has shipped yet; `Chart.yaml`'s `version` tracks that going forward.
 
 The chart depends on the library chart `ostendorf-netpol` (`oci://ghcr.io/ostendorf-cloud/charts`,
-version `0.2.0`), for its `scraperRule` helper only. Run `helm dependency build charts/wishlist`
+version `0.4.0`), for its `scraperRule` helper only. Run `helm dependency build charts/wishlist`
 before `helm lint`, `helm template` or `helm package` from a checkout. The published chart carries
 the dependency. The `ServiceMonitor` is off by default and renders nothing. The `NetworkPolicy`
 changes with this version: it now also admits the metrics port from `networkPolicy.scraper.from`,
