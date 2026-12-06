@@ -320,7 +320,9 @@ describe('SettingsView', () => {
   })
 
   it('keeps the form while the list holds nine tokens', async () => {
-    const tokens = Array.from({ length: 9 }, (_, i) => aMcpToken({ id: i + 1, name: `Client ${i + 1}` }))
+    const tokens = Array.from({ length: 9 }, (_, i) =>
+      aMcpToken({ id: i + 1, name: `Client ${i + 1}` }),
+    )
     await openSettings(fakeApi({ mcpTokens: () => Promise.resolve({ tokens }) }))
 
     expect(await screen.findByRole('button', { name: 'Create token' })).toBeVisible()
