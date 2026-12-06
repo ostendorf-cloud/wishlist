@@ -142,7 +142,7 @@ func TestTheSPAIsServedForItsRoutesOnly(t *testing.T) {
 		{"a built file", "GET", "/assets/app.js", 200, "js", ""},
 		{"a missing asset", "GET", "/assets/x.js", 404, "", "spa"},
 		{"a missing file in an SPA route", "GET", "/lists/3.js", 404, "", "spa"},
-		{"metrics belong to the admin listener", "GET", "/metrics", 404, "", "spa"},
+		{"metrics belong to the metrics port", "GET", "/metrics", 404, "", "spa"},
 		{"healthz", "GET", "/healthz", 404, "", "spa"},
 		{"readyz", "GET", "/readyz", 404, "", "spa"},
 		{"an unknown path", "GET", "/nothing/here", 404, "", "spa"},

@@ -32,11 +32,11 @@ import (
 type Config struct {
 	// Addr is the public HTTP listener's address.
 	Addr string
-	// AdminAddr is govue's admin listener's address: /healthz, /readyz and
+	// MetricsAddr is the metrics port's address: /healthz, /readyz and
 	// /metrics, reached only from inside the cluster, never through the
 	// chart's own Ingress.
-	AdminAddr string
-	LogLevel  slog.Level
+	MetricsAddr string
+	LogLevel    slog.Level
 	// Database is the PostgreSQL connection.
 	Database Database
 	// RegistrationOpen lets anybody create an owner account. Off by default.
@@ -403,8 +403,8 @@ func Load(getenv func(string) string) (Config, error) {
 	l := envconf.New(getenv)
 
 	cfg := Config{
-		Addr:      l.String("ADDR", ":8080"),
-		AdminAddr: l.String("ADMIN_ADDR", ":8081"),
+		Addr:        l.String("ADDR", ":8080"),
+		MetricsAddr: l.String("METRICS_ADDR", ":8081"),
 	}
 
 	var problems []error

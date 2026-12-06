@@ -127,13 +127,13 @@ service:
   # Also used as the container port and for the probes: the binary listens
   # on :8080, fixed, for this listener.
   port: 8080
-  # govue's admin listener: health, readiness and metrics, never routed by
+  # The metrics port: health, readiness and metrics, never routed by
   # this chart's own Ingress or HTTPRoute (templates/ingress.yaml and
   # templates/httproute.yaml only ever reference service.port above).
   # Reached only from inside the cluster, by a kubelet's probe or a
   # Prometheus ServiceMonitor (see metrics below) or a PodMonitor (not part
   # of this chart). The binary listens on :8081, fixed, for this one.
-  adminPort: 8081
+  metricsPort: 8081
 
 # Ingress and httpRoute below are two ways to reach this chart's own Service
 # externally, chosen by their own enabled flag. Mutually exclusive (see
@@ -275,8 +275,8 @@ nodeSelector: {}
 tolerations: []
 affinity: {}
 
-# Scraping of the admin port by the Prometheus Operator. The ServiceMonitor
-# targets the Service port admin and the path /metrics, see
+# Scraping of the metrics port by the Prometheus Operator. The ServiceMonitor
+# targets the Service port metrics and the path /metrics, see
 # templates/servicemonitor.yaml. Off by default, because it needs the
 # ServiceMonitor CRD. The NetworkPolicy admits the scraper whether or not
 # this is on, see networkPolicy.scraper below.
@@ -295,7 +295,7 @@ metrics:
 # Restricts ingress to the pod. On by default. The policy type is Ingress only: it
 # does not restrict egress, so the database, the object store, OIDC, Umami and DNS
 # work as they do without it. The http port (service.port) is admitted from the
-# ingress controller only, see templates/networkpolicy.yaml. The admin port is
+# ingress controller only, see templates/networkpolicy.yaml. The metrics port is
 # admitted from the scraper, see scraper below. Kubelet probes come from the
 # node of the pod and are always allowed. With no ingress controller named the
 # policy admits the scraper only, so enabling an Ingress or HTTPRoute needs
@@ -317,10 +317,10 @@ networkPolicy:
   #           app.kubernetes.io/name: ingress-nginx
   ingressController:
     from: []
-  # Who may scrape the admin port, as raw NetworkPolicy peers. Always read while
+  # Who may scrape the metrics port, as raw NetworkPolicy peers. Always read while
   # the policy is on, whether or not metrics.serviceMonitor.enabled is true. A
   # list replaces the default, it is not merged into it. Must not be empty: the
-  # render fails, because a rule with no peer would admit the admin port from
+  # render fails, because a rule with no peer would admit the metrics port from
   # every source. The default, every pod of the namespace monitoring, is not
   # verified against a running collector: override it where the scraper lives
   # elsewhere.

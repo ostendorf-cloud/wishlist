@@ -305,7 +305,7 @@ the same owners row.
   length 0 per item (`tests/trusted_proxies_schema_test.yaml`). `templates/networkpolicy.yaml`
   admits the http port from `networkPolicy.ingressController.from` only, policy type Ingress,
   egress unrestricted. The render fails while a route and the policy are on and the source is
-  empty (`tests/networkpolicy_test.yaml`). The admin port rule comes from the `ostendorf-netpol`
+  empty (`tests/networkpolicy_test.yaml`). The scraper port rule comes from the `ostendorf-netpol`
   library chart (`task helm:deps`, never copied), see "Network policy" in the chart README.
 - Security headers: see "Security headers" below.
 - Tests: `cmd/wishlist/signin_test.go` runs the whole flow through the real handler (register,
@@ -336,7 +336,7 @@ The route match ignores case, like vue-router, which matches case insensitively 
 sets `sensitive`: a reload of `/LISTS/3` shows the page a click on its link shows. A built
 file is looked up first and stays case sensitive. `/API/...` is not the API and is a 404.
 Everything else is a 404: JSON under `/api/`, plain text elsewhere. `/metrics`, `/healthz` and
-`/readyz` are on the admin listener only, and `scripts/smoke-test-image.sh` pins that. A new
+`/readyz` are on the metrics port only, and `scripts/smoke-test-image.sh` pins that. A new
 top level route in the SPA needs its first segment in `spaRoutes`.
 
 The rate limiter, the access log and the page view counting key by the client address from one
@@ -490,7 +490,7 @@ only input, so there is no SSRF path.
 `internal/secheaders` puts govue's `middleware.DefaultSecurity()` on every answer of the public
 handler (outer chain of `webapp.Handler`, after `RequestID`, before the access log), so a 404
 and a redirect carry it too. It sits outside `internal/webapp` because the handler layer test
-allows no other code there to take a `ResponseWriter`. The admin listener is not covered.
+allows no other code there to take a `ResponseWriter`. The metrics port is not covered.
 
 - The policy is govue's default, unchanged: `default-src 'none'`, same origin script, style,
   image (plus `data:`), font, fetch and worker, `form-action 'self'`, `frame-ancestors 'none'`,
@@ -626,7 +626,7 @@ This repository rewrites the existing `old_wishlist` service, a Go application w
 server-rendered templates, into a Go API with a Vue SPA on govue, so it looks and behaves
 like the other `ostendorf-cloud` applications. This milestone is the scaffold alone: the
 embedded SPA shell and the Go entry point serving it, with health, readiness and metrics on
-govue's admin listener, plus the PostgreSQL schema and its store, and the owner's API and SPA
+govue's metrics port, plus the PostgreSQL schema and its store, and the owner's API and SPA
 on top of it.
 
 Reserving, releasing, guest comments, the owner's answers and pledges to any wish are built

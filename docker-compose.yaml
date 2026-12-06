@@ -9,7 +9,7 @@ services:
         condition: service_healthy
     environment:
       ADDR: ":8080"
-      ADMIN_ADDR: ":8081"
+      METRICS_ADDR: ":8081"
       LOG_LEVEL: "debug"
       DB_HOST: "postgres"
       DB_PORT: "5432"

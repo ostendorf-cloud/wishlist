@@ -208,11 +208,11 @@
     "securityContext": { "type": "object" },
     "service": {
       "type": "object",
-      "required": ["type", "port", "adminPort"],
+      "required": ["type", "port", "metricsPort"],
       "properties": {
         "type": { "type": "string" },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "adminPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+        "metricsPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
       }
     },
     "ingress": {
@@ -272,7 +272,7 @@
           "properties": {
             "from": {
               "type": "array",
-              "description": "NetworkPolicy peers that may reach the admin port: the metrics scraper. Same peer rules as networkPolicy.ingressController.from. Read while networkPolicy.enabled is true and it must not be empty; the ostendorf-netpol.scraperRule helper fails the render otherwise.",
+              "description": "NetworkPolicy peers that may reach the metrics port: the metrics scraper. Same peer rules as networkPolicy.ingressController.from. Read while networkPolicy.enabled is true and it must not be empty; the ostendorf-netpol.scraperRule helper fails the render otherwise.",
               "items": { "$ref": "#/definitions/peer" }
             }
           }

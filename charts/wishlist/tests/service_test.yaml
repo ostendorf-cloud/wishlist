@@ -2,11 +2,11 @@ suite: Service
 templates:
   - templates/service.yaml
 tests:
-  - it: names the second port admin and selects the pods the ServiceMonitor selects
+  - it: names the second port metrics and selects the pods the ServiceMonitor selects
     asserts:
       - equal:
           path: spec.ports[1].name
-          value: admin
+          value: metrics
       - equal:
           path: spec.ports[1].port
           value: 8081

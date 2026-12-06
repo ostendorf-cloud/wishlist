@@ -31,7 +31,7 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 - Importing a wish from a product link yields a usable title, picture and price for a large shop,
   which `old_wishlist`'s own form never did.
 - The service matches this repository's existing scaffold: Go API, Vue SPA, health, readiness and
-  metrics on govue's admin listener, one Helm chart, one CI.
+  metrics on govue's metrics port, one Helm chart, one CI.
 
 ## Non goals
 
@@ -49,7 +49,7 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
   route groups: an owner API behind govue's account, session and CSRF packages (own accounts,
   OIDC later as a second way in), and a guest API
   reached only by share token, never by login. Health, readiness and metrics stay on govue's
-  admin listener, as the scaffold already has them.
+  metrics port, as the scaffold already has them.
 - The store layer keeps `old_wishlist`'s split: the guest-only queries, including reservations,
   live in one file; every other store file is checked, the same way, for a SQL string naming the
   reservations table.
@@ -98,7 +98,7 @@ wish as a group gift. The owner no longer marks anything: any guest can pool mon
 
 ## Metrics
 
-The admin listener serves `/metrics` for Grafana. The names follow
+The metrics port serves `/metrics` for Grafana. The names follow
 `<app>_<noun>_<verb>_total` with the prefix `wishlist`. No metric has a label, so no account, list,
 wish, share token, mail address, address or path can reach a series.
 
