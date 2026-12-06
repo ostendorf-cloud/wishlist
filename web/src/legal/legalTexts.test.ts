@@ -283,6 +283,35 @@ describe('the privacy policy', () => {
     expect(text).not.toMatch(wrong)
   })
 
+  // Lifetimes match the code: govue's language cookie (365 days), session.DefaultIdle (2 h),
+  // session.DefaultLifetime (12 h) with a non persistent cookie, and the login cookie codec's
+  // default of 10 minutes. The guest cookie (365 days) is pinned in the guest claims below.
+  it.each([
+    [
+      'de',
+      [
+        'Sprache (de oder en) und gilt ein Jahr.',
+        'Es hat kein Ablaufdatum und Ihr Browser löscht es beim Schließen.',
+        'Der Server beendet die Sitzung nach 2 Stunden ohne Nutzung, spätestens nach 12 Stunden.',
+        'Es hat kein Ablaufdatum, der Server akzeptiert es höchstens 10 Minuten',
+      ],
+    ],
+    [
+      'en',
+      [
+        'language (de or en) and is valid for one year.',
+        'It has no expiry date and your browser deletes it when you close it.',
+        'The server ends the session after 2 hours without use, after 12 hours at the latest.',
+        'It has no expiry date, the server accepts it for 10 minutes at most',
+      ],
+    ],
+  ] as const)('states the lifetime of each cookie in %s', (locale, clauses) => {
+    const text = textOf('privacy', locale)
+    for (const clause of clauses) {
+      expect(text).toContain(clause)
+    }
+  })
+
   it.each([
     [
       'de',
