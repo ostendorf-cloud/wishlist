@@ -14,6 +14,7 @@ import { createMemoryHistory } from 'vue-router'
 
 import App from './App.vue'
 import { createAppI18n } from './i18n'
+import { OPERATOR_TOKENS } from './legal/operator'
 import { legalRouteTable, ORIGIN } from './legal/site'
 import { createAppRouter } from './router'
 
@@ -52,6 +53,9 @@ function build(template: string): Promise<PrerenderFile[]> {
       render(App, {
         setup: async (app) => {
           const router = createAppRouter(createMemoryHistory())
+          // The build has no operator. The legal texts write the tokens of govue's
+          // operator.Fill, and the server fills them when it starts.
+          app.provide(OPERATOR_TOKENS, true)
           app.use(router)
           app.use(createAppI18n({ locale: variant.locale, storage: { kind: 'none' } }))
           await router.push(variant.path)

@@ -4,7 +4,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { installOperator, operatorFixture, removeOperator } from '../testing'
-import { addressLines, phoneHref, readOperator } from './operator'
+import {
+  fieldToken,
+  lineTokens,
+  phoneHref,
+  readOperator,
+  tokenOperator,
+  type Operator,
+} from './operator'
 
 describe('readOperator', () => {
   it('reads the operator the server wrote into the meta tag', () => {
@@ -76,16 +83,46 @@ describe('readOperator', () => {
   })
 })
 
-describe('addressLines', () => {
-  it('lists street, postal code with city, and the country when set', () => {
-    expect(addressLines(operatorFixture)).toEqual(['Musterstr. 12', '12345 Musterstadt', 'Germany'])
+describe('the tokens of operator.Fill', () => {
+  it.each([
+    ['name', '__GOVUE_OPERATOR_NAME__'],
+    ['postalCode', '__GOVUE_OPERATOR_POSTAL_CODE__'],
+    ['vatId', '__GOVUE_OPERATOR_VAT_ID__'],
+    ['contentResponsible', '__GOVUE_OPERATOR_CONTENT_RESPONSIBLE__'],
+    ['dataProtection', '__GOVUE_OPERATOR_DATA_PROTECTION__'],
+  ] as const)('names %s as %s', (field, token) => {
+    expect(fieldToken(field)).toBe(token)
   })
 
-  it('leaves the country out when it is not set', () => {
-    expect(addressLines({ ...operatorFixture, country: undefined })).toEqual([
-      'Musterstr. 12',
-      '12345 Musterstadt',
-    ])
+  it('names the line of an optional field', () => {
+    expect(lineTokens('vatId')).toEqual({
+      begin: '__GOVUE_OPERATOR_BEGIN_VAT_ID__',
+      end: '__GOVUE_OPERATOR_END_VAT_ID__',
+    })
+  })
+
+  it('gives every field of the operator its token', () => {
+    const operator = tokenOperator()
+
+    expect(Object.keys(operator).sort()).toEqual(
+      [
+        'name',
+        'street',
+        'postalCode',
+        'city',
+        'email',
+        'country',
+        'phone',
+        'representative',
+        'register',
+        'vatId',
+        'contentResponsible',
+        'dataProtection',
+      ].sort(),
+    )
+    for (const [field, value] of Object.entries(operator)) {
+      expect(value).toBe(fieldToken(field as keyof Operator))
+    }
   })
 })
 

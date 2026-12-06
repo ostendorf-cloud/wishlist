@@ -71,6 +71,19 @@ Every secret-shaped variable has a `_FILE` twin. The schema is applied at startu
 `WISHLIST_TEST_DATABASE_URL` is read by the tests only, see `AGENTS.md`. Everything else
 `AGENTS.md`'s "Scope of this milestone" lists stays out of scope.
 
+## Operator on the legal pages
+
+The imprint and the privacy page name the operator from the `OPERATOR_*` variables above.
+
+- The facts are in the served HTML, so a visitor without JavaScript, a crawler and a saved page
+  read them. The build holds only tokens, and the server fills them when it starts.
+- The same facts also reach the page script through a meta tag, which renders the same lines
+  with a `mailto:` and a `tel:` link.
+- An optional fact that is unset leaves its whole line out.
+- A required fact that is missing, or a build without the tokens, stops the start.
+- The imprint section "Editorially responsible" shows the address in the HTML even when
+  `OPERATOR_CONTENT_RESPONSIBLE` is set. The script then shows that person only.
+
 ## OIDC sign in
 
 OIDC is a second way in beside the own account. Without `OIDC_ISSUER`, `OIDC_CLIENT_ID` and a

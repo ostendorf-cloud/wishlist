@@ -69,6 +69,10 @@ The rewrite of `old_wishlist` as a Go API behind a Vue SPA on govue.
 - The API returns data and stable keys, not rendered text. The Vue SPA carries the locale catalog
   and the fallback chain `old_wishlist` ran server side: explicit choice, then cookie, then
   Accept-Language, then a default.
+- The imprint and the privacy page name the operator without a script. The prerender writes
+  govue's `operator.Fill` tokens into the text, and the server fills them at start from the
+  `OPERATOR_*` variables, so no operator fact sits in the repository or the build. The page
+  script renders the same lines from a meta tag. See "Legal pages" in `AGENTS.md`.
 - Images, share tokens, reserving, releasing and comments carry over in meaning, as API endpoints
   in place of form posts.
 

@@ -5,10 +5,11 @@
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
 import OperatorUnavailable from './OperatorUnavailable.vue'
-import { readOperator } from './operator'
+import OperatorLine from './OperatorLine.vue'
+import { useOperator } from './operator'
 
-// Read once when the page is set up. The prerender has no document and gets undefined.
-const operator = readOperator()
+// Read once when the page is set up. The prerender gets the tokens of operator.Fill.
+const { operator, tokens } = useOperator()
 </script>
 
 <template>
@@ -24,8 +25,12 @@ const operator = readOperator()
     <template v-else>
       <section class="flex flex-col gap-3">
         <OperatorAddress :operator="operator" />
-        <p v-if="operator.representative">Represented by: {{ operator.representative }}</p>
-        <p v-if="operator.register">Register entry: {{ operator.register }}</p>
+        <OperatorLine v-if="operator.representative" field="representative"
+          ><p>Represented by: {{ operator.representative }}</p></OperatorLine
+        >
+        <OperatorLine v-if="operator.register" field="register"
+          ><p>Register entry: {{ operator.register }}</p></OperatorLine
+        >
       </section>
 
       <section class="flex flex-col gap-3">
@@ -33,17 +38,24 @@ const operator = readOperator()
         <OperatorContact :operator="operator" locale="en" />
       </section>
 
-      <section v-if="operator.vatId" class="flex flex-col gap-3">
-        <h2 class="text-xl font-semibold text-text">VAT ID</h2>
-        <p>VAT identification number per Section 27a of the German VAT Act: {{ operator.vatId }}</p>
-      </section>
+      <OperatorLine v-if="operator.vatId" field="vatId"
+        ><section class="flex flex-col gap-3">
+          <h2 class="text-xl font-semibold text-text">VAT ID</h2>
+          <p>
+            VAT identification number per Section 27a of the German VAT Act: {{ operator.vatId }}
+          </p>
+        </section></OperatorLine
+      >
 
       <section class="flex flex-col gap-3">
         <h2 class="text-xl font-semibold text-text">
           Editorially responsible under Section 18(2) of the German Interstate Media Treaty (MStV)
         </h2>
-        <p v-if="operator.contentResponsible">{{ operator.contentResponsible }}</p>
-        <OperatorAddress v-else :operator="operator" />
+        <!-- Fill has no "else" line, so the prerender shows the address in both cases. -->
+        <OperatorLine v-if="operator.contentResponsible" field="contentResponsible"
+          ><p>{{ operator.contentResponsible }}</p></OperatorLine
+        >
+        <OperatorAddress v-if="tokens || !operator.contentResponsible" :operator="operator" />
       </section>
     </template>
   </div>

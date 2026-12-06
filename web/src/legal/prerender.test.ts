@@ -1,9 +1,60 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Apache-2.0
 
+import { render } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
+import { createSSRApp, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
 import { files } from '../prerender'
+import { installOperator, operatorFixture } from '../testing'
+import ImprintTextDe from './ImprintTextDe.vue'
+import ImprintTextEn from './ImprintTextEn.vue'
+import {
+  fieldToken,
+  lineTokens,
+  OPERATOR_TOKENS,
+  tokenOperator,
+  type Operator,
+  type OptionalKey,
+} from './operator'
+import PrivacyTextDe from './PrivacyTextDe.vue'
+import PrivacyTextEn from './PrivacyTextEn.vue'
+
+const OPTIONAL_FIELDS: OptionalKey[] = [
+  'country',
+  'phone',
+  'representative',
+  'register',
+  'vatId',
+  'contentResponsible',
+  'dataProtection',
+]
+
+/** What govue's operator.Fill does to a page: lines of empty fields go, tokens become values. */
+function fillTokens(page: string, operator: Operator): string {
+  let out = page
+  for (const field of OPTIONAL_FIELDS) {
+    const { begin, end } = lineTokens(field)
+    const line = new RegExp(`${begin}([\\s\\S]*?)${end}`, 'g')
+    out = out.replace(line, operator[field] ? '$1' : '')
+  }
+  for (const field of Object.keys(tokenOperator()) as (keyof Operator)[]) {
+    out = out.split(fieldToken(field)).join(operator[field] ?? '')
+  }
+  return out
+}
+
+const texts = [
+  ['ImprintTextDe', ImprintTextDe],
+  ['ImprintTextEn', ImprintTextEn],
+  ['PrivacyTextDe', PrivacyTextDe],
+  ['PrivacyTextEn', PrivacyTextEn],
+] as const
+
+function squash(text: string | null): string {
+  return (text ?? '').replace(/\s+/g, ' ').trim()
+}
 
 const template = `<!doctype html>
 <html lang="en" data-theme="wishlist">
@@ -60,9 +111,70 @@ describe('prerender of the legal pages', () => {
     for (const file of out) {
       // The server swaps the placeholder at start. The page carries no name before that.
       expect(file.content).toContain('content="__WISHLIST_OPERATOR__"')
-      expect(file.content).toMatch(/JavaScript/)
-      expect(file.content).not.toMatch(/mailto:/)
+      expect(file.content).not.toMatch(/mailto:|tel:/)
+      expect(file.content).not.toContain(operatorFixture.name)
+      expect(file.content).not.toContain(operatorFixture.email)
     }
+  })
+
+  it('writes the tokens of operator.Fill into the text of every page', async () => {
+    const out = (await files(template)).filter((f) => f.path.endsWith('.html'))
+
+    for (const file of out) {
+      for (const field of ['name', 'street', 'postalCode', 'city', 'email'] as const) {
+        expect(file.content).toContain(fieldToken(field))
+      }
+      // No page shows the fallback: the tokens are the operator until the server fills them.
+      expect(file.content).not.toMatch(/JavaScript/)
+      // A token sits in text. It is never in an attribute.
+      const page = new DOMParser().parseFromString(file.content, 'text/html')
+      expect(page.body.textContent).toContain(fieldToken('name'))
+      for (const element of page.querySelectorAll('*')) {
+        for (const attribute of element.attributes) {
+          expect(attribute.value).not.toContain('__GOVUE_OPERATOR_')
+        }
+      }
+    }
+  })
+
+  it('puts each optional line between its tokens, touching the markup', async () => {
+    const out = await files(template)
+    const imprint = out.find((f) => f.path === 'de/imprint/index.html')?.content ?? ''
+    const privacy = out.find((f) => f.path === 'en/privacy/index.html')?.content ?? ''
+
+    for (const field of ['representative', 'register', 'vatId', 'contentResponsible'] as const) {
+      const { begin, end } = lineTokens(field)
+      const line = new RegExp(`${begin}<(p|section)[ >][\\s\\S]*?</(p|section)>${end}`)
+      expect(imprint).toMatch(line)
+    }
+    expect(imprint).toContain(`${lineTokens('representative').begin}<p>Vertreten durch: `)
+    expect(imprint).toContain(`${lineTokens('country').begin}<br>`)
+    expect(imprint).toContain(`${lineTokens('phone').begin}Telefon:`)
+    expect(imprint).toContain(`<br>${lineTokens('phone').end}`)
+    expect(privacy).toContain(`${lineTokens('dataProtection').begin}<p>Data protection: `)
+    expect(privacy).toContain(`</p>${lineTokens('dataProtection').end}`)
+    expect(imprint).not.toMatch(/__GOVUE_OPERATOR_(BEGIN|END)_[A-Z_]+__\s/)
+  })
+
+  // The chain with cmd/wishlist TestTheServedLegalPagesNameTheOperatorWithoutAScript: the
+  // prerender writes tokens, the Go server fills them, and the browser renders the same text
+  // from the meta tag. This fills in JavaScript the way govue's operator.Fill does and compares.
+  it.each(texts)('matches the browser render once filled: %s', async (_name, component) => {
+    const app = createSSRApp({ render: () => h(component) })
+    app.provide(OPERATOR_TOKENS, true)
+    const prerendered = await renderToString(app)
+
+    const filled = fillTokens(prerendered, operatorFixture)
+    expect(filled).not.toContain('__GOVUE_OPERATOR_')
+    const page = new DOMParser().parseFromString(filled, 'text/html')
+    const served = squash(page.body.textContent)
+
+    installOperator(operatorFixture)
+    const { container } = render(component)
+
+    expect(served).toBe(squash(container.textContent))
+    expect(served).toContain(operatorFixture.name)
+    expect(served).toContain(operatorFixture.street)
   })
 
   it('lists the four pages in the sitemap on one origin', async () => {
