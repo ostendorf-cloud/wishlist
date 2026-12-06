@@ -32,6 +32,11 @@ The global baseline already applies here and is not repeated below.
   and serves a wish's picture, see "Wish pictures".
 - `internal/secheaders` sends the security headers of the public handler, see "Security
   headers".
+- `internal/usage` counts the business events (`wishlist_<noun>_<verb>_total`, no labels). It
+  wraps the interfaces the store satisfies and counts after a write succeeded, so no other
+  package imports Prometheus. `main` passes the registry it serves on `/metrics`. A new counter
+  is a field in `metrics.go`, a wrapper method in `wrap.go` and a line in the concept doc and
+  the README.
 - `internal/depsync` checks that `go.mod` and `web/package.json` pin the same govue version,
   and that `web/pnpm-lock.yaml` still resolves govue's Vue package to its `/web`
   subdirectory; see "govue's two halves move together" below.

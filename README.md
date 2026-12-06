@@ -175,6 +175,26 @@ the start.
   `operator.ts`, the privacy texts and `legalTexts.test.ts` together.
 - The text lives in `web/src/legal/PrivacyTextDe.vue` and `PrivacyTextEn.vue`.
 
+## Metrics
+
+`/metrics` on the admin listener serves the Go runtime, the HTTP requests and the business events.
+No metric has a label for an account, list, wish, share token, mail address, address or path.
+
+| Metric | Counts |
+| --- | --- |
+| `wishlist_lists_created_total` | Lists created |
+| `wishlist_wishes_created_total` | Wishes created, owner API and MCP endpoint |
+| `wishlist_wishes_deleted_total` | Wishes deleted, owner API and MCP endpoint |
+| `wishlist_share_tokens_set_total` | Share links set or rotated, not turned off |
+| `wishlist_wishes_reserved_total` | Reservations written by guests, changes included |
+| `wishlist_accounts_created_total` | Local accounts created by a signup |
+| `wishlist_mcp_tokens_created_total` | MCP tokens created |
+| `http_requests_total` | Requests by method, route pattern and status |
+| `http_request_duration_seconds` | Request time by method, route pattern and status |
+| `http_requests_in_flight` | Requests being handled |
+
+A counter moves only after the write succeeded. The scrape rule is a separate chart issue.
+
 ## Container
 
 ```sh

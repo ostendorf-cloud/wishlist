@@ -96,6 +96,27 @@ wish as a group gift. The owner no longer marks anything: any guest can pool mon
   query file test cover the new types and queries.
 - A guest can withdraw a pledge on a closed list, because withdrawing only gives back.
 
+## Metrics
+
+The admin listener serves `/metrics` for Grafana. The names follow
+`<app>_<noun>_<verb>_total` with the prefix `wishlist`. No metric has a label, so no account, list,
+wish, share token, mail address, address or path can reach a series.
+
+- `wishlist_lists_created_total`: lists created.
+- `wishlist_wishes_created_total`: wishes created, through the owner API and the MCP endpoint.
+- `wishlist_wishes_deleted_total`: wishes deleted, through the owner API and the MCP endpoint.
+- `wishlist_share_tokens_set_total`: share links set or rotated. Turning a link off is not counted.
+- `wishlist_wishes_reserved_total`: reservations written by guests. A changed reservation counts too.
+- `wishlist_accounts_created_total`: local accounts created by a signup.
+- `wishlist_mcp_tokens_created_total`: MCP tokens created.
+- `http_requests_total`, `http_request_duration_seconds` and `http_requests_in_flight`: govue's
+  request metrics, labelled by method, route pattern and status, never by path.
+
+A counter moves only after the write succeeded. `internal/usage` wraps the interfaces of the
+store and counts there, so the store and the handlers import no Prometheus. The counters of the
+MCP audit queue (`mcp_refusal_audits_*`) and of the page views (`analytics_views_dropped_total`)
+are older and unchanged.
+
 ## Alternatives
 
 - Render HTML server side and add a JSON API alongside it for interactivity: dropped, it keeps two
