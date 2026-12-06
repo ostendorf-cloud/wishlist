@@ -21,7 +21,14 @@ const operatorPlaceholder = "__WISHLIST_OPERATOR__"
 // the SPA and the four prerendered legal pages, which the prerender step
 // writes from the same shell.
 func operatorPages() []string {
-	pages := []string{operator.DefaultFile}
+	return append([]string{operator.DefaultFile}, legalPages()...)
+}
+
+// legalPages are the four prerendered legal pages. The prerender writes the
+// tokens of operator.Fill into their text, so they name the operator without
+// a script. The shell has no such text.
+func legalPages() []string {
+	var pages []string
 	for _, lang := range legal.Languages {
 		for _, page := range legal.Pages {
 			pages = append(pages, lang+"/"+page+"/index.html")
@@ -30,12 +37,17 @@ func operatorPages() []string {
 	return pages
 }
 
-// withOperator returns dist with op written into every page that reads it.
-// It fails when op is invalid or when a page is missing or lacks the
-// placeholder, so a build that would serve an imprint without an operator
-// does not start.
+// withOperator returns dist with op written into every page that reads it:
+// as JSON into the meta tag of all five (Inject), and as text into the four
+// legal pages (Fill). It fails when op is invalid or when a page is missing,
+// lacks the placeholder or lacks a token, so a build that would serve an
+// imprint without an operator, or a raw token, does not start.
 func withOperator(dist fs.FS, op operator.Operator) (fs.FS, error) {
-	injected, err := op.Inject(dist, operatorPlaceholder, operatorPages()...)
+	filled, err := op.Fill(dist, legalPages()...)
+	if err != nil {
+		return nil, fmt.Errorf("fill operator: %w", err)
+	}
+	injected, err := op.Inject(filled, operatorPlaceholder, operatorPages()...)
 	if err != nil {
 		return nil, fmt.Errorf("inject operator: %w", err)
 	}

@@ -8,6 +8,8 @@
  * read them back here, so the two pages cannot disagree.
  */
 
+import { inject, type InjectionKey } from 'vue'
+
 /** The meta tag index.html carries the placeholder in. cmd/wishlist/operator.go names it. */
 export const OPERATOR_META = 'wishlist-operator'
 
@@ -85,13 +87,51 @@ export function readOperator(doc?: Document): Operator | undefined {
   return operator as Operator
 }
 
-/** The postal address, one line each: street, postal code with city, and the country if set. */
-export function addressLines(operator: Operator): string[] {
-  const lines = [operator.street, `${operator.postalCode} ${operator.city}`]
-  if (operator.country) {
-    lines.push(operator.country)
+/** The optional JSON names. Each has a line of its own between two tokens in the prerender. */
+export type OptionalKey = (typeof OPTIONAL)[number]
+
+const TOKEN_PREFIX = '__GOVUE_OPERATOR_'
+
+/** upperSnake turns a JSON name such as vatId into VAT_ID, the name govue's Fill gives it. */
+function upperSnake(name: string): string {
+  return name.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()
+}
+
+/** The token govue's operator.Fill replaces with the value of a field, for example vatId. */
+export function fieldToken(name: keyof Operator): string {
+  return `${TOKEN_PREFIX}${upperSnake(name)}__`
+}
+
+/** The two tokens around the line of an optional field. Fill removes both, and the line if empty. */
+export function lineTokens(name: OptionalKey): { begin: string; end: string } {
+  const key = upperSnake(name)
+  return { begin: `${TOKEN_PREFIX}BEGIN_${key}__`, end: `${TOKEN_PREFIX}END_${key}__` }
+}
+
+/**
+ * Whether a render writes tokens instead of values. The prerender provides true: the build has
+ * no operator, and the server fills the tokens when it starts (cmd/wishlist, operator.Fill), so
+ * the page names the operator without a script. Never provided in the browser.
+ */
+export const OPERATOR_TOKENS: InjectionKey<boolean> = Symbol('wishlist-operator-tokens')
+
+/** An operator whose every field is its own token, so the same markup renders the prerender. */
+export function tokenOperator(): Operator {
+  const operator: Partial<Operator> = {}
+  for (const field of [...REQUIRED, ...OPTIONAL]) {
+    operator[field] = fieldToken(field)
   }
-  return lines
+  return operator as Operator
+}
+
+/**
+ * What a legal text renders. In a prerender (tokens) every field is set and carries its token.
+ * In the browser it is the operator of the meta tag, or undefined for a page the server never
+ * served. Call it in setup.
+ */
+export function useOperator(): { operator: Operator | undefined; tokens: boolean } {
+  const tokens = inject(OPERATOR_TOKENS, false)
+  return { tokens, operator: tokens ? tokenOperator() : readOperator() }
 }
 
 /**

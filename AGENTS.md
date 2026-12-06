@@ -538,8 +538,8 @@ wrappers around `GovueLegalPage`. The texts are `ImprintTextDe.vue`, `ImprintTex
 operator's facts are not in the repository: the deployment sets `OPERATOR_*` (govue's `operator`
 package, loaded in `internal/config`, required ones refuse the start), `cmd/wishlist/operator.go`
 writes them as JSON into the `wishlist-operator` meta tag of `index.html` and the four legal
-pages, and `readOperator()` in `operator.ts` reads them. The prerendered pages show the
-"unavailable" text until the client mounts, because the build has no operator.
+pages, and `readOperator()` in `operator.ts` reads them. The same facts also reach the four
+pages as text, see "Operator without JavaScript" below.
 They follow the ostendorf.tech text in section order, headings and wording,
 and may state only what the code does today, plus the operator's promises below. A change
 that adds a cookie, a stored field, a log field, an analytics call, guests or a sign in changes
@@ -567,6 +567,27 @@ the privacy text in the same pull request, in German and English. The site has n
   then `check:legal` (`govue-check-legal`). The check fails the build when a prerendered page
   lacks the exact footer links of its language. The origin of the sitemap is `ORIGIN` in
   `web/src/legal/site.ts`.
+### Operator without JavaScript
+
+- `src/prerender.ts` provides `OPERATOR_TOKENS`, so the legal texts write govue's
+  `operator.Fill` tokens (`__GOVUE_OPERATOR_<NAME>__`, `useOperator()` in `operator.ts`)
+  instead of values. An optional line sits in `OperatorLine.vue`, which writes the BEGIN and END
+  token against the markup with no space. A token sits in text only: the prerender writes the
+  email and the phone as text, the browser as `mailto:` and `tel:` links.
+- `withOperator` in `cmd/wishlist/operator.go` calls `Fill` on the four legal pages, then
+  `Inject` on all five files. A page without a token, an unknown token or a missing operator
+  stops the start, so the server never serves a raw token. A build with tokens belongs to a
+  server that fills them.
+- The browser mounts with `createApp`, not hydration, and renders from the meta tag. A page
+  without a tag or with the placeholder (the Vite dev server) shows `OperatorUnavailable`.
+- Known difference: `Fill` has no "else" line, so the prerendered "Editorially responsible"
+  section always shows the address, and the person of `OPERATOR_CONTENT_RESPONSIBLE` too when
+  set. The script shows only that person.
+- Tests: `web/src/legal/prerender.test.ts` pins the tokens and the line markup and compares the
+  filled prerender with the browser render. `TestTheServedLegalPagesNameTheOperatorWithoutAScript`
+  and `TestWithOperatorFillsTheTextOfTheLegalPages` in `cmd/wishlist/operator_test.go` fill the
+  real build and a fake one.
+
 - The router holds the four legal paths from govue's `legalRoutes`, so the bundle that loads
   on a legal page shows it instead of redirecting to the dashboard.
 

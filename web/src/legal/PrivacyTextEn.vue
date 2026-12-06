@@ -5,10 +5,11 @@
 import OperatorAddress from './OperatorAddress.vue'
 import OperatorContact from './OperatorContact.vue'
 import OperatorUnavailable from './OperatorUnavailable.vue'
-import { readOperator, STORAGE } from './operator'
+import OperatorLine from './OperatorLine.vue'
+import { STORAGE, useOperator } from './operator'
 
-// Read once when the page is set up. The prerender has no document and gets undefined.
-const operator = readOperator()
+// Read once when the page is set up. The prerender gets the tokens of operator.Fill.
+const { operator } = useOperator()
 </script>
 
 <template>
@@ -153,7 +154,9 @@ const operator = readOperator()
         <template v-else>
           <OperatorAddress :operator="operator" />
           <OperatorContact :operator="operator" locale="en" />
-          <p v-if="operator.dataProtection">Data protection: {{ operator.dataProtection }}</p>
+          <OperatorLine v-if="operator.dataProtection" field="dataProtection"
+            ><p>Data protection: {{ operator.dataProtection }}</p></OperatorLine
+          >
         </template>
         <p>
           The responsible party is the natural or legal person who, alone or jointly with others,
