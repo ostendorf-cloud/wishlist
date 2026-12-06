@@ -145,8 +145,8 @@ ingress to the pod:
   raw `NetworkPolicy` peers, and from nothing else.
 - It does not restrict egress. The database, the object store, OIDC, Umami and DNS work as they
   do without the policy.
-- It also admits the metrics port (`service.metricsPort`) from `networkPolicy.scraper.from`, a list of
-  raw `NetworkPolicy` peers. This rule is always on while the policy is on, whether or not
+- It also admits the metrics port (`service.metricsPort`) from `networkPolicy.scraper.from`, a
+  list of raw `NetworkPolicy` peers. This rule is always on while the policy is on, whether or not
   `metrics.serviceMonitor.enabled` is `true`. It comes from the `ostendorf-netpol.scraperRule`
   helper of the `ostendorf-netpol` library chart, which this chart uses for that helper only. The
   default peer is every pod of the namespace `monitoring`. It is not verified against a running

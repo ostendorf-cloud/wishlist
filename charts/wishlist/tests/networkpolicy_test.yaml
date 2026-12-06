@@ -387,7 +387,7 @@ tests:
       - failedTemplate:
           errorMessage: >-
             networkPolicy.scraper.from must name the scraper: a rule with no peer would admit the
-            metrics port from every source.
+            admin port from every source.
 
   - it: renders nothing, and so no scraper guard, once the policy is off
     template: templates/networkpolicy.yaml
