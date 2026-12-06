@@ -119,10 +119,13 @@ describe('prerender of the legal pages', () => {
       }
       // No page shows the fallback: the tokens are the operator until the server fills them.
       expect(file.content).not.toMatch(/JavaScript/)
-      // A token sits in text. It is never inside a tag, so never in an attribute.
-      expect(file.content.replace(/<[^>]*>/g, '')).toContain(fieldToken('name'))
-      for (const tag of file.content.match(/<[^>]*>/g) ?? []) {
-        expect(tag).not.toContain('__GOVUE_OPERATOR_')
+      // A token sits in text. It is never in an attribute.
+      const page = new DOMParser().parseFromString(file.content, 'text/html')
+      expect(page.body.textContent).toContain(fieldToken('name'))
+      for (const element of page.querySelectorAll('*')) {
+        for (const attribute of element.attributes) {
+          expect(attribute.value).not.toContain('__GOVUE_OPERATOR_')
+        }
       }
     }
   })
@@ -134,7 +137,9 @@ describe('prerender of the legal pages', () => {
 
     for (const field of ['representative', 'register', 'vatId', 'contentResponsible'] as const) {
       const { begin, end } = lineTokens(field)
-      expect(imprint).toMatch(new RegExp(`${begin}<(p|section)[ >][\\s\\S]*?</(p|section)>${end}`))
+      expect(imprint).toMatch(
+        new RegExp(`${begin}<(p|section)[ >][\\s\\S]*?</(p|section)>${end}`),
+      )
     }
     expect(imprint).toContain(`${lineTokens('representative').begin}<p>Vertreten durch: `)
     expect(imprint).toContain(`${lineTokens('country').begin}<br>`)
@@ -153,23 +158,25 @@ describe('prerender of the legal pages', () => {
     ['ImprintTextEn', ImprintTextEn],
     ['PrivacyTextDe', PrivacyTextDe],
     ['PrivacyTextEn', PrivacyTextEn],
-  ] as const)('reads the same after the server fills the tokens as the browser renders %s', async (_name, component) => {
-    const app = createSSRApp({ render: () => h(component) })
-    app.provide(OPERATOR_TOKENS, true)
-    const prerendered = await renderToString(app)
+  ] as const)(
+    'reads the same after the server fills the tokens as the browser renders %s',
+    async (_name, component) => {
+      const app = createSSRApp({ render: () => h(component) })
+      app.provide(OPERATOR_TOKENS, true)
+      const prerendered = await renderToString(app)
 
-    const filled = fillTokens(prerendered, operatorFixture)
-    expect(filled).not.toContain('__GOVUE_OPERATOR_')
-    const template = document.createElement('template')
-    template.innerHTML = filled
+      const filled = fillTokens(prerendered, operatorFixture)
+      expect(filled).not.toContain('__GOVUE_OPERATOR_')
+      const served = squash(new DOMParser().parseFromString(filled, 'text/html').body.textContent)
 
-    installOperator(operatorFixture)
-    const { container } = render(component)
+      installOperator(operatorFixture)
+      const { container } = render(component)
 
-    expect(squash(template.content.textContent)).toBe(squash(container.textContent))
-    expect(squash(template.content.textContent)).toContain(operatorFixture.name)
-    expect(squash(template.content.textContent)).toContain(operatorFixture.street)
-  })
+      expect(served).toBe(squash(container.textContent))
+      expect(served).toContain(operatorFixture.name)
+      expect(served).toContain(operatorFixture.street)
+    },
+  )
 
   it('lists the four pages in the sitemap on one origin', async () => {
     const sitemap = (await files(template)).find((f) => f.path === 'sitemap.xml')?.content ?? ''
