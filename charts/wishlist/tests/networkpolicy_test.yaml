@@ -61,7 +61,7 @@ tests:
                 - protocol: TCP
                   port: 8081
 
-  - it: admits the http port from the named controller pods and the admin port from the scraper
+  - it: admits the http port from the named controller pods and the metrics port from the scraper
     template: templates/networkpolicy.yaml
     set:
       networkPolicy:
@@ -101,7 +101,7 @@ tests:
               - protocol: TCP
                 port: 8081
 
-  - it: does not admit the admin port from the controller
+  - it: does not admit the metrics port from the controller
     template: templates/networkpolicy.yaml
     set:
       networkPolicy:
@@ -297,7 +297,7 @@ tests:
       - failedTemplate:
           errorPattern: auth.trustedProxies must be set
 
-  - it: admits the admin port from the monitoring namespace by default, whatever the ServiceMonitor does
+  - it: admits the metrics port from the monitoring namespace by default, whatever the ServiceMonitor does
     template: templates/networkpolicy.yaml
     asserts:
       - equal:
@@ -341,11 +341,11 @@ tests:
                 matchLabels:
                   app.kubernetes.io/name: alloy
 
-  - it: follows a changed admin port
+  - it: follows a changed metrics port
     template: templates/networkpolicy.yaml
     set:
       service:
-        adminPort: 9000
+        metricsPort: 9000
     asserts:
       - equal:
           path: spec.ingress[0].ports

@@ -27,15 +27,15 @@ bin/wishlist
 ```
 
 The binary reads its configuration from the environment; see the Configuration table below.
-`/healthz`, `/readyz` and `/metrics` answer on a second, administrative listener
-(`ADMIN_ADDR`), never on the public one.
+`/healthz`, `/readyz` and `/metrics` answer on a second listener, the metrics port
+(`METRICS_ADDR`), never on the public one.
 
 ## Configuration
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `ADDR` | Address the public HTTP server listens on | `:8080` |
-| `ADMIN_ADDR` | Address govue's admin listener listens on: `/healthz`, `/readyz` and `/metrics` | `:8081` |
+| `METRICS_ADDR` | Address the metrics port listens on: `/healthz`, `/readyz` and `/metrics` | `:8081` |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` |
 | `DB_HOST` | PostgreSQL host | required |
 | `DB_PORT` | PostgreSQL port | `5432` |
@@ -177,7 +177,7 @@ the start.
 
 ## Metrics
 
-`/metrics` on the admin listener serves the Go runtime, the HTTP requests and the business events.
+`/metrics` on the metrics port serves the Go runtime, the HTTP requests and the business events.
 No metric has a label for an account, list, wish, share token, mail address, address or path.
 
 | Metric | Counts |

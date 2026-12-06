@@ -7,10 +7,10 @@ The http port is admitted from networkPolicy.ingressController.from and from not
 no source the policy renders no http rule, and the scraper rule below is then the only one.
 templates/deployment.yaml refuses a missing source while a route is enabled.
 
-The admin port is admitted from networkPolicy.scraper.from, through the scraperRule helper of the
+The metrics port is admitted from networkPolicy.scraper.from, through the scraperRule helper of the
 ostendorf-netpol library chart. The rule is always on while the policy is on, whether or not the
 ServiceMonitor is. The helper fails the render on an empty list, because a rule with no peer would
-admit the admin port from every source. Kubelet probe traffic from the node of the pod is always
+admit the metrics port from every source. Kubelet probe traffic from the node of the pod is always
 allowed (see https://kubernetes.io/docs/concepts/services-networking/network-policies/), so the
 probes need no rule.
 */ -}}
@@ -22,7 +22,7 @@ probes need no rule.
 {{- $rules = append $rules (dict "from" . "ports" (list (dict "protocol" "TCP" "port" $.Values.service.port))) -}}
 {{- end -}}
 {{- $scraper := $np.scraper | default dict -}}
-{{- $rules = append $rules (include "ostendorf-netpol.scraperRule" (dict "from" $scraper.from "port" .Values.service.adminPort) | fromYaml) -}}
+{{- $rules = append $rules (include "ostendorf-netpol.scraperRule" (dict "from" $scraper.from "port" .Values.service.metricsPort) | fromYaml) -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

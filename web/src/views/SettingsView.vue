@@ -92,6 +92,10 @@ const activeTokens = computed<McpToken[]>(() =>
     })),
 )
 const expiredTokens = computed(() => tokens.value.filter(isExpired))
+// The server counts every token that is not revoked, an expired one included, and the
+// list holds exactly those. The card makes no count of its own, so the view says when
+// the form gives way to the limit text.
+const limitReached = computed(() => tokens.value.length >= MAX_TOKENS)
 
 const endpoint = computed(() => `${window.location.origin}/mcp`)
 
@@ -271,6 +275,7 @@ function formatDay(value: string): string {
         :scopes="scopes"
         :tokens="activeTokens"
         :max-tokens="MAX_TOKENS"
+        :limit-reached="limitReached"
         :lifetimes="LIFETIMES"
         :secret="secret"
         :busy="busy"

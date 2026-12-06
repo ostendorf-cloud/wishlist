@@ -4,7 +4,7 @@ library chart (test-charts/ostendorf-netpol/templates/servicemonitor.yaml in ost
 with the helpers renamed. It renders nothing while metrics.serviceMonitor.enabled is false.
 
 It selects the Service of this chart by its selector labels and scrapes the Service port named
-admin, path /metrics. The chart needs the ServiceMonitor CRD only while the switch is on. The
+metrics, path /metrics. The chart needs the ServiceMonitor CRD only while the switch is on. The
 NetworkPolicy admits the scraper on that port whether or not the switch is on, see
 templates/networkpolicy.yaml.
 */ -}}
@@ -23,7 +23,7 @@ spec:
     matchLabels:
       {{- include "wishlist.selectorLabels" . | nindent 6 }}
   endpoints:
-    - port: admin
+    - port: metrics
       path: /metrics
       {{- with $sm.interval }}
       interval: {{ . | quote }}

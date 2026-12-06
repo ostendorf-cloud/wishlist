@@ -149,12 +149,12 @@ func TestEmbeddedDistBuildsAWorkingHandler(t *testing.T) {
 	}
 }
 
-// TestAdminHandlerAnswersHealthAndMetrics proves the admin handler actually
+// TestMetricsHandlerAnswersHealthAndMetrics proves the metrics handler actually
 // wires govue's health registry and a Prometheus scrape, without binding a
 // port: a request straight through the handler is enough to prove the
 // routes exist and answer.
-func TestAdminHandlerAnswersHealthAndMetrics(t *testing.T) {
-	admin := buildAdminHandler(health.New(), metrics.Handler(metrics.NewRegistry()))
+func TestMetricsHandlerAnswersHealthAndMetrics(t *testing.T) {
+	admin := buildMetricsHandler(health.New(), metrics.Handler(metrics.NewRegistry()))
 
 	for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
 		rec := httptest.NewRecorder()

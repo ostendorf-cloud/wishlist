@@ -58,22 +58,22 @@ yet, so a pod without a database receives no traffic. `/healthz` does not depend
 
 ## Health, readiness and metrics
 
-`/healthz`, `/readyz` and `/metrics` are served on a second, administrative listener
-(`service.adminPort`, default `8081`), never on the public `service.port`:
+`/healthz`, `/readyz` and `/metrics` are served on a second listener, the metrics port
+(`service.metricsPort`, default `8081`), never on the public `service.port`:
 `templates/deployment.yaml`'s `startupProbe`, `livenessProbe` and `readinessProbe` all point
-at the `admin` container port, and `templates/ingress.yaml`/`templates/httproute.yaml` only
+at the `metrics` container port, and `templates/ingress.yaml`/`templates/httproute.yaml` only
 ever route to `service.port`.
 
 The chart ships an optional `ServiceMonitor` (`templates/servicemonitor.yaml`) for the
 Prometheus Operator. It is off by default, because the CRD must exist:
 
 - `metrics.serviceMonitor.enabled` renders it. It selects this release's `Service` and scrapes
-  the port named `admin` on the path `/metrics`.
+  the port named `metrics` on the path `/metrics`.
 - `metrics.serviceMonitor.interval` is a Prometheus duration such as `30s`. Empty leaves the
   field out, so the scrape interval of the Prometheus applies.
 - `metrics.serviceMonitor.labels` are extra labels on the `ServiceMonitor`, for example the label
   its Prometheus selects monitors by. A key that the chart also sets takes the value from here.
-- The `NetworkPolicy` admits the scraper to the admin port whether or not the `ServiceMonitor` is
+- The `NetworkPolicy` admits the scraper to the metrics port whether or not the `ServiceMonitor` is
   on, see "Network policy" below.
 
 ```yaml
@@ -120,7 +120,7 @@ Unlike `Ingress`, an `HTTPRoute` carries no `tls` field of its own. TLS terminat
 `Gateway`'s listener instead, which the cluster operator, not this chart, owns and configures.
 
 Routing itself is fixed to this chart's own `Service`, on `service.port`, never
-`service.adminPort`: no values-driven way to add a second backend or a per-path rule, the same
+`service.metricsPort`: no values-driven way to add a second backend or a per-path rule, the same
 single-backend assumption `ingress.hosts` already makes.
 
 ### Trusted proxies
@@ -145,21 +145,21 @@ ingress to the pod:
   raw `NetworkPolicy` peers, and from nothing else.
 - It does not restrict egress. The database, the object store, OIDC, Umami and DNS work as they
   do without the policy.
-- It also admits the admin port (`service.adminPort`) from `networkPolicy.scraper.from`, a list of
-  raw `NetworkPolicy` peers. This rule is always on while the policy is on, whether or not
+- It also admits the metrics port (`service.metricsPort`) from `networkPolicy.scraper.from`, a
+  list of raw `NetworkPolicy` peers. This rule is always on while the policy is on, whether or not
   `metrics.serviceMonitor.enabled` is `true`. It comes from the `ostendorf-netpol.scraperRule`
   helper of the `ostendorf-netpol` library chart, which this chart uses for that helper only. The
   default peer is every pod of the namespace `monitoring`. It is not verified against a running
   collector, so override it where the scraper lives elsewhere. The list replaces the default and
   does not merge into it.
-- The render fails when `networkPolicy.scraper.from` is empty, because the admin port would open
+- The render fails when `networkPolicy.scraper.from` is empty, because the metrics port would open
   to every source. To run without the rule, turn the whole policy off with
   `networkPolicy.enabled: false`.
 - It admits no other port. Probe traffic of the kubelet comes from the node of the pod and is
   always allowed.
 - The render fails when `networkPolicy.enabled` and a route are on and
   `networkPolicy.ingressController.from` is empty, because the policy would drop every request
-  to the http port. With no route and no source the policy admits the scraper on the admin port
+  to the http port. With no route and no source the policy admits the scraper on the metrics port
   only.
 - It has an effect only on a cluster whose network plugin enforces `NetworkPolicy`.
 
@@ -223,10 +223,10 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `replicaCount` | Pod replicas. At most `1`: sessions live in the memory of the process, a higher value fails the render. Scaling out needs a shared session store in the service first. | `1` |
 | `auth.registrationOpen` | Anybody can create an owner account. `true` opens registration (`REGISTRATION_OPEN`). Closed by default, like the binary. Only docker-compose sets it open, for local development. Accounts whose TOTP secret is not confirmed are deleted at the next signup after 24 hours | `false` |
 | `auth.trustedProxies` | Addresses or CIDR ranges of the controller or gateway pods whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). List the controller pods only, not the whole pod range. Required when `ingress.enabled` or `httpRoute.enabled` is true: the render fails with it empty. A range with the prefix length 0 is refused. Without the controller addresses no page view is counted either | `[]` |
-| `networkPolicy.enabled` | Render a `NetworkPolicy` of the type `Ingress` that admits the http port from `networkPolicy.ingressController.from` and the admin port from `networkPolicy.scraper.from`. It does not restrict egress. See "Network policy" above | `true` |
+| `networkPolicy.enabled` | Render a `NetworkPolicy` of the type `Ingress` that admits the http port from `networkPolicy.ingressController.from` and the metrics port from `networkPolicy.scraper.from`. It does not restrict egress. See "Network policy" above | `true` |
 | `networkPolicy.ingressController.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the ingress controller or Gateway pods. Required while a route and the policy are on: the render fails with it empty | `[]` |
-| `networkPolicy.scraper.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the metrics scraper. Always admitted to `service.adminPort` while the policy is on, whether or not `metrics.serviceMonitor.enabled` is true. It must not be empty: the render fails. Replaces the default, does not merge into it. The namespace `monitoring` is an unverified default | every pod of the namespace `monitoring` |
-| `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the port `admin` and the path `/metrics`. Needs the CRD of the Prometheus Operator. Does not change the `NetworkPolicy`, which admits the scraper in any case. See "Health, readiness and metrics" above | `false` |
+| `networkPolicy.scraper.from` | `NetworkPolicy` peers (`podSelector`, `namespaceSelector`, `ipBlock`) of the metrics scraper. Always admitted to `service.metricsPort` while the policy is on, whether or not `metrics.serviceMonitor.enabled` is true. It must not be empty: the render fails. Replaces the default, does not merge into it. The namespace `monitoring` is an unverified default | every pod of the namespace `monitoring` |
+| `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the port `metrics` and the path `/metrics`. Needs the CRD of the Prometheus Operator. Does not change the `NetworkPolicy`, which admits the scraper in any case. See "Health, readiness and metrics" above | `false` |
 | `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out | `""` |
 | `metrics.serviceMonitor.labels` | Extra labels on the `ServiceMonitor`, for example the label the Prometheus selects monitors by | `{}` |
 | `operator.name`, `operator.street`, `operator.postalCode`, `operator.city`, `operator.email` | The operator of the site (`OPERATOR_*`), shown on the imprint and the privacy page. Required: the render fails while one is empty | `""` |
@@ -236,7 +236,7 @@ See `values.yaml` for the full, commented list. The ones most deployments touch:
 | `auth.oidc.existingSecret.name` | Secret holding the client secret. Mounted as a file, read through `OIDC_CLIENT_SECRET_FILE` | `""` |
 | `auth.oidc.existingSecret.secretKey` | Key of the client secret in that Secret | `client-secret` |
 | `service.port` | Public Service and container port, the only one the `Ingress`/`HTTPRoute` ever route to | `8080` |
-| `service.adminPort` | govue's admin listener: health, readiness and metrics, in-cluster only | `8081` |
+| `service.metricsPort` | The metrics port: health, readiness and metrics, in-cluster only | `8081` |
 | `ingress.enabled` | Create an `Ingress`. Mutually exclusive with `httpRoute.enabled`; see "External routing" above. | `false` |
 | `ingress.annotations` | Annotations for the `Ingress` | `{}` |
 | `ingress.tls` | TLS configuration for the `Ingress` | `[]` |
@@ -262,9 +262,11 @@ The chart depends on the library chart `ostendorf-netpol` (`oci://ghcr.io/ostend
 version `0.2.0`), for its `scraperRule` helper only. Run `helm dependency build charts/wishlist`
 before `helm lint`, `helm template` or `helm package` from a checkout. The published chart carries
 the dependency. The `ServiceMonitor` is off by default and renders nothing. The `NetworkPolicy`
-changes with this version: it now also admits the admin port from `networkPolicy.scraper.from`,
-by default every pod of the namespace `monitoring`. Before, nothing reached the admin port from
-another pod. Set `networkPolicy.scraper.from` where the scraper lives elsewhere.
+changes with this version: it now also admits the metrics port from `networkPolicy.scraper.from`,
+by default every pod of the namespace `monitoring`. Before, nothing reached the port, then called
+the admin port, from another pod. The value `service.adminPort` is now `service.metricsPort`, and
+the port name `admin` is now `metrics`. Set `networkPolicy.scraper.from` where the scraper lives
+elsewhere.
 
 ## Uninstalling
 

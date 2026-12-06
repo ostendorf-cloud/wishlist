@@ -65,7 +65,7 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 COPY --from=build /out/wishlist /usr/local/bin/wishlist
 
-# Matches the public listener and govue's own admin listener (health,
+# Matches the public listener and the metrics port (health,
 # readiness, metrics).
 EXPOSE 8080
 EXPOSE 8081

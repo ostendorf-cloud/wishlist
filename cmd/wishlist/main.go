@@ -157,7 +157,7 @@ func run() error {
 		return err
 	}
 
-	return httpserver.RunAdmin(ctx, httpserver.Config{
+	return httpserver.RunMetrics(ctx, httpserver.Config{
 		Addr:    cfg.Addr,
 		Handler: handler,
 		Logger:  logger,
@@ -165,9 +165,9 @@ func run() error {
 		// lets a load balancer stop sending new requests before the server
 		// stops accepting connections at all.
 		BeforeShutdown: checks.Drain,
-	}, httpserver.AdminConfig{
-		Addr:    cfg.AdminAddr,
-		Handler: buildAdminHandler(checks, metrics.Handler(registry)),
+	}, httpserver.MetricsConfig{
+		Addr:    cfg.MetricsAddr,
+		Handler: buildMetricsHandler(checks, metrics.Handler(registry)),
 	})
 }
 
@@ -370,7 +370,7 @@ func logPictureUploadOn(logger *slog.Logger, endpoint, region, bucket string) {
 
 // buildHandler serves the owner API, the account routes and the embedded SPA
 // bundle, see internal/webapp. Health, readiness and metrics never live here;
-// see buildAdminHandler.
+// see buildMetricsHandler.
 func buildHandler(logger *slog.Logger, d handlerDeps) (http.Handler, error) {
 	cfg, err := webappConfig(logger, d)
 	if err != nil {
@@ -383,11 +383,11 @@ func buildHandler(logger *slog.Logger, d handlerDeps) (http.Handler, error) {
 	return handler, nil
 }
 
-// buildAdminHandler serves liveness, readiness and a Prometheus scrape on
-// the second, administrative listener httpserver.RunAdmin opens: never on
+// buildMetricsHandler serves liveness, readiness and a Prometheus scrape on
+// the second listener httpserver.RunMetrics opens, the metrics port: never on
 // the public listener buildHandler builds, and never routed by the Helm
 // chart's own Ingress or HTTPRoute.
-func buildAdminHandler(checks *health.Registry, scrape http.Handler) http.Handler {
+func buildMetricsHandler(checks *health.Registry, scrape http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	checks.Handle(mux)
 	mux.Handle("GET /metrics", scrape)
