@@ -34,6 +34,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/wishlist/internal/usage"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp"
 	"github.com/ostendorf-cloud/wishlist/internal/webapp/owner"
 )
@@ -72,6 +73,9 @@ func run() error {
 	}()
 
 	registry := metrics.NewRegistry()
+	events := usage.New(func(name, help string) func() {
+		return metrics.NewCounter(registry, name, help)
+	})
 	ips := clientip.NewResolver(cfg.TrustedProxies)
 	views, err := webapp.NewViews(cfg.Umami, cfg.SiteHostname(), ips, logger, nil,
 		metrics.NewCounter(registry, "analytics_views_dropped_total",
@@ -134,19 +138,20 @@ func run() error {
 	// The owner API gets the owner's side of the store and nothing else. The
 	// sign in gets the credentials side.
 	handler, err := buildHandler(logger, handlerDeps{
-		owners:     db.Owners(),
-		guests:     db.Guests(),
-		accounts:   accounts.New(db.Accounts()),
-		identities: accounts.NewIdentities(db.Accounts()),
-		pictures:   pictures,
-		mcpOwner:   db.Owners(),
-		mcpTokens:  db.MCPTokens(),
-		mcpWorker:  startWorker,
-		mcpDropped: refusalsDropped,
-		mcpLimited: refusalsLimited,
-		cfg:        cfg,
-		ips:        ips,
-		views:      views,
+		owners:      events.Owner(db.Owners()),
+		guests:      events.Guests(db.Guests()),
+		accounts:    accounts.New(events.Accounts(db.Accounts())),
+		identities:  accounts.NewIdentities(db.Accounts()),
+		pictures:    pictures,
+		mcpOwner:    events.MCPOwner(db.Owners()),
+		mcpTokens:   events.MCPTokens(db.MCPTokens()),
+		mcpWorker:   startWorker,
+		mcpDropped:  refusalsDropped,
+		mcpLimited:  refusalsLimited,
+		cfg:         cfg,
+		ips:         ips,
+		views:       views,
+		httpMetrics: metrics.NewHTTP(registry),
 	})
 	if err != nil {
 		return err
@@ -211,6 +216,8 @@ type handlerDeps struct {
 	ips *clientip.Resolver
 	// views counts page views. Nil counts nothing.
 	views *analytics.Client
+	// httpMetrics counts the requests by route pattern. Nil counts nothing.
+	httpMetrics *metrics.HTTP
 	// tune lets a test change the sign in's limits and clock. Nil in main.
 	tune func(*auth.Config)
 }
@@ -334,6 +341,7 @@ func webappConfig(logger *slog.Logger, d handlerDeps) (webapp.Config, error) {
 		Auth:         signIn,
 		ClientIPs:    ips,
 		Views:        d.views,
+		HTTPMetrics:  d.httpMetrics,
 		// The same proxies decide whether X-Forwarded-Proto is believed for HSTS.
 		TrustedProxies: d.cfg.TrustedProxies,
 		Dist:           dist,

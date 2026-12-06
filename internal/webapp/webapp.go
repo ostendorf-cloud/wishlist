@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/govue/api"
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/csrf"
+	"github.com/ostendorf-cloud/govue/metrics"
 	"github.com/ostendorf-cloud/govue/middleware"
 	"github.com/ostendorf-cloud/govue/ratelimit"
 	"github.com/ostendorf-cloud/govue/themeboot"
@@ -79,6 +80,9 @@ type Config struct {
 	ClientIPs *clientip.Resolver
 	// Views counts page views, see NewViews. Nil counts nothing.
 	Views *analytics.Client
+	// HTTPMetrics counts and times the requests by route pattern. Nil records
+	// nothing.
+	HTTPMetrics *metrics.HTTP
 	// TrustedProxies are the peers whose X-Forwarded-Proto is believed when
 	// the handler decides whether to send HSTS. Empty trusts no header.
 	TrustedProxies []netip.Prefix
@@ -252,6 +256,12 @@ func Handler(cfg Config) (http.Handler, error) {
 	// counting is off.
 	if cfg.Views != nil {
 		chain = append(chain, cfg.Views.Middleware)
+	}
+	// Innermost of all, for the same reason: the series is labelled by
+	// r.Pattern, which only the request the mux received carries. A path never
+	// becomes a label.
+	if cfg.HTTPMetrics != nil {
+		chain = append(chain, cfg.HTTPMetrics.Middleware)
 	}
 	return middleware.Chain(mux, chain...), nil
 }
