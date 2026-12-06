@@ -102,7 +102,7 @@ export function fieldToken(name: keyof Operator): string {
   return `${TOKEN_PREFIX}${upperSnake(name)}__`
 }
 
-/** The two tokens around the line of an optional field. Fill removes both, and the line if empty. */
+/** The two tokens around the line of an optional field. Fill drops the line when it is empty. */
 export function lineTokens(name: OptionalKey): { begin: string; end: string } {
   const key = upperSnake(name)
   return { begin: `${TOKEN_PREFIX}BEGIN_${key}__`, end: `${TOKEN_PREFIX}END_${key}__` }
