@@ -45,6 +45,13 @@ function fillTokens(page: string, operator: Operator): string {
   return out
 }
 
+const texts = [
+  ['ImprintTextDe', ImprintTextDe],
+  ['ImprintTextEn', ImprintTextEn],
+  ['PrivacyTextDe', PrivacyTextDe],
+  ['PrivacyTextEn', PrivacyTextEn],
+] as const
+
 function squash(text: string | null): string {
   return (text ?? '').replace(/\s+/g, ' ').trim()
 }
@@ -137,9 +144,8 @@ describe('prerender of the legal pages', () => {
 
     for (const field of ['representative', 'register', 'vatId', 'contentResponsible'] as const) {
       const { begin, end } = lineTokens(field)
-      expect(imprint).toMatch(
-        new RegExp(`${begin}<(p|section)[ >][\\s\\S]*?</(p|section)>${end}`),
-      )
+      const line = new RegExp(`${begin}<(p|section)[ >][\\s\\S]*?</(p|section)>${end}`)
+      expect(imprint).toMatch(line)
     }
     expect(imprint).toContain(`${lineTokens('representative').begin}<p>Vertreten durch: `)
     expect(imprint).toContain(`${lineTokens('country').begin}<br>`)
@@ -153,30 +159,23 @@ describe('prerender of the legal pages', () => {
   // The chain with cmd/wishlist TestTheServedLegalPagesNameTheOperatorWithoutAScript: the
   // prerender writes tokens, the Go server fills them, and the browser renders the same text
   // from the meta tag. This fills in JavaScript the way govue's operator.Fill does and compares.
-  it.each([
-    ['ImprintTextDe', ImprintTextDe],
-    ['ImprintTextEn', ImprintTextEn],
-    ['PrivacyTextDe', PrivacyTextDe],
-    ['PrivacyTextEn', PrivacyTextEn],
-  ] as const)(
-    'reads the same after the server fills the tokens as the browser renders %s',
-    async (_name, component) => {
-      const app = createSSRApp({ render: () => h(component) })
-      app.provide(OPERATOR_TOKENS, true)
-      const prerendered = await renderToString(app)
+  it.each(texts)('matches the browser render once filled: %s', async (_name, component) => {
+    const app = createSSRApp({ render: () => h(component) })
+    app.provide(OPERATOR_TOKENS, true)
+    const prerendered = await renderToString(app)
 
-      const filled = fillTokens(prerendered, operatorFixture)
-      expect(filled).not.toContain('__GOVUE_OPERATOR_')
-      const served = squash(new DOMParser().parseFromString(filled, 'text/html').body.textContent)
+    const filled = fillTokens(prerendered, operatorFixture)
+    expect(filled).not.toContain('__GOVUE_OPERATOR_')
+    const page = new DOMParser().parseFromString(filled, 'text/html')
+    const served = squash(page.body.textContent)
 
-      installOperator(operatorFixture)
-      const { container } = render(component)
+    installOperator(operatorFixture)
+    const { container } = render(component)
 
-      expect(served).toBe(squash(container.textContent))
-      expect(served).toContain(operatorFixture.name)
-      expect(served).toContain(operatorFixture.street)
-    },
-  )
+    expect(served).toBe(squash(container.textContent))
+    expect(served).toContain(operatorFixture.name)
+    expect(served).toContain(operatorFixture.street)
+  })
 
   it('lists the four pages in the sitemap on one origin', async () => {
     const sitemap = (await files(template)).find((f) => f.path === 'sitemap.xml')?.content ?? ''
