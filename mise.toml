@@ -9,7 +9,7 @@ task = "3"
 # --frozen-lockfile has to have been written by the same one. A floating major silently
 # drifts the two apart.
 node = "26"
-pnpm = "12.26.0"
+pnpm = "12.28.0"
 # Pinned to the patch, not "2": a golangci-lint release is built against one Go patch and
 # cannot read the stdlib export data of a newer one, so the two versions move together.
 golangci-lint = "2.15.0"
