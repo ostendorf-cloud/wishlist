@@ -1,0 +1,72 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- /* The migration runs once per install and upgrade, before the new server pods start. */}}
+{{- $ctx := dict "root" . "component" "migrate" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrate.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrate.activeDeadlineSeconds }}
+  template:
+    metadata:
+      {{- with .Values.api.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "wishlist.labels" $ctx | nindent 8 }}
+        {{- with .Values.api.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "wishlist.componentName" $ctx }}
+      automountServiceAccountToken: false
+      {{- with include "wishlist.podSecurityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "wishlist.image" (dict "root" . "image" .Values.api.image) | quote }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          args: ["migrate"]
+          {{- with include "wishlist.securityContext" .Values.api }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          env:
+            {{- include "wishlist.databaseEnv" . | nindent 12 }}
+            - name: WISHLIST_LOG_LEVEL
+              value: {{ .Values.api.logLevel | quote }}
+            {{- with .Values.api.databaseWait }}
+            - name: WISHLIST_DATABASE_WAIT
+              value: {{ . | quote }}
+            {{- end }}
+          {{- with .Values.migrate.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.api.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

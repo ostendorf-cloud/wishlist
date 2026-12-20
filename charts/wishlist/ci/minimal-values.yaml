@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# The least an install needs. Everything else keeps its default.
+host: "wishlist.example.com"
+database:
+  existingSecret: "wishlist-database"

@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: routing
+templates:
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+  - templates/deployment-api.yaml
+  - templates/tests/test-health.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates no Ingress and no HTTPRoute by default
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/ingress.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/httproute.yaml
+
+  - it: routes the API path before the root on one host through an Ingress
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+      - lengthEqual: { path: spec.rules, count: 1 }
+      - equal: { path: 'spec.rules[0].host', value: wishlist.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /api }
+      - equal: { path: 'spec.rules[0].http.paths[0].pathType', value: Prefix }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-wishlist-api }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.port.name', value: http }
+      - equal: { path: 'spec.rules[0].http.paths[1].path', value: / }
+      - equal: { path: 'spec.rules[0].http.paths[1].pathType', value: Prefix }
+      - equal: { path: 'spec.rules[0].http.paths[1].backend.service.name', value: wk-wishlist-app }
+      - notExists: { path: spec.tls }
+      - notExists: { path: metadata.annotations }
+
+  - it: takes annotations and TLS blocks
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.annotations: { example.com/annotation: value }
+      ingress.tls: [{ secretName: wishlist-tls, hosts: [wishlist.example.com] }]
+    asserts:
+      - equal: { path: 'metadata.annotations["example.com/annotation"]', value: value }
+      - equal: { path: 'spec.tls[0].secretName', value: wishlist-tls }
+
+  - it: routes the API path before the root on one host through an HTTPRoute
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: [{ name: gateway, namespace: infra }]
+    asserts:
+      - equal: { path: spec.hostnames, value: [wishlist.example.com] }
+      - equal: { path: 'spec.parentRefs[0].name', value: gateway }
+      - lengthEqual: { path: spec.rules, count: 2 }
+      - equal: { path: 'spec.rules[0].matches[0].path', value: { type: PathPrefix, value: /api } }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: wk-wishlist-api, port: 8080 } }
+      - equal: { path: 'spec.rules[1].matches[0].path', value: { type: PathPrefix, value: / } }
+      - equal: { path: 'spec.rules[1].backendRefs[0]', value: { name: wk-wishlist-app, port: 3000 } }
+
+  - it: does not rewrite the path of the API
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - notExists: { path: 'spec.rules[0].filters' }
+
+  - it: follows the API path value
+    set:
+      ingress.enabled: true
+      httpRoute.enabled: true
+      apiPath: /backend/
+    asserts:
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /backend }
+        template: templates/ingress.yaml
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /backend }
+        template: templates/httproute.yaml
+
+  - it: lets the allowed origin and the allowed host follow the host
+    template: templates/deployment-api.yaml
+    set:
+      host: other.example.org
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_ALLOWED_ORIGINS, value: "https://other.example.org" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_ALLOWED_HOSTS, value: "other.example.org" } }
+
+  - it: tests the app and the API with the host of the chart
+    template: templates/tests/test-health.yaml
+    asserts:
+      - matchRegex: { path: 'spec.containers[0].args[0]', pattern: "http://wk-wishlist-app:3000/healthz" }
+      - matchRegex: { path: 'spec.containers[1].args[0]', pattern: "Host: wishlist.example.com" }
+      - matchRegex: { path: 'spec.containers[1].args[0]', pattern: "http://wk-wishlist-api:8080/api/me" }
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: test }
+      - equal: { path: 'spec.containers[0].image', value: "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c" }

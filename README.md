@@ -35,7 +35,7 @@ The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The fir
 
 ## 🚧 Status
 
-There is no release yet. You run it from this repository with `task up`.
+There is no release yet. You run it from this repository with `task up`. A release publishes the two images and the Helm chart below.
 
 ## 📋 What you need
 
@@ -85,6 +85,25 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
 The server exposes five counters on the metrics port, none with a label: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total` and `wishlist_wishes_reserved_total`, next to the HTTP and Go metrics.
+
+## ☸️ Install with Helm
+
+The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create.
+
+```sh
+kubectl create namespace wishlist
+kubectl --namespace wishlist create secret generic wishlist-database \
+  --from-literal=database-url='postgres://user:password@postgres.example.com:5432/wishlist?sslmode=require'
+
+helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+  --namespace wishlist \
+  --version <version> \
+  --set host=wishlist.example.com \
+  --set database.existingSecret=wishlist-database \
+  --set ingress.enabled=true
+```
+
+The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. Values, network policies, the signature of the chart and `helm test` are in [charts/wishlist/README.md](charts/wishlist/README.md).
 
 ## 🔒 Security
 
