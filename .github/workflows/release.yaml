@@ -2,19 +2,20 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds, signs
-# and publishes the api and app images. Only when both are there does it make the release public.
-# Nobody runs a release by hand.
+# and publishes the api and app images and the Helm chart. Only when all of them are there does it
+# make the release public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
-# release. A repeat completes what is missing: an image that is in the registry is only signed if it
-# has no signature. A version in the registry is never overwritten.
+# release. A repeat completes what is missing: an image or a chart that is in the registry is only
+# signed if it has no signature. A version in the registry is never overwritten.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# The images are ghcr.io/ostendorf-cloud/wishlist-api and wishlist-app. After the first release make
-# both packages public in the settings of GitHub.
+# The images are ghcr.io/ostendorf-cloud/wishlist-api and wishlist-app, the chart is
+# ghcr.io/ostendorf-cloud/charts/wishlist. After the first release make the packages wishlist-api,
+# wishlist-app and charts/wishlist public in the settings of GitHub.
 name: release
 
 on:
@@ -177,12 +178,46 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when the images are pushed and signed.
-  publish:
+  chart:
+    # The chart comes after the images it points at.
     needs: [release, images]
     if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.images.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task helm cosign gh
+      # Helm and cosign read the login this step writes.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
+      - run: task release:chart PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The release becomes public only when the images and the chart are pushed and signed.
+  publish:
+    needs: [release, images, chart]
+    if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success'
+      needs.images.result == 'success' &&
+      needs.chart.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
