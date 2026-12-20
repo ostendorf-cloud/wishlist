@@ -4,6 +4,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -57,6 +58,7 @@ class Recorder:
 # A registry that has nothing, a signature check that finds none.
 ABSENT = {
     "docker buildx imagetools": "ERROR: ghcr.io/o/i:1.0.0: not found",
+    "helm pull": "Error: manifest unknown",
     "cosign verify": "Error: no signatures found",
 }
 
@@ -102,6 +104,12 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(
             release.registry_path("Ostendorf-Cloud", "wishlist-api"),
             "ghcr.io/ostendorf-cloud/wishlist-api",
+        )
+
+    def test_the_chart_has_a_lower_case_path_below_charts(self) -> None:
+        self.assertEqual(
+            release.registry_path("Ostendorf-Cloud", "charts", "wishlist"),
+            "ghcr.io/ostendorf-cloud/charts/wishlist",
         )
 
     def test_an_empty_owner_is_refused(self) -> None:
@@ -152,6 +160,11 @@ class DigestTest(unittest.TestCase):
     def test_refuses_metadata_without_a_digest(self) -> None:
         with self.assertRaises(ValueError):
             release.digest_from_metadata("{}")
+
+    def test_reads_the_digest_from_helm(self) -> None:
+        self.assertEqual(release.digest_from_output(f"Pushed: x\nDigest: {DIGEST}\n"), DIGEST)
+        with self.assertRaises(ValueError):
+            release.digest_from_output("nothing")
 
 
 class LookupTest(unittest.TestCase):
@@ -277,21 +290,50 @@ class ReleaseImageTest(unittest.TestCase):
         self.assertEqual(run.commands, [])
 
 
-class VerifyTest(unittest.TestCase):
-    def test_a_tag_on_main_passes(self) -> None:
-        run = Recorder()
+class ChartVersionTest(unittest.TestCase):
+    CHART = 'apiVersion: v2\nname: wishlist\nversion: 1.0.0\nappVersion: "1.0.0"\n'
+
+    def test_reads_both_versions(self) -> None:
+        self.assertEqual(release.chart_versions(self.CHART), ("1.0.0", "1.0.0"))
+
+    def test_the_tag_must_equal_both(self) -> None:
+        release.check_chart_versions(self.CHART, "1.0.0")
+        with self.assertRaises(ValueError):
+            release.check_chart_versions(self.CHART, "1.0.1")
+        with self.assertRaises(ValueError):
+            release.check_chart_versions(self.CHART.replace('"1.0.0"', '"0.9.0"'), "1.0.0")
+
+    def test_a_chart_without_versions_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            release.chart_versions("name: x\n")
+
+
+class VerifyTagTest(unittest.TestCase):
+    CHART = 'version: 1.0.0\nappVersion: "1.0.0"\n'
+
+    def test_a_good_tag_passes_without_looking_for_the_release(self) -> None:
+        run = Recorder({"git show": self.CHART})
         release.verify_tag(run, "v1.0.0")
         self.assertEqual(run.commands[0][:3], ["git", "merge-base", "--is-ancestor"])
+        self.assertFalse(any(c[0] == "gh" for c in run.commands))
 
-    def test_a_tag_off_main_is_refused(self) -> None:
+    def test_a_tag_that_is_not_on_main_is_refused_before_anything_else(self) -> None:
         run = Recorder(fail={"git merge-base": ""})
         with self.assertRaises(ValueError):
-            release.verify_tag(run, "v1.0.0")
+            release.verify_tag(run, "v1.0.0", True)
+        self.assertEqual(run.lines(), ["git merge-base --is-ancestor refs/tags/v1.0.0 origin/main"])
 
-    def test_a_manual_run_needs_the_release(self) -> None:
+    def test_a_manual_run_needs_a_release_for_the_tag(self) -> None:
+        run = Recorder({"gh release list": "v0.9.0\nv1.0.0\n", "git show": self.CHART})
+        release.verify_tag(run, "v1.0.0", True)
+        run = Recorder({"gh release list": "v0.9.0\n", "git show": self.CHART})
         with self.assertRaises(ValueError):
-            release.verify_tag(Recorder(answers={"gh release list": "v0.9.0\n"}), "v1.0.0", True)
-        release.verify_tag(Recorder(answers={"gh release list": "v1.0.0\n"}), "v1.0.0", True)
+            release.verify_tag(run, "v1.0.0", True)
+
+    def test_a_chart_that_does_not_match_the_tag_is_refused(self) -> None:
+        run = Recorder({"git show": "version: 0.0.0\nappVersion: 0.0.0\n"})
+        with self.assertRaises(ValueError):
+            release.verify_tag(run, "v1.0.0")
 
 
 class PublishTest(unittest.TestCase):
@@ -299,3 +341,130 @@ class PublishTest(unittest.TestCase):
         run = Recorder()
         release.publish_release(run, "v1.0.0")
         self.assertEqual(run.lines(), ["gh release edit v1.0.0 --draft=false"])
+
+
+class FailingPushes(Recorder):
+    """A registry that refuses the first `count` pushes of a chart, as ghcr does for the first
+    push of a new package. After a refused push the chart is still not there."""
+
+    def __init__(self, count: int, answers: dict[str, str], fail: dict[str, str]) -> None:
+        super().__init__(answers, fail)
+        self.refusals = count
+
+    def __call__(
+        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+    ) -> str:
+        if list(command)[:2] == ["helm", "push"] and self.refusals > 0:
+            self.refusals -= 1
+            self.commands.append(list(command))
+            self.envs.append(env)
+            raise subprocess.CalledProcessError(1, list(command), output="Error: not found")
+        return super().__call__(command, env, stdin)
+
+
+class ReleaseChartTest(unittest.TestCase):
+    def run_chart(self, run: Recorder, publish: bool, chart_version: str = "1.0.0") -> None:
+        self.sleeps: list[float] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            chart = Path(tmp) / "Chart.yaml"
+            chart.write_text(f"version: {chart_version}\nappVersion: {chart_version}\n")
+            release.release_chart(
+                run,
+                "v1.0.0",
+                "Owner",
+                REPO,
+                publish,
+                Path(tmp) / "dist",
+                chart,
+                self.sleeps.append,
+            )
+
+    def test_packages_without_overriding_the_versions(self) -> None:
+        run = Recorder()
+        self.run_chart(run, False)
+        self.assertEqual(len(run.commands), 1)
+        self.assertNotIn("--version", run.commands[0])
+
+    def test_a_chart_that_does_not_match_the_tag_is_never_packaged(self) -> None:
+        run = Recorder()
+        with self.assertRaises(ValueError):
+            self.run_chart(run, False, "0.0.0")
+        self.assertEqual(run.commands, [])
+
+    def test_publish_pushes_to_the_lower_case_path_and_signs_the_digest(self) -> None:
+        run = Recorder({"helm push": f"Digest: {DIGEST}\n"}, ABSENT)
+        self.run_chart(run, True)
+        lines = run.lines()
+        push = next(line for line in lines if line.startswith("helm push"))
+        self.assertTrue(push.endswith("oci://ghcr.io/owner/charts"))
+        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}")
+
+    def test_the_login_of_the_docker_action_is_used_and_no_token_is_handled(self) -> None:
+        run = Recorder({"helm push": f"Digest: {DIGEST}\n"}, ABSENT)
+        self.run_chart(run, True)
+        self.assertFalse(any(c[:3] == ["helm", "registry", "login"] for c in run.commands))
+        helm_envs = [
+            e
+            for c, e in zip(run.commands, run.envs, strict=True)
+            if c[0] == "helm" and c[1] in ("pull", "push")
+        ]
+        self.assertTrue(helm_envs)
+        self.assertTrue(
+            all(e and e["HELM_REGISTRY_CONFIG"].endswith(".docker/config.json") for e in helm_envs)
+        )
+
+    def test_a_chart_that_exists_is_only_signed_when_unsigned(self) -> None:
+        run = Recorder(
+            {"helm pull": f"Pulled: x\nDigest: {DIGEST}\n"},
+            {"cosign verify": "no signatures found"},
+        )
+        self.run_chart(run, True)
+        self.assertFalse(any(c[:2] == ["helm", "push"] for c in run.commands))
+        self.assertEqual(
+            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}"
+        )
+
+    def test_a_chart_that_is_signed_needs_nothing(self) -> None:
+        run = Recorder({"helm pull": f"Digest: {DIGEST}\n"})
+        self.run_chart(run, True)
+        self.assertFalse(any(c[:2] == ["cosign", "sign"] for c in run.commands))
+
+    def test_another_error_of_the_registry_stops_the_run(self) -> None:
+        run = Recorder(fail={"helm pull": "Error: unauthorized"})
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_chart(run, True)
+        self.assertFalse(any(c[:2] == ["helm", "push"] for c in run.commands))
+
+    def test_a_refused_first_push_is_tried_again_after_a_wait(self) -> None:
+        run = FailingPushes(1, {"helm push": f"Digest: {DIGEST}\n"}, ABSENT)
+        self.run_chart(run, True)
+        self.assertEqual(len([c for c in run.commands if c[:2] == ["helm", "push"]]), 2)
+        self.assertEqual(self.sleeps, [release.CHART_PUSH_WAIT_SECONDS])
+        self.assertEqual(
+            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}"
+        )
+
+    def test_a_push_that_is_refused_every_time_fails_the_run(self) -> None:
+        run = FailingPushes(99, {}, ABSENT)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_chart(run, True)
+        pushes = [c for c in run.commands if c[:2] == ["helm", "push"]]
+        self.assertEqual(len(pushes), release.CHART_PUSH_ATTEMPTS)
+        self.assertFalse(any(c[:2] == ["cosign", "sign"] for c in run.commands))
+
+
+class MainTest(unittest.TestCase):
+    def test_publishing_the_chart_outside_the_workflow_fails_with_one(self) -> None:
+        import os
+
+        keep = {k: os.environ.pop(k, None) for k in ("GITHUB_ACTIONS", "GITHUB_WORKFLOW")}
+        try:
+            self.assertEqual(release.main(["release.py", "--publish", "chart"]), 1)
+        finally:
+            for key, value in keep.items():
+                if value is not None:
+                    os.environ[key] = value
+
+
+if __name__ == "__main__":
+    unittest.main()
