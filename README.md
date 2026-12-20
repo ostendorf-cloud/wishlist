@@ -23,6 +23,8 @@
 
 You sign up with an email address and a password, make a list for an occasion and add wishes to it. You turn on a guest link and send it to family and friends. A guest opens the link without an account, sees what is still open and takes a wish. A guest can give it back, change how many pieces they take and add a name of their choice.
 
+A guest can also leave a comment on a wish. Only you read it, and you answer only that guest. Other guests see neither the comment nor the answer. A guest can delete their own comments, and you can delete any comment on your lists.
+
 You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
 
 - Two languages, German and English, and a light, a dark and a system theme.
@@ -30,7 +32,7 @@ You never see what the guests took. The API does not send it to you, the databas
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link and pledges are not part of it yet.
 
 ## 🚧 Status
 
