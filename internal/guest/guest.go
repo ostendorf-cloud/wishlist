@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package guest implements the operations of a guest who opened a share link: look at the list and
-// reserve or release wishes. A guest has no account. Their identity is a random key in a cookie of
-// their own, and the database only ever sees its SHA-256 hash.
+// Package guest implements the operations of a guest who opened a share link: look at the list,
+// reserve or release wishes, and pledge money for them or withdraw a pledge. A guest has no
+// account. Their identity is a random key in a cookie of their own, and the database only ever sees
+// its SHA-256 hash.
 //
-// This is the one package that reads or writes what guests took. Package owner must not import it.
+// This is the one package that reads or writes what guests took or pledged. Package owner must not
+// import it.
 package guest
 
 import (
@@ -102,11 +104,14 @@ type wishRow struct {
 	MineName     string
 }
 
-func toSharedWish(r wishRow) gen.SharedWish {
+func toSharedWish(r wishRow, pledges []gen.SharedPledge) gen.SharedWish {
 	w := gen.SharedWish{
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
 		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
-		Available: max(int(r.Quantity)-int(r.Taken), 0),
+		Available: max(int(r.Quantity)-int(r.Taken), 0), Pledges: pledges,
+	}
+	for _, p := range pledges {
+		w.PledgedCents += p.AmountCents
 	}
 	if r.MineQuantity > 0 {
 		w.Mine = &gen.SharedMine{Quantity: int(r.MineQuantity), State: gen.ReservationState(r.MineState), Name: r.MineName}
@@ -133,9 +138,17 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	if err != nil {
 		return nil, internal("list shared wishes", err)
 	}
+	pledgeRows, err := s.q.ListSharedPledges(ctx, sqlcgen.ListSharedPledgesParams{ListID: list.ID, GuestKeyHash: guestKey})
+	if err != nil {
+		return nil, internal("list shared pledges", err)
+	}
+	pledges := map[uuid.UUID][]gen.SharedPledge{}
+	for _, p := range pledgeRows {
+		pledges[p.WishID] = append(pledges[p.WishID], toSharedPledge(p.GuestName, p.AmountCents, p.Mine))
+	}
 	wishes := make([]gen.SharedWish, 0, len(rows))
 	for _, r := range rows {
-		wishes = append(wishes, toSharedWish(wishRow(r)))
+		wishes = append(wishes, toSharedWish(wishRow(r), pledgesOrEmpty(pledges[r.ID])))
 	}
 	out := gen.SharedList{
 		Title: list.Title, Occasion: list.Occasion, Greeting: list.Greeting, ReserveOpen: list.ReserveOpen, Wishes: wishes,
@@ -172,6 +185,14 @@ func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObj
 		}
 		if !wish.ReserveOpen {
 			return problem.ErrListClosed
+		}
+		// The wish row is locked, so a pledge cannot arrive between this look and the write.
+		pledged, err := q.HasPledges(ctx, req.WishId)
+		if err != nil {
+			return internal("look for pledges", err)
+		}
+		if pledged {
+			return problem.ErrHasPledge
 		}
 		others, err := q.CountTakenByOthers(ctx, sqlcgen.CountTakenByOthersParams{WishID: req.WishId, GuestKeyHash: guestKey})
 		if err != nil {
@@ -239,7 +260,15 @@ func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID,
 	if err != nil {
 		return gen.SharedWish{}, internal("get shared wish", err)
 	}
-	return toSharedWish(wishRow(row)), nil
+	pledges, err := s.q.ListPledgesOfWish(ctx, sqlcgen.ListPledgesOfWishParams{WishID: wishID, GuestKeyHash: guestKey})
+	if err != nil {
+		return gen.SharedWish{}, internal("list pledges of the wish", err)
+	}
+	shared := make([]gen.SharedPledge, 0, len(pledges))
+	for _, p := range pledges {
+		shared = append(shared, toSharedPledge(p.GuestName, p.AmountCents, p.Mine))
+	}
+	return toSharedWish(wishRow(row), shared), nil
 }
 
 func validate(body *gen.ReserveWishJSONRequestBody) (quantity int, state, name string, err error) {

@@ -28,9 +28,10 @@ You never see what the guests took. The API does not send it to you, the databas
 - Two languages, German and English, and a light, a dark and a system theme.
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
+- Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link and comments are not part of it yet.
 
 ## 🚧 Status
 

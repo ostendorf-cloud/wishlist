@@ -46,12 +46,19 @@ interface Reservation {
   quantity: number
   name: string
 }
+interface Pledge {
+  wishId: string
+  guest: string
+  name: string
+  amount_cents: number
+}
 
 let owners: Owner[] = []
 let sessions = new Map<string, string>()
 let lists: List[] = []
 let wishes: Wish[] = []
 let reservations: Reservation[] = []
+let pledges: Pledge[] = []
 
 function reset() {
   owners = []
@@ -59,6 +66,7 @@ function reset() {
   lists = []
   wishes = []
   reservations = []
+  pledges = []
 }
 
 const now = () => new Date().toISOString()
@@ -105,6 +113,10 @@ function sharedWish(wish: Wish, guest: string) {
     quantity: wish.quantity,
     available: wish.quantity - taken,
     mine: own ? { quantity: own.quantity, state: 'reserved', name: own.name } : null,
+    pledged_cents: pledges.filter((p) => p.wishId === wish.id).reduce((sum, p) => sum + p.amount_cents, 0),
+    pledges: pledges
+      .filter((p) => p.wishId === wish.id)
+      .map((p) => ({ name: p.name, amount_cents: p.amount_cents, mine: p.guest === guest })),
   }
 }
 
@@ -145,7 +157,7 @@ function handle(
     }
   }
 
-  const shared = /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/reservation)?$/.exec(path)
+  const shared = /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge))?$/.exec(path)
   if (shared) {
     const list = lists.find((l) => l.share_token === shared[1])
     if (!list) return problem(404, 'not_found')
@@ -168,8 +180,28 @@ function handle(
     }
     const wish = listWishes.find((w) => w.id === shared[2])
     if (!wish) return problem(404, 'not_found')
+    if (shared[3] === 'pledge') {
+      if (method === 'PUT') {
+        if (!list.reserve_open) return problem(403, 'list_closed')
+        const amount = Number(body.amount_cents ?? 0)
+        if (!Number.isInteger(amount) || amount < 1)
+          return problem(400, 'validation_failed', [{ field: 'amount_cents', code: 'out_of_range' }])
+        if (wish.quantity !== 1 || !wish.price_cents) return problem(409, 'not_pledgeable')
+        if (reservations.some((r) => r.wishId === wish.id)) return problem(409, 'has_reservation')
+        const others = pledges.filter((p) => p.wishId === wish.id && p.guest !== guest)
+        if (others.reduce((s, p) => s + p.amount_cents, 0) + amount > wish.price_cents)
+          return problem(409, 'not_available')
+        pledges = pledges.filter((p) => !(p.wishId === wish.id && p.guest === guest))
+        pledges.push({ wishId: wish.id, guest, name: String(body.name ?? ''), amount_cents: amount })
+      } else if (method === 'DELETE') {
+        if (!pledges.some((p) => p.wishId === wish.id && p.guest === guest)) return problem(404, 'not_found')
+        pledges = pledges.filter((p) => !(p.wishId === wish.id && p.guest === guest))
+      }
+      return { status: 200, body: sharedWish(wish, guest), cookies }
+    }
     if (method === 'PUT') {
       if (!list.reserve_open) return problem(403, 'list_closed')
+      if (pledges.some((p) => p.wishId === wish.id)) return problem(409, 'has_pledge')
       const quantity = Number(body.quantity ?? 1)
       const others = reservations.filter((r) => r.wishId === wish.id && r.guest !== guest)
       if (others.reduce((s, r) => s + r.quantity, 0) + quantity > wish.quantity)
