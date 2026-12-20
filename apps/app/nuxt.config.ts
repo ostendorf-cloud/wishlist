@@ -32,7 +32,7 @@ export default defineNuxtConfig({
   // The API address is not part of the build. The app loads /config.json at start.
   app: {
     head: {
-      htmlAttrs: { lang: 'en' },
+      htmlAttrs: { lang: 'en-US' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         // Every page is behind a sign-in or behind a secret link. None of them belongs in a search
@@ -46,10 +46,10 @@ export default defineNuxtConfig({
 
   i18n: {
     strategy: 'prefix',
-    defaultLocale: 'en',
+    defaultLocale: 'en-US',
     locales: [
-      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
-      { code: 'de', language: 'de-DE', name: 'Deutsch', file: 'de.json' },
+      { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
     // First visit: the path, then the stored choice, then the browser, then the default.
     detectBrowserLanguage: {
@@ -59,7 +59,7 @@ export default defineNuxtConfig({
       cookieSecure: !import.meta.dev,
       redirectOn: 'root',
       alwaysRedirect: false,
-      fallbackLocale: 'en',
+      fallbackLocale: 'en-US',
     },
   },
 })

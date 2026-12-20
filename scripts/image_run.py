@@ -4,7 +4,7 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits
 until the health checks of the api and app images succeed inside their
 containers, until `/readyz` answers on the metrics port and until the app answers
-`/healthz`, `/config.json` and `/en/login` with its security headers and until
+`/healthz`, `/config.json` and `/en-US/login` with its security headers and until
 Chromium loads the login page without a policy violation. Then it
 stops everything and removes the volumes. It runs next to `task dev` and
 `task up`.
@@ -88,7 +88,7 @@ def app_problems(fetch: Fetch, api_url: str) -> list[str]:
     for path, body_part in (
         ("/healthz", '"ok"'),
         ("/config.json", api_url),
-        ("/en/login", "__nuxt"),
+        ("/en-US/login", "__nuxt"),
     ):
         try:
             status, headers, body = fetch(path)

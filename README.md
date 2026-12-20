@@ -72,7 +72,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `WISHLIST_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. |
 | `WISHLIST_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `WISHLIST_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
-| `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://my-wishes.de`. A change from another origin is refused. |
+| `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://app.my-wishes.de`. A change from another origin is refused. |
 | `WISHLIST_ALLOWED_HOSTS` | none | Host names the API answers to. |
 | `WISHLIST_INSECURE_COOKIES` | `false` | Plain http on localhost only: drops `Secure` and the `__Host-` prefix of the cookies. The server refuses it for any other origin. |
 | `WISHLIST_SESSION_TTL` | `720h` | How long a session lives. |

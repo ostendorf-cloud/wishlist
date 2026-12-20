@@ -200,8 +200,8 @@ try {
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
 
-  const response = await page.goto(at('/en/login'), { waitUntil: 'networkidle' })
-  if (response?.status() !== 200) problems.push(`/en/login answered ${response?.status()}`)
+  const response = await page.goto(at('/en-US/login'), { waitUntil: 'networkidle' })
+  if (response?.status() !== 200) problems.push(`/en-US/login answered ${response?.status()}`)
   // No search engine may index the app: a header and a meta tag say noindex. robots.txt lets crawlers
   // in, because a crawler that obeys Disallow never reads noindex.
   if (response?.headers()['x-robots-tag'] !== 'noindex, nofollow')

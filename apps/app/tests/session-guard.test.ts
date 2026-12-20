@@ -2,21 +2,22 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  bareSharePath,
   guardSession,
+  legacyLocalePath,
   pathBelowLocale,
+  pickLocale,
   safeReturnPath,
   type GuardDeps,
   type Owner,
 } from '../app/utils/session-guard'
 
-const locales = ['en', 'de']
+const locales = ['en-US', 'de-DE']
 const ada: Owner = { id: '1', email: 'ada@example.com', totp_enabled: false }
 
 function deps(owner: Owner | null | Error): GuardDeps & { calls: number } {
   const state = { calls: 0 }
   return {
-    locale: 'en',
+    locale: 'en-US',
     locales,
     loadSession: async () => {
       state.calls += 1
@@ -31,10 +32,10 @@ function deps(owner: Owner | null | Error): GuardDeps & { calls: number } {
 
 describe('pathBelowLocale', () => {
   it.each([
-    ['/en', '/'],
-    ['/en/', '/'],
-    ['/de/login', '/login'],
-    ['/en/lists/1/edit', '/lists/1/edit'],
+    ['/en-US', '/'],
+    ['/en-US/', '/'],
+    ['/de-DE/login', '/login'],
+    ['/en-US/lists/1/edit', '/lists/1/edit'],
     ['/english', null],
     ['/s/abc', null],
     ['/', null],
@@ -52,68 +53,68 @@ describe('guardSession', () => {
     want: unknown
     asks: boolean
   }[] = [
-    { name: 'a guest page needs no session', to: '/en/s/abc', owner: null, want: null, asks: false },
+    { name: 'a guest page needs no session', to: '/en-US/s/abc', owner: null, want: null, asks: false },
     {
       name: 'a page of the owner goes to the login page and keeps the way back',
-      to: '/en/lists/new',
+      to: '/en-US/lists/new',
       owner: null,
-      want: { redirect: '/en/login?return_to=%2Fen%2Flists%2Fnew' },
+      want: { redirect: '/en-US/login?return_to=%2Fen-US%2Flists%2Fnew' },
       asks: true,
     },
     {
       name: 'the dashboard goes to the login page without a way back to the login page itself',
-      to: '/de',
+      to: '/de-DE',
       owner: null,
-      want: { redirect: '/en/login?return_to=%2Fde' },
+      want: { redirect: '/en-US/login?return_to=%2Fde-DE' },
       asks: true,
     },
     {
       name: 'the login page is open without a session',
-      to: '/en/login',
+      to: '/en-US/login',
       owner: null,
       want: null,
       asks: true,
     },
     {
       name: 'the signup page is open without a session',
-      to: '/de/signup',
+      to: '/de-DE/signup',
       owner: null,
       want: null,
       asks: true,
     },
     {
       name: 'a page of the owner opens with a session',
-      to: '/en/lists/1',
+      to: '/en-US/lists/1',
       owner: ada,
       want: null,
       asks: true,
     },
     {
       name: 'the login page of a signed-in owner goes to the lists',
-      to: '/en/login',
+      to: '/en-US/login',
       owner: ada,
-      want: { redirect: '/en' },
+      want: { redirect: '/en-US' },
       asks: true,
     },
     {
       name: 'the login page of a signed-in owner goes back to the wanted page',
-      to: '/en/login',
-      returnTo: '/en/lists/1',
+      to: '/en-US/login',
+      returnTo: '/en-US/lists/1',
       owner: ada,
-      want: { redirect: '/en/lists/1' },
+      want: { redirect: '/en-US/lists/1' },
       asks: true,
     },
     {
       name: 'a way back to another site is ignored',
-      to: '/en/login',
-      returnTo: '//evil.example/en/lists',
+      to: '/en-US/login',
+      returnTo: '//evil.example/en-US/lists',
       owner: ada,
-      want: { redirect: '/en' },
+      want: { redirect: '/en-US' },
       asks: true,
     },
     {
       name: 'an API that cannot be reached is not a missing session',
-      to: '/en/lists/1',
+      to: '/en-US/lists/1',
       owner: new Error('down'),
       want: { unavailable: true },
       asks: true,
@@ -129,30 +130,55 @@ describe('guardSession', () => {
 
 describe('safeReturnPath', () => {
   it.each([
-    ['/en', '/en'],
-    ['/en/lists/1?x=1', '/en/lists/1?x=1'],
+    ['/en-US', '/en-US'],
+    ['/en-US/lists/1?x=1', '/en-US/lists/1?x=1'],
     ['//evil.example', null],
     ['/\\evil.example', null],
     ['https://evil.example', null],
-    ['/en/login', null],
-    ['/en/s/abc', null],
+    ['/en-US/login', null],
+    ['/en-US/s/abc', null],
     ['/other', null],
-    ['/en/a\nb', null],
+    ['/en/lists/1', null],
+    ['/en-US/a\nb', null],
     [42, null],
-    [`/en/${'a'.repeat(600)}`, null],
+    [`/en-US/${'a'.repeat(600)}`, null],
   ])('%s gives %s', (value, want) => {
     expect(safeReturnPath(value, locales)).toBe(want)
   })
 })
 
-describe('bareSharePath', () => {
+describe('legacyLocalePath', () => {
   it.each([
-    ['/s/abc123', 'abc123'],
-    ['/s/abc123/', 'abc123'],
-    ['/en/s/abc123', null],
-    ['/s/a/b', null],
-    ['/lists', null],
+    ['/de', '/de-DE'],
+    ['/en/', '/en-US/'],
+    ['/en/lists/1?x=1#w', '/en-US/lists/1?x=1#w'],
+    ['/de/login?return_to=%2Fde%2Flists', '/de-DE/login?return_to=%2Fde%2Flists'],
+    ['/login', '/de-DE/login'],
+    ['/settings?x=1', '/de-DE/settings?x=1'],
+    ['/lists/1#top', '/de-DE/lists/1#top'],
+    ['/s/abc', '/de-DE/s/abc'],
+    ['/english', '/de-DE/english'],
+    ['/en-US/login', null],
+    ['/de-DE', null],
+    ['/', null],
+    ['/?x=1', null],
   ])('%s gives %s', (path, want) => {
-    expect(bareSharePath(path, locales)).toBe(want)
+    expect(legacyLocalePath(path, locales, 'de-DE')).toBe(want)
+  })
+})
+
+describe('pickLocale', () => {
+  it.each([
+    ['a stored new code', 'de-DE', ['en-US'], 'de-DE'],
+    ['a stored old code', 'de', ['en-US'], 'de-DE'],
+    ['a stored value that is none', 'fr', ['de-AT'], 'de-DE'],
+    ['the full browser tag', undefined, ['EN-us'], 'en-US'],
+    ['the language of the browser tag', undefined, ['de-AT'], 'de-DE'],
+    ['the language of a British browser', undefined, ['en-GB'], 'en-US'],
+    ['the first browser language that fits', undefined, ['fr', 'de'], 'de-DE'],
+    ['the fallback', undefined, ['fr'], 'en-US'],
+    ['the fallback without a language', null, [], 'en-US'],
+  ])('%s', (_name, stored, languages, want) => {
+    expect(pickLocale(stored, languages, locales, 'en-US')).toBe(want)
   })
 })
