@@ -12,9 +12,11 @@ import (
 
 // Session is the signed-in owner of a request.
 type Session struct {
-	OwnerID  uuid.UUID
-	Email    string
-	CSRFHash []byte
+	OwnerID uuid.UUID
+	Email   string
+	// TOTPEnabled tells whether the owner has a confirmed second factor.
+	TOTPEnabled bool
+	CSRFHash    []byte
 }
 
 type sessionKey struct{}

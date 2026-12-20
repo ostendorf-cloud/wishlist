@@ -85,6 +85,20 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) (int
 	return result.RowsAffected(), nil
 }
 
+const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
+DELETE FROM sessions WHERE owner_id = $1 AND token_hash <> $2
+`
+
+type DeleteOtherSessionsParams struct {
+	OwnerID uuid.UUID
+	Keep    []byte
+}
+
+func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
+	_, err := q.db.Exec(ctx, deleteOtherSessions, arg.OwnerID, arg.Keep)
+	return err
+}
+
 const deleteSessionByTokenHash = `-- name: DeleteSessionByTokenHash :exec
 DELETE FROM sessions WHERE token_hash = $1
 `
@@ -95,9 +109,11 @@ func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte
 }
 
 const getOwnerByEmailKey = `-- name: GetOwnerByEmailKey :one
-SELECT id, email, email_key, password_hash, created_at
-FROM owners
-WHERE email_key = $1
+SELECT o.id, o.email, o.email_key, o.password_hash, o.created_at,
+       (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
+FROM owners o
+LEFT JOIN owner_totp t ON t.owner_id = o.id
+WHERE o.email_key = $1
 `
 
 type GetOwnerByEmailKeyRow struct {
@@ -106,6 +122,7 @@ type GetOwnerByEmailKeyRow struct {
 	EmailKey     string
 	PasswordHash string
 	CreatedAt    time.Time
+	TotpEnabled  bool
 }
 
 func (q *Queries) GetOwnerByEmailKey(ctx context.Context, emailKey string) (GetOwnerByEmailKeyRow, error) {
@@ -117,14 +134,17 @@ func (q *Queries) GetOwnerByEmailKey(ctx context.Context, emailKey string) (GetO
 		&i.EmailKey,
 		&i.PasswordHash,
 		&i.CreatedAt,
+		&i.TotpEnabled,
 	)
 	return i, err
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
-SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email
+SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
+       (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN owners o ON o.id = s.owner_id
+LEFT JOIN owner_totp t ON t.owner_id = o.id
 WHERE s.token_hash = $1
   AND s.expires_at > $2
 `
@@ -135,11 +155,12 @@ type GetSessionByTokenHashParams struct {
 }
 
 type GetSessionByTokenHashRow struct {
-	SessionID uuid.UUID
-	CsrfHash  []byte
-	ExpiresAt time.Time
-	OwnerID   uuid.UUID
-	Email     string
+	SessionID   uuid.UUID
+	CsrfHash    []byte
+	ExpiresAt   time.Time
+	OwnerID     uuid.UUID
+	Email       string
+	TotpEnabled bool
 }
 
 func (q *Queries) GetSessionByTokenHash(ctx context.Context, arg GetSessionByTokenHashParams) (GetSessionByTokenHashRow, error) {
@@ -151,6 +172,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, arg GetSessionByTok
 		&i.ExpiresAt,
 		&i.OwnerID,
 		&i.Email,
+		&i.TotpEnabled,
 	)
 	return i, err
 }

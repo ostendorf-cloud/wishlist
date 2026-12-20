@@ -76,7 +76,7 @@ func (s *Service) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	if !ok {
 		return nil, problem.ErrUnauthenticated
 	}
-	return gen.GetMe200JSONResponse{Id: sess.OwnerID, Email: sess.Email}, nil
+	return gen.GetMe200JSONResponse{Id: sess.OwnerID, Email: sess.Email, TotpEnabled: sess.TOTPEnabled}, nil
 }
 
 func internal(what string, err error) error {

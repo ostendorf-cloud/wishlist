@@ -26,6 +26,10 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   not_pledgeable: true,
   payload_too_large: true,
   rate_limited: true,
+  totp_required: true,
+  totp_invalid: true,
+  totp_not_pending: true,
+  totp_enabled: true,
   internal: true,
 })
 

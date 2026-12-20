@@ -3,3 +3,5 @@
 host: "wishlist.example.com"
 database:
   existingSecret: "wishlist-database"
+totp:
+  existingSecret: "wishlist-totp"

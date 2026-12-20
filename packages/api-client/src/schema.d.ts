@@ -32,7 +32,7 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Checks the password and starts a session.
+         * @description Checks the password and starts a session. An account with a second factor also needs a `code` or a `recovery_code`, see Owners.
          */
         post: operations["login"];
         delete?: never;
@@ -75,6 +75,66 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the second factor
+         * @description Makes a new secret and returns it with its `otpauth://` URI. A setup that was started before and not confirmed is replaced. The second factor is not on until `confirmTotp` accepts a code.
+         */
+        post: operations["startTotpSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the second factor
+         * @description Turns the second factor on when the code matches the secret of the pending setup. Ends every other session of the owner and returns the recovery codes, once.
+         */
+        post: operations["confirmTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the second factor off
+         * @description Needs the password and a code or a recovery code. Deletes the secret and the recovery codes.
+         */
+        post: operations["disableTotp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -300,7 +360,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range";
         FieldError: {
@@ -321,10 +381,41 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        LoginRequest: {
+            email: string;
+            /** Format: password */
+            password: string;
+            /** @description The code of the authenticator app. Not together with `recovery_code`. */
+            code?: string;
+            /** @description A recovery code. Not together with `code`. */
+            recovery_code?: string;
+        };
         Owner: {
             /** Format: uuid */
             id: string;
             email: string;
+            /** @description Whether the owner has a second factor. */
+            totp_enabled: boolean;
+        };
+        TotpSetup: {
+            /** @description The secret in base32 without padding. */
+            secret: string;
+            /** @description The `otpauth://` URI of the secret, for a QR code. */
+            uri: string;
+        };
+        TotpConfirm: {
+            code: string;
+        };
+        TotpDisable: {
+            /** Format: password */
+            password: string;
+            /** @description Not together with `recovery_code`. */
+            code?: string;
+            /** @description Not together with `code`. */
+            recovery_code?: string;
+        };
+        RecoveryCodes: {
+            codes: string[];
         };
         ListCreate: {
             title: string;
@@ -547,7 +638,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The email address and the password of the account. */
+        /** @description The email address and the password of the account, and the code of the second factor. */
         requestBody: {
             content: {
                 /**
@@ -556,7 +647,7 @@ export interface operations {
                  *       "password": "correct horse battery"
                  *     }
                  */
-                "application/json": components["schemas"]["Credentials"];
+                "application/json": components["schemas"]["LoginRequest"];
             };
         };
         responses: {
@@ -613,6 +704,98 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    startTotpSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secret, shown only now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetup"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    confirmTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A code from the authenticator app. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "123456"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TotpConfirm"];
+            };
+        };
+        responses: {
+            /** @description The recovery codes, shown only now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    disableTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The password and a code or a recovery code. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "password": "correct horse battery",
+                 *       "code": "123456"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TotpDisable"];
+            };
+        };
+        responses: {
+            /** @description The second factor is off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     listLists: {

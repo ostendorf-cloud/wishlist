@@ -26,6 +26,10 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.NotPledgeable:    http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.TotpRequired:     http.StatusUnauthorized,
+	gen.TotpInvalid:      http.StatusUnauthorized,
+	gen.TotpNotPending:   http.StatusConflict,
+	gen.TotpEnabled:      http.StatusConflict,
 	gen.Internal:         http.StatusInternalServerError,
 }
 
@@ -85,6 +89,11 @@ var (
 	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
+	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
+	ErrTOTPNotPending   = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
+	ErrTOTPNotEnabled   = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
+	ErrTOTPEnabled      = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
 )
 
 // Invalid builds a validation error that names fields.

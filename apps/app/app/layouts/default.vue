@@ -34,6 +34,12 @@ async function signOut() {
           >
             {{ t('nav.lists') }}
           </NuxtLink>
+          <NuxtLink
+            :to="localePath('/settings')"
+            class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm underline-offset-4 hover:underline md:min-h-9"
+          >
+            {{ t('nav.settings') }}
+          </NuxtLink>
         </nav>
         <ControlBar />
         <UiButton variant="outline" size="sm" class="min-h-11 md:min-h-8" @click="signOut">

@@ -4,6 +4,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -74,7 +75,13 @@ type Config struct {
 	AuthAttempts int
 	// AuthWindow is the window of AuthAttempts.
 	AuthWindow time.Duration
+	// TOTPKey is the 32 byte key that encrypts the TOTP secrets in the database. The server needs it
+	// to serve, see ValidateServe.
+	TOTPKey Secret
 }
+
+// TOTPKeyBytes is the length of the key of the TOTP secrets.
+const TOTPKeyBytes = 32
 
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
@@ -126,6 +133,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.SessionTTL = r.duration("SESSION_TTL", "720h", time.Hour, 365*24*time.Hour)
 	cfg.AuthWindow = r.duration("AUTH_WINDOW", "15m", time.Second, 24*time.Hour)
 	cfg.AuthAttempts = r.integer("AUTH_ATTEMPTS", 10, 1, 1000)
+	cfg.TOTPKey = Secret(r.totpKey())
 	cfg.ShutdownDrainDelay = r.duration("SHUTDOWN_DRAIN_DELAY", "0s", 0, MaxDrainDelay)
 	cfg.DatabaseWait = r.duration("DATABASE_WAIT", "60s", 0, MaxDatabaseWait)
 
@@ -159,10 +167,23 @@ func (c Config) ValidateServe() error {
 	if len(c.AllowedHosts) == 0 {
 		errs = append(errs, fmt.Errorf("%sALLOWED_HOSTS: at least one host is required", Prefix))
 	}
+	if c.TOTPKey == "" {
+		errs = append(errs, fmt.Errorf("%sTOTP_KEY: is required", Prefix))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
 	return nil
+}
+
+// TOTPKeyValue returns the decoded key of the TOTP secrets. Load has checked it, so it is nil only
+// when the key is not set.
+func (c Config) TOTPKeyValue() []byte {
+	key, err := base64.StdEncoding.DecodeString(c.TOTPKey.Reveal())
+	if err != nil || len(key) != TOTPKeyBytes {
+		return nil
+	}
+	return key
 }
 
 type reader struct {
@@ -213,6 +234,20 @@ func (r *reader) integer(name string, fallback, minimum, maximum int) int {
 		r.fail(name, fmt.Errorf("must be a number between %d and %d", minimum, maximum))
 	}
 	return n
+}
+
+// totpKey reads the key of the TOTP secrets and checks it. The value is never part of an error.
+func (r *reader) totpKey() string {
+	v := r.secret("TOTP_KEY")
+	if v == "" {
+		return ""
+	}
+	key, err := base64.StdEncoding.DecodeString(v)
+	if err != nil || len(key) != TOTPKeyBytes {
+		r.fail("TOTP_KEY", errors.New("must be the standard base64 encoding of exactly 32 bytes, for example from openssl rand -base64 32"))
+		return ""
+	}
+	return v
 }
 
 // secret reads NAME or, when it is not set, the file named in NAME_FILE. Setting both is an error.

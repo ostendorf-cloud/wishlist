@@ -13,6 +13,7 @@ interface Owner {
   id: string
   email: string
   password: string
+  totp: { secret: string; confirmed: boolean; usedCodes: string[]; recovery: string[] } | null
 }
 interface List {
   id: string
@@ -68,6 +69,13 @@ function reset() {
   reservations = []
   pledges = []
 }
+
+// The code a mocked authenticator app shows. It is accepted once per account. Recovery codes come from
+// a counter, so a test can use a known one.
+const mockCode = '123456'
+const mockSecret = 'JBSWY3DPEHPK3PXP'
+const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
+const ownerBody = (o: Owner) => ({ id: o.id, email: o.email, totp_enabled: o.totp?.confirmed ?? false })
 
 const now = () => new Date().toISOString()
 const problem = (status: number, code: string, errors?: { field: string; code: string }[]) => ({
@@ -140,16 +148,27 @@ function handle(
     let owner = owners.find((o) => o.email === email)
     if (path.endsWith('signup')) {
       if (owner) return problem(409, 'email_taken')
-      owner = { id: randomUUID(), email, password }
+      owner = { id: randomUUID(), email, password, totp: null }
       owners.push(owner)
     } else if (!owner || owner.password !== password) {
       return problem(401, 'unauthenticated')
+    } else if (owner.totp?.confirmed) {
+      const code = typeof body.code === 'string' ? body.code.replaceAll(' ', '') : ''
+      const recovery = typeof body.recovery_code === 'string' ? body.recovery_code : ''
+      if (!code && !recovery) return problem(401, 'totp_required')
+      if (code) {
+        if (code !== mockCode || owner.totp.usedCodes.includes(code)) return problem(401, 'totp_invalid')
+        owner.totp.usedCodes.push(code)
+      } else {
+        if (!owner.totp.recovery.includes(recovery)) return problem(401, 'totp_invalid')
+        owner.totp.recovery = owner.totp.recovery.filter((r) => r !== recovery)
+      }
     }
     const token = randomUUID()
     sessions.set(token, owner.id)
     return {
       status: path.endsWith('signup') ? 201 : 200,
-      body: { id: owner.id, email: owner.email },
+      body: ownerBody(owner),
       cookies: [
         `wishlist_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
         `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
@@ -230,8 +249,42 @@ function handle(
   if (writing && request.headers['x-csrf-token'] !== jar.wishlist_csrf) return problem(403, 'forbidden')
 
   if (path === '/api/me') {
+    return { status: 200, body: ownerBody(owners.find((o) => o.id === ownerId)!) }
+  }
+  if (path === '/api/me/totp/setup') {
     const owner = owners.find((o) => o.id === ownerId)!
-    return { status: 200, body: { id: owner.id, email: owner.email } }
+    if (owner.totp?.confirmed) return problem(409, 'totp_enabled')
+    owner.totp = { secret: mockSecret, confirmed: false, usedCodes: [], recovery: [] }
+    return {
+      status: 200,
+      body: {
+        secret: mockSecret,
+        uri: `otpauth://totp/wishlist:${owner.email}?secret=${mockSecret}&issuer=wishlist&algorithm=SHA1&digits=6&period=30`,
+      },
+    }
+  }
+  if (path === '/api/me/totp/confirm') {
+    const owner = owners.find((o) => o.id === ownerId)!
+    if (!owner.totp || owner.totp.confirmed) return problem(409, 'totp_not_pending')
+    if (String(body.code ?? '').replaceAll(' ', '') !== mockCode) return problem(401, 'totp_invalid')
+    owner.totp.confirmed = true
+    owner.totp.recovery = recoveryCodes()
+    for (const [token, id] of sessions)
+      if (id === ownerId && token !== jar.wishlist_session) sessions.delete(token)
+    return { status: 200, body: { codes: owner.totp.recovery } }
+  }
+  if (path === '/api/me/totp/disable') {
+    const owner = owners.find((o) => o.id === ownerId)!
+    if (owner.password !== body.password) return problem(401, 'unauthenticated')
+    if (!owner.totp?.confirmed) return problem(409, 'conflict')
+    const code = String(body.code ?? '').replaceAll(' ', '')
+    const recovery = String(body.recovery_code ?? '')
+    const good =
+      (code === mockCode && !owner.totp.usedCodes.includes(code)) ||
+      (recovery !== '' && owner.totp.recovery.includes(recovery))
+    if (!good) return problem(401, 'totp_invalid')
+    owner.totp = null
+    return { status: 204 }
   }
   const mine = (list: List | undefined) => (list && list.ownerId === ownerId ? list : undefined)
   if (path === '/api/lists') {

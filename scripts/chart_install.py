@@ -27,6 +27,7 @@ The container engine is the first word of the Compose command.
 
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import secrets
@@ -139,6 +140,7 @@ def install_arguments() -> list[str]:
         "legal.imprintUrl": "https://legal.example.test/imprint",
         "legal.privacyUrl": "https://legal.example.test/privacy",
         "database.existingSecret": "wishlist-database",
+        "totp.existingSecret": "wishlist-totp",
     }
     arguments: list[str] = []
     for key, value in values.items():
@@ -198,6 +200,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         ]  # fmt: skip
     # The password of the fixture is generated for each run. The fixture takes it from the Secret.
     password = secrets.token_hex(16)
+    totp_key = base64.b64encode(secrets.token_bytes(32)).decode()
     database_url = f"postgres://wishlist:{password}@postgres.{DATABASE_NAMESPACE}:5432/wishlist?sslmode=disable"
     plan += [
         Step(
@@ -245,6 +248,11 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             "create the database Secret",
             [*namespaced, "create", "secret", "generic", "wishlist-database"]
             + [f"--from-literal=database-url={database_url}"],
+        ),
+        Step(
+            "create the second factor Secret",
+            [*namespaced, "create", "secret", "generic", "wishlist-totp"]
+            + [f"--from-literal=totp-key={totp_key}"],
         ),
     ]
     return plan
