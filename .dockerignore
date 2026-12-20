@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!apps
+!packages
+!build/app/static-server.yaml
+**/node_modules
+**/.nuxt
+**/.output
+**/.data
+**/.nitro
+**/test-results
+**/playwright-report
