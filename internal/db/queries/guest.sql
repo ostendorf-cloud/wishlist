@@ -75,6 +75,19 @@ LEFT JOIN reservations r ON r.wish_id = w.id
 WHERE w.id = @wish_id AND l.share_token = @share_token AND NOT l.archived AND NOT w.archived
 GROUP BY w.id;
 
+-- name: GetSharedImage :one
+-- A picture that a wish of the list with this share token shows. An archived wish and a
+-- picture that no wish of the list uses give no row.
+SELECT i.content_type, i.data
+FROM wish_images i
+WHERE i.id = @image_id
+  AND EXISTS (
+      SELECT 1
+      FROM wishes w
+      JOIN lists l ON l.id = w.list_id
+      WHERE w.image_id = i.id AND l.share_token = @share_token AND NOT l.archived AND NOT w.archived
+  );
+
 -- name: ListMyComments :many
 -- The comments of one guest on the wishes of a list, oldest first. No other guest's row is read.
 SELECT c.id, c.wish_id, c.name, c.body, c.created_at
@@ -169,16 +182,3 @@ SELECT wish_id, guest_name, amount_cents, (guest_key_hash = @guest_key_hash)::bo
 FROM pledges
 WHERE wish_id = @wish_id
 ORDER BY created_at, id;
-
--- name: GetSharedImage :one
--- A picture that a wish of the list with this share token shows. An archived wish and a
--- picture that no wish of the list uses give no row.
-SELECT i.content_type, i.data
-FROM wish_images i
-WHERE i.id = @image_id
-  AND EXISTS (
-      SELECT 1
-      FROM wishes w
-      JOIN lists l ON l.id = w.list_id
-      WHERE w.image_id = i.id AND l.share_token = @share_token AND NOT l.archived AND NOT w.archived
-  );

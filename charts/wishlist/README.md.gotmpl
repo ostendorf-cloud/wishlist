@@ -61,7 +61,7 @@ Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy s
 
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster.
+With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
 
 ## Test
 
