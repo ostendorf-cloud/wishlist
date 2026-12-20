@@ -23,7 +23,7 @@ func report(t *testing.T, vs []blindness.Violation) {
 	}
 }
 
-// Guard 1: only the guest queries name the table of what guests took.
+// Guard 1: only the guest queries name the table of what guests took and the column of the key of a guest.
 func TestOnlyTheGuestQueriesNameTheTable(t *testing.T) {
 	t.Parallel()
 
@@ -43,25 +43,44 @@ func TestOnlyTheGuestQueriesNameTheTable(t *testing.T) {
 		report(t, vs)
 	}
 
-	// The guard still looks: the guest queries do name the table.
+	// The guard still looks: the guest queries do name the table and the column.
 	vs, err = blindness.QueryFiles(root, "internal/db/queries")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(vs) == 0 {
-		t.Error("the guard found no query that names the table")
-	}
+	var table, column int
 	for _, v := range vs {
 		if !strings.HasSuffix(v.File, "/guest.sql") {
 			t.Errorf("without the exemption the guard found %s, want guest.sql alone", v)
 		}
+		switch {
+		case strings.Contains(v.Message, "table"):
+			table++
+		case strings.Contains(v.Message, "key of a guest"):
+			column++
+		}
+	}
+	if table == 0 || column == 0 {
+		t.Errorf("the guard found %d lines with the table and %d with the column in the guest queries, want both", table, column)
 	}
 	vs, err = blindness.GoStrings(root, "internal/db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(vs) == 0 {
-		t.Error("the guard found no string with the table in the generated guest queries")
+	table, column = 0, 0
+	for _, v := range vs {
+		if !strings.HasSuffix(v.File, "/sqlcgen/guest.sql.go") {
+			t.Errorf("without the exemption the guard found %s, want the generated guest queries alone", v)
+		}
+		switch {
+		case strings.Contains(v.Message, "table"):
+			table++
+		case strings.Contains(v.Message, "key of a guest"):
+			column++
+		}
+	}
+	if table == 0 || column == 0 {
+		t.Errorf("the guard found %d strings with the table and %d with the column in the generated guest queries, want both", table, column)
 	}
 }
 
@@ -72,7 +91,7 @@ func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation"} {
+	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation", "CreateComment", "ListMyComments", "GuestKeyHash"} {
 		if !names[want] {
 			t.Errorf("the guest names miss %s: %v", want, names)
 		}
@@ -161,6 +180,17 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		}
 	})
 
+	t.Run("a query file of the owner names the key of a guest", func(t *testing.T) {
+		t.Parallel()
+		vs, err := blindness.QueryFiles(fixtures, "key_queries_bad", blindness.GuestQueryFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != 1 || !strings.HasSuffix(vs[0].File, "comments.sql") || !strings.Contains(vs[0].Message, "key of a guest") {
+			t.Errorf("violations = %v, want one in comments.sql and none in guest.sql", vs)
+		}
+	})
+
 	t.Run("a Go string of the owner names the table", func(t *testing.T) {
 		t.Parallel()
 		vs, err := blindness.GoStrings(fixtures, "go_bad")
@@ -168,6 +198,17 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(vs) != 1 {
+			t.Errorf("violations = %v, want exactly the one string, not the comment", vs)
+		}
+	})
+
+	t.Run("a Go string of the owner names the key of a guest", func(t *testing.T) {
+		t.Parallel()
+		vs, err := blindness.GoStrings(fixtures, "key_go_bad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != 1 || !strings.Contains(vs[0].Message, "key of a guest") {
 			t.Errorf("violations = %v, want exactly the one string, not the comment", vs)
 		}
 	})
@@ -185,17 +226,19 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var imports, calls int
+		var imports, calls, keys int
 		for _, v := range vs {
 			switch {
+			case strings.Contains(v.Message, "GuestKeyHash"):
+				keys++
 			case strings.Contains(v.Message, "imports package guest"):
 				imports++
 			case strings.Contains(v.Message, "UpsertReservation"):
 				calls++
 			}
 		}
-		if imports != 1 || calls == 0 {
-			t.Errorf("violations = %v, want the import and the call", vs)
+		if imports != 1 || calls == 0 || keys == 0 {
+			t.Errorf("violations = %v, want the import, the call and the read of the key of a guest", vs)
 		}
 	})
 
@@ -207,6 +250,10 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		}
 		if len(vs) == 0 || !strings.Contains(vs[0].Message, "available") {
 			t.Errorf("violations = %v, want the field two types deep", vs)
+		}
+		vs, err = blindness.ResponseTypes(fixtures, "gen_key_bad/api.gen.go", []string{"ListCommentsThings"})
+		if len(vs) != 1 || !strings.Contains(vs[0].Message, "guest") {
+			t.Errorf("violations = %v, err = %v, want the JSON key guest_name", vs, err)
 		}
 		// The guard also fails for an operation it cannot find, instead of passing on nothing.
 		vs, err = blindness.ResponseTypes(fixtures, "gen_ok/api.gen.go", []string{"ListThings", "Missing"})

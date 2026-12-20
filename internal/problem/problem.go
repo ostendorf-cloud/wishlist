@@ -78,6 +78,7 @@ var (
 	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrConflict         = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
 )
 

@@ -8,7 +8,8 @@ info:
     url: https://www.apache.org/licenses/LICENSE-2.0
   description: |
     The API of the wishlist. Owners sign up with an email address and a password and manage lists
-    and wishes. Guests open a share link and reserve or release wishes without an account.
+    and wishes. Guests open a share link and reserve or release wishes, and write comments, without
+    an account.
 
     ## Conventions
 
@@ -31,12 +32,28 @@ info:
 
     A guest has no account. The server mints a random key in a cookie on the first visit of a
     share link and keeps only its SHA-256 hash. The key lets a guest change or release their own
-    reservation, and nothing else.
+    reservation or delete their own comments, and nothing else.
+
+    ### Comments
+
+    A guest can write comments on a wish, with an optional name for each comment. Only that guest
+    and the owner of the list read the thread. Other guests see neither the comments nor the
+    answers. The name is typed for the comment and is never taken from a reservation. A guest
+    deletes their own comments and cannot edit them. At most 50 comments of one guest on one wish
+    and at most 50 answers to one comment are kept: past that the answer is `conflict`. Comments
+    also work on a list that is closed for reservations.
 
     ## What the owner never sees
 
     A reservation is invisible to the owner of the list. No operation tagged `owner` returns a
     reservation, a count of taken pieces or a guest name, and tests enforce it.
+
+    ### Comments
+
+    The owner sees the text of a comment and the name the guest typed for it, and answers it. The
+    owner never sees the key of a guest, and nothing links a comment to a reservation: two comments
+    carry the same fields whether or not their author took a wish. The owner deletes any comment on
+    their lists, with its answers.
 
 servers:
   - url: /api
@@ -46,9 +63,9 @@ tags:
   - name: auth
     description: Signup, login and logout of owners.
   - name: owner
-    description: Lists and wishes of the signed-in owner. Never shows a reservation.
+    description: Lists, wishes and comments of the signed-in owner. Never shows a reservation.
   - name: guest
-    description: The shared list and reservations. Needs the share token, no account.
+    description: The shared list, reservations and comments. Needs the share token, no account.
 
 security: []
 
@@ -343,6 +360,71 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /lists/{list_id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: listComments
+      tags: [owner]
+      summary: List the comments on a list
+      description: The comments on the wishes of the list with their answers, the oldest first.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The comments.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommentPage" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    delete:
+      operationId: deleteComment
+      tags: [owner]
+      summary: Delete a comment
+      description: Deletes the comment with its answers.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204": { description: The comment is gone. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /comments/{comment_id}/answers:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: answerComment
+      tags: [owner]
+      summary: Answer a comment
+      description: Adds an answer that only the author of the comment reads. A comment holds at most
+        50 answers, then the answer is `conflict`.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The text of the answer.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerInput" }
+            example: { body: "Blue, please." }
+      responses:
+        "201":
+          description: The new answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Answer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
   /shared/{token}:
     parameters:
       - $ref: "#/components/parameters/ShareToken"
@@ -400,6 +482,52 @@ paths:
               schema: { $ref: "#/components/schemas/SharedWish" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /shared/{token}/wishes/{wish_id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+      - $ref: "#/components/parameters/WishId"
+    post:
+      operationId: commentWish
+      tags: [guest]
+      summary: Comment on a wish
+      description: Adds a comment that only this guest and the owner of the list read. Mints the
+        guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50
+        comments on one wish, then the answer is `conflict`.
+      requestBody:
+        description: The text of the comment, with an optional name that the owner reads.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentInput" }
+            example: { body: "Does it come in blue?", name: "Grandma" }
+      responses:
+        "201":
+          description: The wish as the guest sees it now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedWish" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /shared/{token}/wishes/{wish_id}/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+      - $ref: "#/components/parameters/WishId"
+      - $ref: "#/components/parameters/CommentId"
+    delete:
+      operationId: deleteMyComment
+      tags: [guest]
+      summary: Delete a comment
+      description: Deletes a comment of this guest with its answers. The comment of another guest
+        is `not_found`.
+      responses:
+        "200":
+          description: The wish as the guest sees it now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedWish" }
+        "404": { $ref: "#/components/responses/Problem" }
+
 components:
   securitySchemes:
     session:
@@ -421,6 +549,11 @@ components:
       schema: { type: string, format: uuid }
     WishId:
       name: wish_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CommentId:
+      name: comment_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -607,7 +740,7 @@ components:
           items: { $ref: "#/components/schemas/SharedWish" }
     SharedWish:
       type: object
-      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, available, mine]
+      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, available, mine, comments]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
@@ -626,6 +759,11 @@ components:
           description: The reservation of the viewer, or `null`.
           allOf:
             - $ref: "#/components/schemas/SharedMine"
+        comments:
+          type: array
+          description: The comments of the viewer on this wish with the answers to them, the oldest
+            first. Nobody else's comment is here.
+          items: { $ref: "#/components/schemas/SharedComment" }
     SharedMine:
       type: object
       required: [quantity, state, name]
@@ -642,3 +780,57 @@ components:
         quantity: { type: integer, minimum: 1, maximum: 999, default: 1 }
         state: { $ref: "#/components/schemas/ReservationState" }
         name: { type: string, maxLength: 60 }
+
+    CommentInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 1000 }
+        name:
+          type: string
+          maxLength: 60
+          description: A name for this comment. The owner of the list reads it.
+    AnswerInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 1000 }
+    Answer:
+      type: object
+      required: [id, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+    Comment:
+      type: object
+      required: [id, wish_id, name, body, created_at, answers]
+      properties:
+        id: { type: string, format: uuid }
+        wish_id: { type: string, format: uuid }
+        name:
+          type: string
+          description: The name typed for this comment. Empty when none was typed.
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+        answers:
+          type: array
+          items: { $ref: "#/components/schemas/Answer" }
+    CommentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Comment" }
+    SharedComment:
+      type: object
+      required: [id, name, body, created_at, answers]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+        answers:
+          type: array
+          items: { $ref: "#/components/schemas/Answer" }

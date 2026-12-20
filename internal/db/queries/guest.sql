@@ -71,3 +71,54 @@ JOIN lists l ON l.id = w.list_id
 LEFT JOIN reservations r ON r.wish_id = w.id
 WHERE w.id = @wish_id AND l.share_token = @share_token AND NOT l.archived AND NOT w.archived
 GROUP BY w.id;
+
+-- name: ListMyComments :many
+-- The comments of one guest on the wishes of a list, oldest first. No other guest's row is read.
+SELECT c.id, c.wish_id, c.name, c.body, c.created_at
+FROM comments c
+JOIN wishes w ON w.id = c.wish_id
+WHERE w.list_id = @list_id AND NOT w.archived AND c.guest_key_hash = @guest_key_hash
+ORDER BY c.created_at, c.id
+LIMIT @max_rows;
+
+-- name: ListMyAnswers :many
+-- The answers to the comments of one guest on a list, oldest first.
+SELECT a.id, a.comment_id, a.body, a.created_at
+FROM comment_answers a
+JOIN comments c ON c.id = a.comment_id
+JOIN wishes w ON w.id = c.wish_id
+WHERE w.list_id = @list_id AND NOT w.archived AND c.guest_key_hash = @guest_key_hash
+ORDER BY a.created_at, a.id
+LIMIT @max_rows;
+
+-- name: ListMyWishComments :many
+-- The same as ListMyComments for one wish.
+SELECT id, wish_id, name, body, created_at
+FROM comments
+WHERE wish_id = @wish_id AND guest_key_hash = @guest_key_hash
+ORDER BY created_at, id
+LIMIT @max_rows;
+
+-- name: ListMyWishAnswers :many
+-- The same as ListMyAnswers for one wish.
+SELECT a.id, a.comment_id, a.body, a.created_at
+FROM comment_answers a
+JOIN comments c ON c.id = a.comment_id
+WHERE c.wish_id = @wish_id AND c.guest_key_hash = @guest_key_hash
+ORDER BY a.created_at, a.id
+LIMIT @max_rows;
+
+-- name: CountMyComments :one
+SELECT count(*)::int
+FROM comments
+WHERE wish_id = @wish_id AND guest_key_hash = @guest_key_hash;
+
+-- name: CreateComment :one
+INSERT INTO comments (id, wish_id, guest_key_hash, name, body, created_at, updated_at)
+VALUES (@id, @wish_id, @guest_key_hash, @name, @body, @now, @now)
+RETURNING id;
+
+-- name: DeleteMyComment :execrows
+-- Deletes the comment of this guest on this wish, with its answers. Another guest's comment is not found.
+DELETE FROM comments
+WHERE id = @id AND wish_id = @wish_id AND guest_key_hash = @guest_key_hash;

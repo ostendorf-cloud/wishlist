@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package guest implements the operations of a guest who opened a share link: look at the list and
-// reserve or release wishes. A guest has no account. Their identity is a random key in a cookie of
+// reserve or release wishes and comment on them. A guest has no account. Their identity is a random key in a cookie of
 // their own, and the database only ever sees its SHA-256 hash.
 //
 // This is the one package that reads or writes what guests took. Package owner must not import it.
@@ -107,6 +107,7 @@ func toSharedWish(r wishRow) gen.SharedWish {
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
 		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
 		Available: max(int(r.Quantity)-int(r.Taken), 0),
+		Comments:  []gen.SharedComment{},
 	}
 	if r.MineQuantity > 0 {
 		w.Mine = &gen.SharedMine{Quantity: int(r.MineQuantity), State: gen.ReservationState(r.MineState), Name: r.MineName}
@@ -133,9 +134,15 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	if err != nil {
 		return nil, internal("list shared wishes", err)
 	}
+	comments, err := s.listThread(ctx, list.ID, guestKey)
+	if err != nil {
+		return nil, err
+	}
 	wishes := make([]gen.SharedWish, 0, len(rows))
 	for _, r := range rows {
-		wishes = append(wishes, toSharedWish(wishRow(r)))
+		w := toSharedWish(wishRow(r))
+		w.Comments = comments.forWish(r.ID)
+		wishes = append(wishes, w)
 	}
 	out := gen.SharedList{
 		Title: list.Title, Occasion: list.Occasion, Greeting: list.Greeting, ReserveOpen: list.ReserveOpen, Wishes: wishes,
@@ -239,7 +246,11 @@ func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID,
 	if err != nil {
 		return gen.SharedWish{}, internal("get shared wish", err)
 	}
-	return toSharedWish(wishRow(row)), nil
+	out := toSharedWish(wishRow(row))
+	if out.Comments, err = s.wishThread(ctx, wishID, guestKey); err != nil {
+		return gen.SharedWish{}, err
+	}
+	return out, nil
 }
 
 func validate(body *gen.ReserveWishJSONRequestBody) (quantity int, state, name string, err error) {
