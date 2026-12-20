@@ -1,0 +1,159 @@
+# wishlist
+
+The wishlist API server and web app on one host. PostgreSQL is not part of the chart.
+
+**Homepage:** <https://github.com/ostendorf-cloud/wishlist>
+
+## What the chart installs
+
+- The API (`wishlist-api`) with its Service, a Service for its metrics port and a ServiceAccount.
+- The web app (`wishlist-app`, served by static-server) with the same three resources.
+- A migration Job that runs `migrate` before every install and upgrade, as a Helm hook.
+- NetworkPolicies for the API, the app and the migration, on by default.
+- On request: an Ingress or a Gateway API HTTPRoute, PodDisruptionBudgets and ServiceMonitors.
+
+The chart does not install PostgreSQL, a Gateway or an ingress controller.
+
+## Install
+
+The chart is published as an OCI artifact, signed with keyless `cosign`. Create the Secret with the connection string first, then install:
+
+```sh
+kubectl create namespace wishlist
+kubectl --namespace wishlist create secret generic wishlist-database \
+  --from-literal=database-url='postgres://user:password@postgres.example.com:5432/wishlist?sslmode=require'
+
+helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+  --namespace wishlist \
+  --version <version> \
+  --set host=wishlist.example.com \
+  --set database.existingSecret=wishlist-database \
+  --set ingress.enabled=true
+```
+
+`database.existingSecret` and `host` are required. The Secret holds the connection string under the key `database.secretKey` (default `database-url`). The chart reads it as `WISHLIST_DATABASE_URL` and never creates or logs it.
+
+Verify the signature of the chart before you install it:
+
+```sh
+cosign verify ghcr.io/ostendorf-cloud/charts/wishlist:<version> \
+  --certificate-identity https://github.com/ostendorf-cloud/wishlist/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## One host
+
+The session cookies are `__Host-` cookies. The browser sends them only over HTTPS, to the host that set them, and the app and the API must share that host. The chart therefore has one `host`:
+
+- `apiPath` (default `/api`) goes to the API Service.
+- Every other path goes to the app Service.
+
+The API serves its routes below `/api` itself, so no route rewrites the path. The chart sets `WISHLIST_ALLOWED_ORIGINS` to `https://` plus the host and `WISHLIST_ALLOWED_HOSTS` to the host. It never sets `WISHLIST_INSECURE_COOKIES`. The app calls the API on the same host, so `STATIC_SERVER_VAR_API_URL` is empty.
+
+The Ingress and the HTTPRoute both put the API path before `/`. If you route the host yourself, do the same, and end TLS in front of the Services.
+
+Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limit of the sign-in counts per client address.
+
+## Network policies
+
+With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster.
+
+## Test
+
+`helm test <release>` starts a pod that requests the app `/healthz` and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
+
+## Source Code
+
+* <https://github.com/ostendorf-cloud/wishlist>
+
+## Requirements
+
+Kubernetes: `>=1.30.0-0`
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| api.affinity | object | `{}` | Affinity of the API pods. |
+| api.authAttempts | string | `""` | Signups and logins one client may try in `authWindow` (`WISHLIST_AUTH_ATTEMPTS`). Empty uses the default of the server. |
+| api.authWindow | string | `""` | Window of `authAttempts` (`WISHLIST_AUTH_WINDOW`), for example `15m`. Empty uses the default of the server. |
+| api.clientIpHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection. |
+| api.databaseWait | string | `""` | How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server. |
+| api.extraEnv | list | `[]` | More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it. |
+| api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
+| api.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
+| api.image.repository | string | `"ghcr.io/ostendorf-cloud/wishlist-api"` | Repository of the API image. |
+| api.image.tag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
+| api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`WISHLIST_LOG_LEVEL`). |
+| api.nodeSelector | object | `{}` | Node selector of the API pods. |
+| api.pdb | object | `{"enabled":false,"maxUnavailable":1}` | PodDisruptionBudget of the API. |
+| api.pdb.enabled | bool | `false` | Create a PodDisruptionBudget. |
+| api.pdb.maxUnavailable | int | `1` | Pods that may be unavailable during a voluntary disruption. |
+| api.podAnnotations | object | `{}` | Annotations of the API pods. |
+| api.podLabels | object | `{}` | Labels of the API pods. |
+| api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
+| api.replicaCount | int | `1` | Number of API pods. The server keeps its state in PostgreSQL, but the rate limit of the sign-in counts per pod. |
+| api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}`. |
+| api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |
+| api.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the API. |
+| api.serviceAccount.annotations | object | `{}` | Annotations of the ServiceAccount. |
+| api.serviceAccount.create | bool | `true` | Create the ServiceAccount. |
+| api.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
+| api.sessionTtl | string | `""` | Lifetime of a session (`WISHLIST_SESSION_TTL`), for example `720h`. Empty uses the default of the server. |
+| api.shutdownDrainDelay | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`WISHLIST_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| api.tolerations | list | `[]` | Tolerations of the API pods. |
+| apiPath | string | `"/api"` | Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path. |
+| app.affinity | object | `{}` | Affinity of the app pods. |
+| app.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| app.extraEnv | list | `[]` | More environment variables of the app container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| app.hardeningEnabled | bool | `true` | Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| app.image.digest | string | `""` | Digest of the app image, for example `sha256:...`. It replaces the tag. |
+| app.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the app image. |
+| app.image.repository | string | `"ghcr.io/ostendorf-cloud/wishlist-app"` | Repository of the app image. |
+| app.image.tag | string | `""` | Tag of the app image. Empty means the `appVersion` of the chart. |
+| app.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| app.nodeSelector | object | `{}` | Node selector of the app pods. |
+| app.pdb | object | `{"enabled":false,"maxUnavailable":1}` | PodDisruptionBudget of the app. |
+| app.pdb.enabled | bool | `false` | Create a PodDisruptionBudget. |
+| app.pdb.maxUnavailable | int | `1` | Pods that may be unavailable during a voluntary disruption. |
+| app.podAnnotations | object | `{}` | Annotations of the app pods. |
+| app.podLabels | object | `{}` | Labels of the app pods. |
+| app.podSecurityContext | object | `{}` | Security context of the app pod. Used only with `hardeningEnabled: false`. |
+| app.replicaCount | int | `1` | Number of app pods. The app is stateless. |
+| app.resources | object | `{}` | Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
+| app.securityContext | object | `{}` | Security context of the app container. Used only with `hardeningEnabled: false`. |
+| app.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the app. |
+| app.serviceAccount.annotations | object | `{}` | Annotations of the ServiceAccount. |
+| app.serviceAccount.create | bool | `true` | Create the ServiceAccount. |
+| app.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
+| app.tolerations | list | `[]` | Tolerations of the app pods. |
+| database.existingSecret | string | `""` | Name of an existing Secret that holds the PostgreSQL connection string (`WISHLIST_DATABASE_URL`). Required. The chart does not create it. |
+| database.secretKey | string | `"database-url"` | Key in that Secret. |
+| fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
+| host | string | `""` | The one host name of the app and the API, for example `wishlist.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required. |
+| httpRoute.annotations | object | `{}` | Annotations of the HTTPRoute. |
+| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. The chart does not create the Gateway. |
+| httpRoute.parentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
+| ingress.annotations | object | `{}` | Annotations of the Ingress. |
+| ingress.className | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
+| ingress.enabled | bool | `false` | Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. |
+| ingress.tls | list | `[]` | TLS blocks of the Ingress, for example `[{secretName: wishlist-tls, hosts: [wishlist.example.com]}]`. Empty adds none. |
+| legal.imprintUrl | string | `""` | Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. |
+| legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. |
+| migrate.activeDeadlineSeconds | int | `240` |  |
+| migrate.backoffLimit | int | `2` | Times the migration Job retries before it fails. |
+| migrate.resources | object | `{}` | Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`. |
+| nameOverride | string | `""` | Replaces the chart name in resource names. |
+| networkPolicyDatabaseTo | list | `[{"namespaceSelector":{}}]` | Peers the API and the migration may reach on port 5432, in the form of `NetworkPolicy` `to` entries, for example the namespace of PostgreSQL or an `ipBlock` for a database outside the cluster. The default is every pod of the cluster. DNS is always allowed. |
+| networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app and the migration. The policies of the API and the app limit ingress. The one of the migration limits egress. |
+| networkPolicyHttpFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source. |
+| networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
+| service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
+| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API and the app. It needs the CRD of the Prometheus Operator. |
+| serviceMonitorInterval | string | `"30s"` | Scrape interval. |
+| serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
+| testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
+| testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services. |
+| testImage.tag | string | `"8.24.0"` | Tag of the test image. |

@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: migration hook
+templates:
+  - templates/job-migrate.yaml
+  - templates/serviceaccount-migrate.yaml
+  - templates/networkpolicy-migrate.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: runs the migrate command before install and upgrade
+    template: templates/job-migrate.yaml
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: "pre-install,pre-upgrade" }
+      - equal: { path: 'metadata.annotations["helm.sh/hook-delete-policy"]', value: "before-hook-creation,hook-succeeded" }
+      - equal: { path: 'spec.template.spec.containers[0].args', value: ["migrate"] }
+      - equal: { path: spec.template.spec.restartPolicy, value: Never }
+
+  - it: uses the image, the Secret and the hardening of the API
+    template: templates/job-migrate.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-api:9.9.9" }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_DATABASE_URL
+            valueFrom: { secretKeyRef: { name: wishlist-database, key: database-url } }
+
+  - it: follows a digest of the API image
+    template: templates/job-migrate.yaml
+    set:
+      api.image.digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-api@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+  - it: has a ServiceAccount of its own that exists before the Job
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook-weight"]', value: "-10" }
+        template: templates/serviceaccount-migrate.yaml
+      - equal: { path: spec.template.spec.serviceAccountName, value: wk-wishlist-migrate }
+        template: templates/job-migrate.yaml
+
+  - it: takes its limits and the scheduling of the API
+    template: templates/job-migrate.yaml
+    set:
+      migrate.backoffLimit: 5
+      migrate.activeDeadlineSeconds: 120
+      migrate.resources: { limits: { memory: 128Mi } }
+      api.podLabels: { example: api }
+      api.podAnnotations: { note: api }
+      api.nodeSelector: { disk: ssd }
+      api.tolerations: [{ key: dedicated, operator: Exists }]
+    asserts:
+      - equal: { path: spec.backoffLimit, value: 5 }
+      - equal: { path: spec.activeDeadlineSeconds, value: 120 }
+      - equal: { path: 'spec.template.spec.containers[0].resources.limits.memory', value: 128Mi }
+      - equal: { path: spec.template.metadata.labels.example, value: api }
+      - equal: { path: spec.template.metadata.annotations.note, value: api }
+      - equal: { path: spec.template.spec.nodeSelector.disk, value: ssd }
+      - equal: { path: 'spec.template.spec.tolerations[0].key', value: dedicated }
+
+  - it: ends before the install timeout of Helm by default
+    template: templates/job-migrate.yaml
+    asserts:
+      - equal: { path: spec.activeDeadlineSeconds, value: 240 }
+      - equal: { path: spec.backoffLimit, value: 2 }
+
+  - it: has a policy that lets it reach only the database and the name server
+    template: templates/networkpolicy-migrate.yaml
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.ingress }
+      - equal: { path: 'spec.egress[1].ports[0].port', value: 5432 }
+      - equal: { path: 'metadata.annotations["helm.sh/hook-weight"]', value: "-10" }

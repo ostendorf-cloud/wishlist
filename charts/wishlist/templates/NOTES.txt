@@ -1,0 +1,19 @@
+wishlist {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
+
+The app and the API answer on one host: https://{{ include "wishlist.host" . }}
+The API is below {{ include "wishlist.apiPath" . }}, the app is everywhere else.
+
+Wait for the deployments:
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "wishlist.componentName" (dict "root" . "component" "api") }} deployment/{{ include "wishlist.componentName" (dict "root" . "component" "app") }}
+
+Check the Services from inside the cluster:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+
+The session cookies are `__Host-` cookies. They need HTTPS and one host, so the route of
+the host must send {{ include "wishlist.apiPath" . }} to the API and every other path to the app.
+{{- if not .Values.ingress.enabled }}
+{{- if not .Values.httpRoute.enabled }}
+
+The chart created no Ingress and no HTTPRoute. Route the host to the Services yourself.
+{{- end }}
+{{- end }}

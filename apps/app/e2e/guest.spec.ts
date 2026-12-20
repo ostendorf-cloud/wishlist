@@ -86,6 +86,91 @@ test('a second guest sees what the first guest took as taken, not who took it', 
   await expect(second.getByText('You took')).toHaveCount(0)
 })
 
+test('guests pool money for a wish, and the owner sees nothing of it', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Espresso machine', 1)
+
+  const first = await (await browser.newContext()).newPage()
+  await first.goto(link)
+  await expect(first.getByRole('button', { name: 'Chip in: Espresso machine' })).toBeVisible()
+  await first.getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+  await first.getByLabel('Your amount').fill('100,00')
+  await first.getByLabel('Your name').fill('Anna')
+  await first.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(first.getByText('Pledge saved')).toBeVisible()
+  await expect(first.getByText('Your pledge')).toBeVisible()
+  await expect(first.getByRole('button', { name: 'Take this wish' })).toHaveCount(0)
+
+  // A second guest sees the name and the amount, and chips in the rest.
+  const secondContext = await browser.newContext({ viewport: { width: 360, height: 740 } })
+  const second = await secondContext.newPage()
+  await second.goto(link)
+  await expect(second.getByText('Anna')).toBeVisible()
+  await expect(second.getByText('€100.00', { exact: true })).toBeVisible()
+  await expect(second.getByText('€100.00 of €149.90 pledged')).toBeVisible()
+  await expect(second.getByRole('button', { name: 'Take this wish' })).toHaveCount(0)
+  await expectAccessible(second)
+  await expectNoSidewaysScroll(second)
+
+  await second.getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+  await second.getByLabel('Your amount').fill('50')
+  await second.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(second.getByLabel('Your amount')).toBeVisible()
+  await expect(second.getByText('This number is out of range.')).toBeVisible()
+  await second.getByLabel('Your amount').fill('49,90')
+  await second.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(second.getByText('Funded', { exact: true })).toBeVisible()
+  await expect(second.getByRole('button', { name: 'Chip in: Espresso machine' })).toHaveCount(0)
+  await expect(second.getByRole('button', { name: 'Change pledge: Espresso machine' })).toBeVisible()
+  await expectAccessible(second)
+  await expectNoSidewaysScroll(second)
+
+  // The owner page shows no pledge, no name and no sum.
+  const answers: string[] = []
+  page.on('response', async (response) => {
+    if (response.url().startsWith(apiOrigin) && response.request().method() === 'GET') {
+      answers.push(await response.text())
+    }
+  })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+  const text = (await page.locator('body').innerText()).toLowerCase()
+  for (const word of ['anna', 'pledge', 'funded', '100,00', '49,90']) {
+    expect(text, word).not.toContain(word)
+  }
+  expect(answers.length).toBeGreaterThan(0)
+  for (const answer of answers) {
+    expect(answer.toLowerCase()).not.toMatch(/anna|pledge|funded/)
+  }
+
+  // A withdrawal frees the rest again.
+  await second.getByRole('button', { name: 'Withdraw pledge: Espresso machine' }).click()
+  await expect(second.getByText('Funded', { exact: true })).toHaveCount(0)
+  await expect(second.getByRole('button', { name: 'Chip in: Espresso machine' })).toBeVisible()
+})
+
+test('a closed list takes no pledge but lets a guest withdraw theirs', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await guest.getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+  await guest.getByLabel('Your amount').fill('20')
+  await guest.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(guest.getByText('Your pledge')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Edit list' }).click()
+  await page.getByLabel('Guests can take wishes from this list').click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Guests cannot take wishes from this list.')).toBeVisible()
+
+  await guest.reload()
+  await expect(guest.getByRole('button', { name: /Change pledge/ })).toHaveCount(0)
+  await guest.getByRole('button', { name: 'Withdraw pledge: Espresso machine' }).click()
+  await expect(guest.getByText('Your pledge')).toHaveCount(0)
+})
+
 test('a closed list shows the notice and no button to take, but a guest can still give back', async ({
   browser,
   page,

@@ -13,8 +13,11 @@ const { data, status, error, refetch } = useSharedList(() => token.value)
 useHead({ title: () => data.value?.title ?? t('guest.notFoundTitle') })
 
 const gone = computed(() => error.value instanceof ApiError && error.value.code === 'not_found')
-const { reserve, release } = useGuestMutations(() => token.value)
-const busy = computed(() => reserve.isLoading.value || release.isLoading.value)
+const { reserve, release, pledge, withdraw } = useGuestMutations(() => token.value)
+const busy = computed(
+  () =>
+    reserve.isLoading.value || release.isLoading.value || pledge.isLoading.value || withdraw.isLoading.value,
+)
 
 async function take(wishId: string, quantity: number, name: string) {
   try {
@@ -28,6 +31,22 @@ async function giveBack(wishId: string) {
   try {
     await release.mutateAsync(wishId)
     notify.success(t('guest.releasedToast'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function chipIn(wishId: string, amountCents: number, name: string) {
+  try {
+    await pledge.mutateAsync({ wishId, amountCents, name })
+    notify.success(t('guest.pledgeToast'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function takeBack(wishId: string) {
+  try {
+    await withdraw.mutateAsync(wishId)
+    notify.success(t('guest.withdrawnToast'))
   } catch (e) {
     notify.failure(e)
   }
@@ -70,6 +89,8 @@ async function giveBack(wishId: string) {
               :busy="busy"
               @reserve="(quantity, name) => take(wish.id, quantity, name)"
               @release="giveBack(wish.id)"
+              @pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
+              @withdraw="takeBack(wish.id)"
             />
           </li>
         </ul>

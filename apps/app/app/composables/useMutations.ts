@@ -142,5 +142,23 @@ export function useGuestMutations(token: () => string) {
     },
     onSettled: refresh,
   })
-  return { reserve, release }
+  const pledge = useMutation({
+    mutation: async (vars: { wishId: string; amountCents: number; name: string }) => {
+      const { data } = await $api.PUT('/shared/{token}/wishes/{wish_id}/pledge', {
+        params: { path: { token: token(), wish_id: vars.wishId } },
+        body: { amount_cents: vars.amountCents, ...(vars.name ? { name: vars.name } : {}) },
+      })
+      return data
+    },
+    onSettled: refresh,
+  })
+  const withdraw = useMutation({
+    mutation: async (wishId: string) => {
+      await $api.DELETE('/shared/{token}/wishes/{wish_id}/pledge', {
+        params: { path: { token: token(), wish_id: wishId } },
+      })
+    },
+    onSettled: refresh,
+  })
+  return { reserve, release, pledge, withdraw }
 }
