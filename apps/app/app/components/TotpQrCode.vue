@@ -29,7 +29,7 @@ const squares = computed(() => {
       :y="-border"
       :width="size + border * 2"
       :height="size + border * 2"
-      class="fill-white"
+      class="fill-(--qr-light)"
     />
     <rect
       v-for="s in squares"
@@ -38,7 +38,7 @@ const squares = computed(() => {
       :y="s.y"
       width="1"
       height="1"
-      class="fill-black"
+      class="fill-(--qr-dark)"
     />
   </svg>
 </template>

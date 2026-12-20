@@ -209,9 +209,13 @@ func (q *Queries) UpsertPendingTOTP(ctx context.Context, arg UpsertPendingTOTPPa
 }
 
 const useRecoveryCode = `-- name: UseRecoveryCode :execrows
-UPDATE owner_recovery_codes
+UPDATE owner_recovery_codes AS c
 SET used_at = $1::timestamptz, updated_at = $1::timestamptz
-WHERE owner_id = $2 AND code_hash = $3 AND used_at IS NULL
+WHERE c.owner_id = $2 AND c.code_hash = $3 AND c.used_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM owner_totp t
+    WHERE t.owner_id = c.owner_id AND t.locked_until > $1::timestamptz
+  )
 `
 
 type UseRecoveryCodeParams struct {
@@ -235,6 +239,7 @@ SET last_used_step = $1,
     locked_until = NULL,
     updated_at = $2
 WHERE owner_id = $3 AND confirmed_at IS NOT NULL AND last_used_step < $1
+  AND (locked_until IS NULL OR locked_until <= $2::timestamptz)
 `
 
 type UseTOTPStepParams struct {
@@ -243,8 +248,8 @@ type UseTOTPStepParams struct {
 	OwnerID uuid.UUID
 }
 
-// Accepts a step only when it is larger than the last one. Zero rows mean a replay, and two
-// requests with the same code cannot both pass.
+// Accepts a step only when it is larger than the last one and the account is not locked. Zero rows
+// mean a replay or a lock, and two requests with the same code cannot both pass.
 func (q *Queries) UseTOTPStep(ctx context.Context, arg UseTOTPStepParams) (int64, error) {
 	result, err := q.db.Exec(ctx, useTOTPStep, arg.Step, arg.Now, arg.OwnerID)
 	if err != nil {

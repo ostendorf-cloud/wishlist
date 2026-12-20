@@ -13,6 +13,7 @@ import (
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 )
 
 const totpEmail = "ada@example.com"
@@ -484,5 +485,54 @@ func TestTOTPOperationsNeedSessionAndCSRF(t *testing.T) {
 		if res := foreign.post(path, body); res.Status != http.StatusForbidden {
 			t.Errorf("%s from another origin = %d %s", path, res.Status, res.Body)
 		}
+	}
+}
+
+// A lock that is written after the code check read the row must still stop a right code. The queries
+// that spend a code check the lock themselves, so no timing lets a guess through.
+func TestTOTPLockStopsTheQueriesThatSpendACode(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	owner := c.signup(totpEmail)
+	acc := c.enableTotp()
+	q := sqlcgen.New(e.pool)
+	now := e.clock.Now()
+	step := auth.Step(now)
+	useStep := func() int64 {
+		n, err := q.UseTOTPStep(t.Context(), sqlcgen.UseTOTPStepParams{OwnerID: owner.Id, Step: step, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	useRecovery := func() int64 {
+		n, err := q.UseRecoveryCode(t.Context(), sqlcgen.UseRecoveryCodeParams{
+			OwnerID: owner.Id, CodeHash: auth.HashRecoveryCode(acc.codes[0]), Now: now,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	lock := func(until time.Time) {
+		if _, err := e.pool.Exec(t.Context(), `UPDATE owner_totp SET locked_until = $2 WHERE owner_id = $1`, owner.Id, until); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lock(now.Add(time.Hour))
+	if n := useStep(); n != 0 {
+		t.Errorf("a right step while locked affected %d rows", n)
+	}
+	if n := useRecovery(); n != 0 {
+		t.Errorf("a right recovery code while locked affected %d rows", n)
+	}
+	lock(now.Add(-time.Second))
+	if n := useStep(); n != 1 {
+		t.Errorf("a right step after the lock affected %d rows", n)
+	}
+	if n := useRecovery(); n != 1 {
+		t.Errorf("a right recovery code after the lock affected %d rows", n)
 	}
 }

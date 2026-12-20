@@ -34,14 +34,15 @@ WHERE owner_id = @owner_id AND confirmed_at IS NULL;
 DELETE FROM owner_totp WHERE owner_id = @owner_id;
 
 -- name: UseTOTPStep :execrows
--- Accepts a step only when it is larger than the last one. Zero rows mean a replay, and two
--- requests with the same code cannot both pass.
+-- Accepts a step only when it is larger than the last one and the account is not locked. Zero rows
+-- mean a replay or a lock, and two requests with the same code cannot both pass.
 UPDATE owner_totp
 SET last_used_step = @step,
     failed_attempts = 0,
     locked_until = NULL,
     updated_at = @now
-WHERE owner_id = @owner_id AND confirmed_at IS NOT NULL AND last_used_step < @step;
+WHERE owner_id = @owner_id AND confirmed_at IS NOT NULL AND last_used_step < @step
+  AND (locked_until IS NULL OR locked_until <= @now::timestamptz);
 
 -- name: RecordTOTPFailure :one
 -- Counts a wrong code. The account is locked once it has max_attempts of them.
@@ -62,9 +63,13 @@ INSERT INTO owner_recovery_codes (id, owner_id, code_hash, created_at, updated_a
 VALUES (@id, @owner_id, @code_hash, @now, @now);
 
 -- name: UseRecoveryCode :execrows
-UPDATE owner_recovery_codes
+UPDATE owner_recovery_codes AS c
 SET used_at = @now::timestamptz, updated_at = @now::timestamptz
-WHERE owner_id = @owner_id AND code_hash = @code_hash AND used_at IS NULL;
+WHERE c.owner_id = @owner_id AND c.code_hash = @code_hash AND c.used_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM owner_totp t
+    WHERE t.owner_id = c.owner_id AND t.locked_until > @now::timestamptz
+  );
 
 -- name: DeleteRecoveryCodes :exec
 DELETE FROM owner_recovery_codes WHERE owner_id = @owner_id;
