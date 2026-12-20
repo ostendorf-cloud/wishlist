@@ -70,9 +70,9 @@ info:
     ### Comments
 
     The owner sees the text of a comment and the name the guest typed for it, and answers it. The
-    owner never sees the key of a guest, and nothing links a comment to a reservation or a pledge: two comments
-    carry the same fields whether or not their author took or pledged for a wish. The owner deletes any comment on
-    their lists, with its answers.
+    owner never sees the key of a guest, and nothing links a comment to a reservation or a pledge:
+    two comments carry the same fields whether or not their author took or pledged for a wish. The
+    owner deletes any comment on their lists, with its answers.
 
 servers:
   - url: /api
