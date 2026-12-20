@@ -29,6 +29,8 @@ export { expect }
 
 /** Fails when axe finds a violation of WCAG 2.2 AA on the page as it is now. */
 export async function expectAccessible(page: Page) {
+  // The app sets the title after it renders. A page without one fails, a page that has not set it yet does not.
+  await expect(page).toHaveTitle(/.+/)
   // A color that is still changing has the contrast of a color in between.
   await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
   const result = await new AxeBuilder({ page })
