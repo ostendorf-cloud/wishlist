@@ -90,18 +90,21 @@ The server exposes five counters on the metrics port, none with a label: `wishli
 
 ## ☸️ Install with Helm
 
-The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create.
+The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
 
 ```sh
 kubectl create namespace wishlist
 kubectl --namespace wishlist create secret generic wishlist-database \
   --from-literal=database-url='postgres://user:password@postgres.example.com:5432/wishlist?sslmode=require'
+kubectl --namespace wishlist create secret generic wishlist-totp \
+  --from-literal=totp-key="$(openssl rand -base64 32)"
 
 helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --namespace wishlist \
   --version <version> \
   --set host=wishlist.example.com \
   --set database.existingSecret=wishlist-database \
+  --set totp.existingSecret=wishlist-totp \
   --set ingress.enabled=true
 ```
 
