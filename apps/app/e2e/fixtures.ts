@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test as base, type Page } from '@playwright/test'
+
+export const apiOrigin = 'http://127.0.0.1:8787'
+
+// Every test starts from empty data, and fails on a console error or an error of the page.
+export const test = base.extend<{ allowStatuses: number[] }>({
+  allowStatuses: [[], { option: true }],
+  page: async ({ page, request, allowStatuses }, use) => {
+    await request.post(`${apiOrigin}/__mock/reset`)
+    const problems: string[] = []
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return
+      // The app asks who is signed in. A visitor without a session gets a 401, which the browser logs.
+      if (message.text().includes('status of 401')) return
+      // A status that a test provokes on purpose.
+      if (allowStatuses.some((status) => message.text().includes(`status of ${status}`))) return
+      problems.push(message.text())
+    })
+    page.on('pageerror', (error) => problems.push(error.message))
+    await use(page)
+    expect(problems).toEqual([])
+  },
+})
+
+export { expect }
+
+/** Fails when axe finds a violation of WCAG 2.2 AA on the page as it is now. */
+export async function expectAccessible(page: Page) {
+  // A color that is still changing has the contrast of a color in between.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze()
+  expect(
+    result.violations.map(
+      (v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.failureSummary ?? ''}`).join(', ')}`,
+    ),
+  ).toEqual([])
+}
+
+/** Fails when the page scrolls sideways. */
+export async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+/** Signs a new owner up and returns the page on their lists. */
+export async function signUp(page: Page, email = 'ada@example.com', password = 'correct horse battery') {
+  await page.goto('/en/signup')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+}
+
+/** Creates a list with one wish and a guest link. Returns the bare link. */
+export async function listWithWish(page: Page, wish = 'Espresso machine', quantity = 1): Promise<string> {
+  await page.getByRole('link', { name: 'New list' }).click()
+  await page.getByLabel('Title').fill('Birthday')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'Birthday' })).toBeVisible()
+  await page.getByRole('link', { name: 'Add wish' }).click()
+  await page.getByLabel('Title').fill(wish)
+  await page.getByLabel('Price').fill('149,90')
+  await page.getByLabel('How many').fill(String(quantity))
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: wish })).toBeVisible()
+  await page.getByRole('button', { name: 'Create guest link' }).click()
+  const link = page.getByLabel('Guest link', { exact: true })
+  await expect(link).toBeVisible()
+  return link.inputValue()
+}
