@@ -85,6 +85,7 @@ var (
 	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrConflict         = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
 	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
 	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}

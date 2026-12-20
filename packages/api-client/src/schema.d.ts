@@ -273,6 +273,72 @@ export interface paths {
         patch: operations["updateWish"];
         trace?: never;
     };
+    "/lists/{list_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the comments on a list
+         * @description The comments on the wishes of the list with their answers, the oldest first.
+         */
+        get: operations["listComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Deletes the comment with its answers.
+         */
+        delete: operations["deleteComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a comment
+         * @description Adds an answer that only the author of the comment reads. A comment holds at most 50 answers, then the answer is `conflict`.
+         */
+        post: operations["answerComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}": {
         parameters: {
             query?: never;
@@ -347,6 +413,55 @@ export interface paths {
          * @description Removes the pledge of this guest. Works on a closed list too. Another guest's pledge is never touched.
          */
         delete: operations["withdrawPledge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/wishes/{wish_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Comment on a wish
+         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `conflict`.
+         */
+        post: operations["commentWish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/wishes/{wish_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Deletes a comment of this guest with its answers. The comment of another guest is `not_found`.
+         */
+        delete: operations["deleteMyComment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -538,6 +653,8 @@ export interface components {
             pledged_cents: number;
             /** @description The pledges of all guests, oldest first. Empty when there are none. */
             pledges: components["schemas"]["SharedPledge"][];
+            /** @description The comments of the viewer on this wish with the answers to them, the oldest first. Nobody else's comment is here. */
+            comments: components["schemas"]["SharedComment"][];
         };
         SharedPledge: {
             /** @description The name the guest gave, or an empty text. */
@@ -565,6 +682,45 @@ export interface components {
             state?: components["schemas"]["ReservationState"];
             name?: string;
         };
+        CommentInput: {
+            body: string;
+            /** @description A name for this comment. The owner of the list reads it. */
+            name?: string;
+        };
+        AnswerInput: {
+            body: string;
+        };
+        Answer: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Comment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            wish_id: string;
+            /** @description The name typed for this comment. Empty when none was typed. */
+            name: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            answers: components["schemas"]["Answer"][];
+        };
+        CommentPage: {
+            items: components["schemas"]["Comment"][];
+        };
+        SharedComment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            answers: components["schemas"]["Answer"][];
+        };
     };
     responses: {
         /** @description An error. The `code` is stable. */
@@ -588,6 +744,7 @@ export interface components {
     parameters: {
         ListId: string;
         WishId: string;
+        CommentId: string;
         /** @description The share token of a list. */
         ShareToken: string;
     };
@@ -1108,6 +1265,90 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    listComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deleteComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    answerComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The text of the answer. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Blue, please."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AnswerInput"];
+            };
+        };
+        responses: {
+            /** @description The new answer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     getSharedList: {
         parameters: {
             query?: never;
@@ -1244,6 +1485,70 @@ export interface operations {
                 /** @description The share token of a list. */
                 token: components["parameters"]["ShareToken"];
                 wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    commentWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /** @description The text of the comment, with an optional name that the owner reads. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Does it come in blue?",
+                 *       "name": "Grandma"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CommentInput"];
+            };
+        };
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deleteMyComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+                comment_id: components["parameters"]["CommentId"];
             };
             cookie?: never;
         };

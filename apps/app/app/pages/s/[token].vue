@@ -13,11 +13,18 @@ const { data, status, error, refetch } = useSharedList(() => token.value)
 useHead({ title: () => data.value?.title ?? t('guest.notFoundTitle') })
 
 const gone = computed(() => error.value instanceof ApiError && error.value.code === 'not_found')
-const { reserve, release, pledge, withdraw } = useGuestMutations(() => token.value)
+const { reserve, release, pledge, withdraw, comment, removeComment } = useGuestMutations(() => token.value)
 const busy = computed(
   () =>
-    reserve.isLoading.value || release.isLoading.value || pledge.isLoading.value || withdraw.isLoading.value,
+    reserve.isLoading.value ||
+    release.isLoading.value ||
+    pledge.isLoading.value ||
+    withdraw.isLoading.value ||
+    comment.isLoading.value ||
+    removeComment.isLoading.value,
 )
+// The field errors of the last comment that failed, with the wish it was for.
+const commentFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 
 async function take(wishId: string, quantity: number, name: string) {
   try {
@@ -31,6 +38,27 @@ async function giveBack(wishId: string) {
   try {
     await release.mutateAsync(wishId)
     notify.success(t('guest.releasedToast'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function sendComment(wishId: string, body: string, name: string): Promise<boolean> {
+  commentFailure.value = null
+  try {
+    await comment.mutateAsync({ wishId, body, name })
+    notify.success(t('guest.comments.sentToast'))
+    return true
+  } catch (e) {
+    const failure = describeFailure(e)
+    if (failure.code === 'validation_failed') commentFailure.value = { wishId, failure }
+    else notify.failure(e)
+    return false
+  }
+}
+async function deleteComment(wishId: string, commentId: string) {
+  try {
+    await removeComment.mutateAsync({ wishId, commentId })
+    notify.success(t('guest.comments.deletedToast'))
   } catch (e) {
     notify.failure(e)
   }
@@ -86,8 +114,11 @@ async function takeBack(wishId: string) {
               :wish="wish"
               :open="data.reserve_open"
               :busy="busy"
+              :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
+              :send-comment="(body, name) => sendComment(wish.id, body, name)"
               @reserve="(quantity, name) => take(wish.id, quantity, name)"
               @release="giveBack(wish.id)"
+              @remove-comment="(id) => deleteComment(wish.id, id)"
               @pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
               @withdraw="takeBack(wish.id)"
             />

@@ -7,6 +7,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 - The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the tables `reservations` and `pledges`, and only `internal/guest` may use its queries.
 - `internal/blindness` holds three guards and their broken fixtures. A change that breaks the rule fails `task check:go-test`. Do not loosen a guard to make a change pass. A new operation is an owner operation unless its tag in `api/openapi.yaml` is `guest`.
 - Guest wishes carry `available`, `mine`, `pledges` and `pledged_cents`. Owner wishes never do.
+- Owner queries never read `guest_key_hash`, and comments never join `reservations` or `pledges`. The owner sees the name a guest typed for a comment, nothing else about the author. The guard checks both.
 
 ## Layout
 

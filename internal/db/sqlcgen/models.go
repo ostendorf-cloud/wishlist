@@ -10,6 +10,24 @@ import (
 	"github.com/google/uuid"
 )
 
+type Comment struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	Name         string
+	Body         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type CommentAnswer struct {
+	ID        uuid.UUID
+	CommentID uuid.UUID
+	Body      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type List struct {
 	ID          uuid.UUID
 	OwnerID     uuid.UUID
