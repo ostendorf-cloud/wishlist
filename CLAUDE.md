@@ -1,0 +1,23 @@
+# wishlist
+
+A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists that guests can take wishes from. The rules of the checks, the commits and the skills are in the plugin `ostendorf-cloud-skills` (`.claude/settings.json`). This file holds only what is specific to this repository.
+
+## The owner never sees a reservation
+
+- The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the table `reservations`, and only `internal/guest` may use its queries.
+- `internal/blindness` holds three guards and their broken fixtures. A change that breaks the rule fails `task check:go-test`. Do not loosen a guard to make a change pass. A new operation is an owner operation unless its tag in `api/openapi.yaml` is `guest`.
+- Guest wishes carry `available` and `mine`. Owner wishes never do.
+
+## Layout
+
+- `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
+- `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
+- `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/httpserver` the middleware and the routing.
+- Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf` and `__Host-wishlist_guest`. Only hashes of tokens are stored.
+- Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.
+- The app has the locales `de` and `en`. Every text is a message key in `apps/app/i18n/locales`. Colors live in `apps/app/app/assets/css/app.css` only.
+
+## Commands
+
+- `task dev` runs PostgreSQL, the API with reload and the app with reload. `task up` runs the built images.
+- `task check` runs every check, `task check:<name>` one.
