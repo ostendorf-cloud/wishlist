@@ -151,6 +151,20 @@
     "priorityNormal": "Normal",
     "priorityMost": "Most wanted"
   },
+  "comments": {
+    "heading": "Comments",
+    "empty": "No comments yet",
+    "noName": "Without a name",
+    "yourAnswer": "Your answer, {date}",
+    "answerLabel": "Your answer to {author}",
+    "answerHint": "Only the person who wrote the comment reads it.",
+    "answer": "Send answer",
+    "answeredToast": "Answer sent",
+    "deleteFor": "Delete comment: {title}",
+    "deleteTitle": "Delete this comment?",
+    "deleteText": "The comment and its answers are removed for good. The person who wrote it no longer sees them.",
+    "deletedToast": "Comment deleted"
+  },
   "fields": {
     "email": "Email address",
     "password": "Password",
@@ -189,7 +203,21 @@
     "name": "Your name",
     "nameHint": "Optional. Only you see it. The owner of the list never sees who took what.",
     "reservedToast": "Wish taken",
-    "releasedToast": "Wish given back"
+    "releasedToast": "Wish given back",
+    "comments": {
+      "heading": "Your comments",
+      "body": "Comment",
+      "hint": "Only the owner of the list reads it, and the owner answers only you. Other guests see nothing of it.",
+      "name": "Name for this comment",
+      "nameHint": "Optional. The owner reads it with your comment. It is not the name you give when you take a wish.",
+      "send": "Send comment",
+      "sentToast": "Comment sent",
+      "answerFrom": "Answer of the owner, {date}",
+      "deleteFor": "Delete comment: {title}",
+      "deleteTitle": "Delete this comment?",
+      "deleteText": "Your comment and the answers to it are removed for good.",
+      "deletedToast": "Comment deleted"
+    }
   },
   "preferences": {
     "languageNow": "Language: {name}",

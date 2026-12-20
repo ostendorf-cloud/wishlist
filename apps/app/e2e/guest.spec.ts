@@ -2,6 +2,7 @@
 
 import {
   apiOrigin,
+  commentAsGuest,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
@@ -65,6 +66,49 @@ test('a guest takes a wish and gives it back, and the owner sees nothing of it',
   await expect(guest.getByText('You took')).toHaveCount(0)
   expect(problems).toEqual([])
   await guestContext.close()
+})
+
+test('a guest writes a comment, reads the answer of the owner and deletes the comment, and no other guest sees it', async ({
+  browser,
+  page,
+  request,
+}) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+
+  const guest = await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
+  await expect(guest.getByText('Ottilie ·', { exact: false })).toBeVisible()
+  // The form is empty again after sending.
+  await expect(guest.getByLabel('Comment', { exact: true })).toHaveValue('')
+
+  // The owner answers. The guest sees the answer after a reload.
+  await request.post(`${apiOrigin}/__mock/answer`, { data: { body: 'Yes, in red and in black.' } })
+  await guest.reload()
+  await expect(guest.getByText('Does it come in red?')).toBeVisible()
+  await expect(guest.getByText('Yes, in red and in black.')).toBeVisible()
+
+  // A second private window is another guest: no comment, no answer.
+  const other = await (await browser.newContext()).newPage()
+  await other.goto(link)
+  await expect(other.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
+  await expect(other.getByText('Does it come in red?')).toHaveCount(0)
+  await expect(other.getByText('Yes, in red and in black.')).toHaveCount(0)
+
+  await guest.getByRole('button', { name: 'Delete comment: Espresso machine' }).click()
+  await guest.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(guest.getByText('Does it come in red?')).toHaveCount(0)
+  await guest.reload()
+  await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
+  await expect(guest.getByText('Does it come in red?')).toHaveCount(0)
+})
+
+test('a guest cannot send an empty comment', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await guest.getByRole('button', { name: 'Send comment' }).click()
+  await expect(guest.getByText('This field is required.')).toBeVisible()
 })
 
 test('a second guest sees what the first guest took as taken, not who took it', async ({ browser, page }) => {
@@ -135,6 +179,14 @@ test('the guest page is German in a browser that asks for German, accessible, an
   await expect(guest).toHaveURL(/\/de\/s\//)
   await expect(guest.getByText('Noch 1 offen')).toBeVisible()
   await expect(guest.getByText('149,90')).toBeVisible()
+  await expectAccessible(guest)
+  await expectNoSidewaysScroll(guest)
+
+  // The comment form and a comment with an answer are accessible and fit a phone too.
+  await guest.getByLabel('Kommentar', { exact: true }).fill('Gibt es ihn auch in Rot?')
+  await guest.getByLabel('Name für diesen Kommentar').fill('Ottilie')
+  await guest.getByRole('button', { name: 'Kommentar senden' }).click()
+  await expect(guest.getByText('Gibt es ihn auch in Rot?')).toBeVisible()
   await expectAccessible(guest)
   await expectNoSidewaysScroll(guest)
 

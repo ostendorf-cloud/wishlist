@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Browser, type Page } from '@playwright/test'
 
 export const apiOrigin = 'http://127.0.0.1:8787'
 
@@ -76,4 +76,15 @@ export async function listWithWish(page: Page, wish = 'Espresso machine', quanti
   const link = page.getByLabel('Guest link', { exact: true })
   await expect(link).toBeVisible()
   return link.inputValue()
+}
+
+/** Opens the link in a private window and writes a comment there. Returns the page of the guest. */
+export async function commentAsGuest(browser: Browser, link: string, body: string, name = ''): Promise<Page> {
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await guest.getByLabel('Comment', { exact: true }).fill(body)
+  if (name) await guest.getByLabel('Name for this comment').fill(name)
+  await guest.getByRole('button', { name: 'Send comment' }).click()
+  await expect(guest.getByText(body)).toBeVisible()
+  return guest
 }

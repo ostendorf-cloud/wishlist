@@ -47,11 +47,22 @@ interface Reservation {
   name: string
 }
 
+interface Comment {
+  id: string
+  wishId: string
+  guest: string
+  name: string
+  body: string
+  created_at: string
+  answers: { id: string; body: string; created_at: string }[]
+}
+
 let owners: Owner[] = []
 let sessions = new Map<string, string>()
 let lists: List[] = []
 let wishes: Wish[] = []
 let reservations: Reservation[] = []
+let comments: Comment[] = []
 
 function reset() {
   owners = []
@@ -59,6 +70,7 @@ function reset() {
   lists = []
   wishes = []
   reservations = []
+  comments = []
 }
 
 const now = () => new Date().toISOString()
@@ -105,6 +117,10 @@ function sharedWish(wish: Wish, guest: string) {
     quantity: wish.quantity,
     available: wish.quantity - taken,
     mine: own ? { quantity: own.quantity, state: 'reserved', name: own.name } : null,
+    // The thread is private: only the comments of this guest, with the answers to them.
+    comments: comments
+      .filter((c) => c.wishId === wish.id && c.guest === guest)
+      .map(({ id, name, body, created_at, answers }) => ({ id, name, body, created_at, answers })),
   }
 }
 
@@ -145,7 +161,9 @@ function handle(
     }
   }
 
-  const shared = /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/reservation)?$/.exec(path)
+  const shared = /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|comments)(?:\/([^/]+))?)?$/.exec(
+    path,
+  )
   if (shared) {
     const list = lists.find((l) => l.share_token === shared[1])
     if (!list) return problem(404, 'not_found')
@@ -168,6 +186,37 @@ function handle(
     }
     const wish = listWishes.find((w) => w.id === shared[2])
     if (!wish) return problem(404, 'not_found')
+    if (shared[3] === 'comments') {
+      if (method === 'POST') {
+        const text = String(body.body ?? '').trim()
+        const name = String(body.name ?? '').trim()
+        const errors: { field: string; code: string }[] = []
+        if (!text) errors.push({ field: 'body', code: 'required' })
+        else if (text.length > 1000) errors.push({ field: 'body', code: 'too_long' })
+        if (name.length > 60) errors.push({ field: 'name', code: 'too_long' })
+        if (errors.length > 0) return problem(400, 'validation_failed', errors)
+        if (comments.filter((c) => c.wishId === wish.id && c.guest === guest).length >= 50)
+          return problem(409, 'conflict')
+        comments.push({
+          id: randomUUID(),
+          wishId: wish.id,
+          guest,
+          name,
+          body: text,
+          created_at: now(),
+          answers: [],
+        })
+        return { status: 201, body: sharedWish(wish, guest), cookies }
+      }
+      if (method === 'DELETE') {
+        // A comment of another guest is not found, as if it did not exist.
+        const found = comments.find((c) => c.id === shared[4] && c.wishId === wish.id && c.guest === guest)
+        if (!found) return problem(404, 'not_found')
+        comments = comments.filter((c) => c !== found)
+        return { status: 200, body: sharedWish(wish, guest), cookies }
+      }
+      return problem(404, 'not_found')
+    }
     if (method === 'PUT') {
       if (!list.reserve_open) return problem(403, 'list_closed')
       const quantity = Number(body.quantity ?? 1)
@@ -222,13 +271,48 @@ function handle(
     lists.push(list)
     return { status: 201, body: publicList(list) }
   }
-  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes)?$/.exec(path)
+  const commentRoute = /^\/api\/comments\/([^/]+)(\/answers)?$/.exec(path)
+  if (commentRoute) {
+    const comment = comments.find((c) => c.id === commentRoute[1])
+    const wish = wishes.find((w) => w.id === comment?.wishId)
+    if (!comment || !wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
+    if (commentRoute[2] && method === 'POST') {
+      const text = String(body.body ?? '').trim()
+      if (!text) return problem(400, 'validation_failed', [{ field: 'body', code: 'required' }])
+      if (text.length > 1000) return problem(400, 'validation_failed', [{ field: 'body', code: 'too_long' }])
+      if (comment.answers.length >= 50) return problem(409, 'conflict')
+      const answer = { id: randomUUID(), body: text, created_at: now() }
+      comment.answers.push(answer)
+      return { status: 201, body: answer }
+    }
+    if (!commentRoute[2] && method === 'DELETE') {
+      comments = comments.filter((c) => c !== comment)
+      return { status: 204 }
+    }
+    return problem(404, 'not_found')
+  }
+  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes|\/comments)?$/.exec(path)
   if (listRoute) {
     const list = mine(lists.find((l) => l.id === listRoute[1]))
     if (!list) return problem(404, 'not_found')
     if (listRoute[2] === '/share') {
       list.share_token = method === 'POST' ? randomUUID().replaceAll('-', '') : null
       return method === 'POST' ? { status: 200, body: publicList(list) } : { status: 204 }
+    }
+    if (listRoute[2] === '/comments') {
+      // What the owner reads: the text and the name typed for the comment, never who wrote it.
+      const ids = new Set(wishes.filter((w) => w.listId === list.id).map((w) => w.id))
+      const items = comments
+        .filter((c) => ids.has(c.wishId))
+        .map(({ id, wishId, name, body, created_at, answers }) => ({
+          id,
+          wish_id: wishId,
+          name,
+          body,
+          created_at,
+          answers,
+        }))
+      return { status: 200, body: { items } }
     }
     if (listRoute[2] === '/wishes') {
       if (!String(body.title ?? '').trim())
@@ -265,6 +349,8 @@ function handle(
     }
     if (method === 'DELETE') {
       lists = lists.filter((l) => l !== list)
+      const gone = new Set(wishes.filter((w) => w.listId === list.id).map((w) => w.id))
+      comments = comments.filter((c) => !gone.has(c.wishId))
       wishes = wishes.filter((w) => w.listId !== list.id)
       return { status: 204 }
     }
@@ -293,6 +379,7 @@ function handle(
     }
     if (method === 'DELETE') {
       wishes = wishes.filter((w) => w !== wish)
+      comments = comments.filter((c) => c.wishId !== wish.id)
       return { status: 204 }
     }
   }
@@ -327,6 +414,14 @@ createServer(async (request, response) => {
   if (url.pathname === '/health') return void response.writeHead(200).end('ok')
   if (url.pathname === '/__mock/reset') {
     reset()
+    return void response.writeHead(204).end()
+  }
+  if (url.pathname === '/__mock/answer') {
+    // A test seeds the answer of the owner to the newest comment, without the owner page.
+    const body = await readBody(request)
+    const target = comments.at(-1)
+    if (!target || typeof body.body !== 'string') return void response.writeHead(400).end()
+    target.answers.push({ id: randomUUID(), body: body.body, created_at: now() })
     return void response.writeHead(204).end()
   }
   if (method === 'OPTIONS') {

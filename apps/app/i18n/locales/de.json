@@ -151,6 +151,20 @@
     "priorityNormal": "Normal",
     "priorityMost": "Ganz oben"
   },
+  "comments": {
+    "heading": "Kommentare",
+    "empty": "Noch keine Kommentare",
+    "noName": "Ohne Namen",
+    "yourAnswer": "Deine Antwort, {date}",
+    "answerLabel": "Deine Antwort an {author}",
+    "answerHint": "Nur die Person, die den Kommentar geschrieben hat, liest sie.",
+    "answer": "Antwort senden",
+    "answeredToast": "Antwort gesendet",
+    "deleteFor": "Kommentar löschen: {title}",
+    "deleteTitle": "Diesen Kommentar löschen?",
+    "deleteText": "Der Kommentar und seine Antworten werden endgültig entfernt. Die Person, die ihn geschrieben hat, sieht sie nicht mehr.",
+    "deletedToast": "Kommentar gelöscht"
+  },
   "fields": {
     "email": "E-Mail-Adresse",
     "password": "Passwort",
@@ -189,7 +203,21 @@
     "name": "Dein Name",
     "nameHint": "Optional. Nur du siehst ihn. Die Besitzerin oder der Besitzer sieht nie, wer was übernommen hat.",
     "reservedToast": "Wunsch übernommen",
-    "releasedToast": "Wunsch freigegeben"
+    "releasedToast": "Wunsch freigegeben",
+    "comments": {
+      "heading": "Deine Kommentare",
+      "body": "Kommentar",
+      "hint": "Nur die Besitzerin oder der Besitzer der Liste liest ihn und antwortet nur dir. Andere Gäste sehen nichts davon.",
+      "name": "Name für diesen Kommentar",
+      "nameHint": "Optional. Die Besitzerin oder der Besitzer liest ihn mit deinem Kommentar. Es ist nicht der Name, den du beim Übernehmen eines Wunsches angibst.",
+      "send": "Kommentar senden",
+      "sentToast": "Kommentar gesendet",
+      "answerFrom": "Antwort der Besitzerin oder des Besitzers, {date}",
+      "deleteFor": "Kommentar löschen: {title}",
+      "deleteTitle": "Diesen Kommentar löschen?",
+      "deleteText": "Dein Kommentar und die Antworten darauf werden endgültig entfernt.",
+      "deletedToast": "Kommentar gelöscht"
+    }
   },
   "preferences": {
     "languageNow": "Sprache: {name}",

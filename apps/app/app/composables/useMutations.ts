@@ -61,7 +61,11 @@ export function useWishMutations() {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
   const refresh = () =>
-    Promise.all([cache.invalidateQueries({ key: ['lists'] }), cache.invalidateQueries({ key: ['wishes'] })])
+    Promise.all([
+      cache.invalidateQueries({ key: ['lists'] }),
+      cache.invalidateQueries({ key: ['wishes'] }),
+      cache.invalidateQueries({ key: ['comments'] }),
+    ])
 
   const create = useMutation({
     mutation: async (vars: { listId: string; body: WishCreate }) => {
@@ -94,6 +98,31 @@ export function useWishMutations() {
   return { create, update, remove }
 }
 
+export function useCommentMutations() {
+  const { $api } = useNuxtApp()
+  const cache = useQueryCache()
+  const refresh = () => cache.invalidateQueries({ key: ['comments'] })
+
+  const answerComment = useMutation({
+    mutation: async (vars: { commentId: string; body: string }) => {
+      const { data } = await $api.POST('/comments/{comment_id}/answers', {
+        params: { path: { comment_id: vars.commentId } },
+        body: { body: vars.body },
+      })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+    onSettled: refresh,
+  })
+  const deleteComment = useMutation({
+    mutation: async (commentId: string) => {
+      await $api.DELETE('/comments/{comment_id}', { params: { path: { comment_id: commentId } } })
+    },
+    onSettled: refresh,
+  })
+  return { answerComment, deleteComment }
+}
+
 export function useGuestMutations(token: () => string) {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
@@ -117,5 +146,23 @@ export function useGuestMutations(token: () => string) {
     },
     onSettled: refresh,
   })
-  return { reserve, release }
+  const comment = useMutation({
+    mutation: async (vars: { wishId: string; body: string; name: string }) => {
+      const { data } = await $api.POST('/shared/{token}/wishes/{wish_id}/comments', {
+        params: { path: { token: token(), wish_id: vars.wishId } },
+        body: { body: vars.body, ...(vars.name ? { name: vars.name } : {}) },
+      })
+      return data
+    },
+    onSettled: refresh,
+  })
+  const removeComment = useMutation({
+    mutation: async (vars: { wishId: string; commentId: string }) => {
+      await $api.DELETE('/shared/{token}/wishes/{wish_id}/comments/{comment_id}', {
+        params: { path: { token: token(), wish_id: vars.wishId, comment_id: vars.commentId } },
+      })
+    },
+    onSettled: refresh,
+  })
+  return { reserve, release, comment, removeComment }
 }

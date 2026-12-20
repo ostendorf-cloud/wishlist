@@ -4,8 +4,18 @@ import { ExternalLink } from '@lucide/vue'
 
 // A wish in the view of a guest: what is still open, what this guest took, and the buttons to take or
 // give back. The guest has no account: the API knows the browser by a cookie.
-const props = defineProps<{ wish: Schemas['SharedWish']; open: boolean; busy: boolean }>()
-const emit = defineEmits<{ reserve: [quantity: number, name: string]; release: [] }>()
+const props = defineProps<{
+  wish: Schemas['SharedWish']
+  open: boolean
+  busy: boolean
+  commentFailure: Failure | null
+  sendComment: (body: string, name: string) => Promise<boolean>
+}>()
+const emit = defineEmits<{
+  reserve: [quantity: number, name: string]
+  release: []
+  removeComment: [commentId: string]
+}>()
 const { t, locale } = useI18n()
 
 const price = computed(() =>
@@ -128,6 +138,14 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           {{ t('guest.release') }}
         </UiButton>
       </div>
+      <GuestComments
+        :comments="wish.comments"
+        :wish-title="wish.title"
+        :busy="busy"
+        :failure="commentFailure"
+        :send="sendComment"
+        @remove="(id: string) => emit('removeComment', id)"
+      />
     </UiCardContent>
   </UiCard>
 </template>
