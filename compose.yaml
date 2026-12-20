@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# The local environment. The credentials below are for local use only.
-# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, app 3000.
+# The local environment. The credentials below are for local use only, and so are the keys in
+# build/seaweedfs/s3.json that the object store reads.
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, object store 8333, API 8080, metrics 9090, app 3000.
 # Open the app at http://localhost:3000. Use localhost for the app and the API, so the browser treats
 # both as one site. The cookie settings below are for plain http on localhost only: the server refuses
 # them for any other address.
@@ -14,6 +15,13 @@ x-api-environment: &api-environment
   WISHLIST_ALLOWED_HOSTS: localhost,127.0.0.1
   WISHLIST_LOG_LEVEL: info
   WISHLIST_INSECURE_COOKIES: "true"
+  # The object store of the wish pictures. Local keys, the same as in build/seaweedfs/s3.json.
+  WISHLIST_OBJECT_STORE_ENDPOINT: http://seaweedfs:8333
+  WISHLIST_OBJECT_STORE_BUCKET: wishlist
+  WISHLIST_OBJECT_STORE_ACCESS_KEY: wishlist
+  WISHLIST_OBJECT_STORE_SECRET_KEY: wishlist-local-secret
+
+x-seaweedfs-image: &seaweedfs-image chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
 
 x-api-build: &api-build
   context: .
@@ -38,6 +46,41 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # The S3 compatible object store of the wish pictures: master, volume server, filer and the S3
+  # gateway in one process. The identity file holds the local keys.
+  seaweedfs:
+    image: *seaweedfs-image
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    ports:
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs-data:/data
+      - ./build/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Creates the bucket once. It can run again: it does nothing when the bucket exists.
+  seaweedfs-init:
+    image: *seaweedfs-image
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        shell() { echo "$$1" | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; }
+        for attempt in $$(seq 1 30); do
+          if shell "s3.bucket.list" 2>/dev/null | grep -q wishlist; then exit 0; fi
+          shell "s3.bucket.create -name wishlist" >/dev/null 2>&1 || true
+          sleep 2
+        done
+        echo "the bucket wishlist was not created" >&2
+        exit 1
+    restart: "no"
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
 
   migrate:
     image: wishlist-api:local
@@ -68,6 +111,8 @@ services:
       postgres:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+      seaweedfs-init:
         condition: service_completed_successfully
 
   app:
@@ -101,3 +146,4 @@ services:
 
 volumes:
   postgres-data:
+  seaweedfs-data:

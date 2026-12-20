@@ -217,6 +217,27 @@ class FreePortTest(unittest.TestCase):
             sock.bind(("127.0.0.1", port))
 
 
+class FreePortsTest(unittest.TestCase):
+    def test_every_published_port_of_compose_gets_a_port(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text()
+        ports = image_run.free_ports(iter(range(9000, 9100)).__next__)
+        self.assertEqual(set(ports), set(image_run.PORT_VARIABLES))
+        # The object store port is one of them, so the check runs next to `task dev`.
+        self.assertIn("S3_PORT", ports)
+        self.assertEqual(len(set(ports.values())), len(ports))
+        for name in ports:
+            self.assertIn("${" + name, compose, f"compose.yaml does not publish {name}")
+
+    def test_compose_publishes_no_port_the_check_does_not_move(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text()
+        for line in compose.splitlines():
+            if line.strip().startswith('- "127.0.0.1:'):
+                self.assertTrue(
+                    any("${" + name in line for name in image_run.PORT_VARIABLES),
+                    f"a port that the check leaves fixed: {line.strip()}",
+                )
+
+
 class MainTest(unittest.TestCase):
     def test_wrong_usage_returns_two(self) -> None:
         self.assertEqual(image_run.main(["image_run.py"]), 2)
