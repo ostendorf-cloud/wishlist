@@ -25,12 +25,13 @@ You sign up with an email address and a password, make a list for an occasion an
 
 You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
 
+- A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took.
 - Two languages, German and English, and a light, a dark and a system theme.
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, importing a wish from a link, pledges and comments are not part of it yet.
 
 ## 🚧 Status
 
@@ -52,7 +53,9 @@ Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the g
 
 `task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
 
-To change the code, run `task dev` instead. It starts PostgreSQL through Compose, the API with reload and the app with reload, and the app opens at the same address.
+To change the code, run `task dev` instead. It starts PostgreSQL and the object store (SeaweedFS) through Compose, the API with reload and the app with reload, and the app opens at the same address.
+
+Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090 and the app 3000.
 
 ## ⚙️ Configuration
 
@@ -73,6 +76,11 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_DATABASE_WAIT` | `60s` | How long a command waits for the database at start. |
 | `WISHLIST_SHUTDOWN_DRAIN_DELAY` | `0s` | How long the server fails readiness before it closes the listener. |
 | `WISHLIST_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `WISHLIST_OBJECT_STORE_ENDPOINT` | none | Address of the S3 compatible object store for the pictures, for example `http://seaweedfs:8333`. Empty turns pictures off: every picture request answers `503` and no wish has a picture. |
+| `WISHLIST_OBJECT_STORE_REGION` | `us-east-1` | Region of the store. It is part of the signature of every request. |
+| `WISHLIST_OBJECT_STORE_BUCKET` | required with an endpoint | The bucket of the pictures. It must exist. |
+| `WISHLIST_OBJECT_STORE_ACCESS_KEY` | required with an endpoint | Access key. `WISHLIST_OBJECT_STORE_ACCESS_KEY_FILE` reads it from a file. |
+| `WISHLIST_OBJECT_STORE_SECRET_KEY` | required with an endpoint | Secret key. `WISHLIST_OBJECT_STORE_SECRET_KEY_FILE` reads it from a file. |
 
 The app image is [static-server](https://github.com/ostendorf-cloud/static-server) with the built app. It reads these variables:
 

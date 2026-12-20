@@ -12,6 +12,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 
 - `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
 - `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
+- `internal/objectstore` is the S3 client for the wish pictures, `internal/picture` checks an upload from its bytes and decides the answer for a picture request. Neither may reach the database or name a reservation. The picture of a shared wish comes from the wish and its list alone.
 - `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/httpserver` the middleware and the routing.
 - Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf` and `__Host-wishlist_guest`. Only hashes of tokens are stored.
 - Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.
@@ -19,5 +20,5 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 
 ## Commands
 
-- `task dev` runs PostgreSQL, the API with reload and the app with reload. `task up` runs the built images.
+- `task dev` runs PostgreSQL and SeaweedFS (the object store of the pictures), the API with reload and the app with reload. `task up` runs the built images.
 - `task check` runs every check, `task check:<name>` one.

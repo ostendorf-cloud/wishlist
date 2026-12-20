@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The privacy report of the wishlist. The central privacy page reads this file to list what the site
+# processes. Schema: skill `website`, references/privacy-report.md.
+
+hosting:
+  # The operator runs the server and the object store on their own hardware in Germany. The old
+  # deployment names no provider, so this entry is to be confirmed by the operator.
+  provider: The operator, own hardware
+  country: DE
+
+logs:
+  # One line per request, from the API and from the server of the app. The line names the route of the
+  # API, not the path, so a share link never appears in it. No IP address and no cookie is logged.
+  fields: [time, request_id, method, route, status, bytes, duration_ms]
+  retention_days: 7
+
+forms:
+  - fields: [email_address, password]
+    purpose: Sign-up and login. Create the account and sign the owner in
+    recipient: The operator. The password is stored only as an Argon2id hash.
+    retention: Until the owner deletes the account
+  - fields: [list_title, occasion, date, greeting, wish_title, description, link, shop, price, priority, quantity, picture]
+    purpose: >-
+      The forms of the lists and the wishes. Show the lists and wishes of the owner to the owner and, while the guest link is on, to the
+      guests of the list. A picture is stored in the S3 compatible object store of the operator
+      (SeaweedFS) and served through the API only: the browser never contacts the store.
+    recipient: >-
+      The operator, and the guests who have the guest link. The object store belongs to the operator
+      and is no third party.
+    retention: >-
+      Until the owner changes or removes it, deletes the wish or the list, or deletes the account. A
+      picture is kept until the owner removes it or deletes the wish or the list.
+  - fields: [name, quantity]
+    purpose: The guest page. Let a guest take a wish and give it back, and show the other guests what is taken
+    recipient: The guests of the list. The owner of the list never sees what a guest took or the name.
+    retention: Until the guest gives it back, or until the wish or the list is deleted
+
+third_parties: []
+
+storage:
+  - key: __Host-wishlist_session
+    purpose: Keep the owner signed in. Only a hash of the token is stored on the server.
+    duration: 30 days
+    necessary: true
+  - key: __Host-wishlist_csrf
+    purpose: Protect the changes of a signed in owner against forged requests
+    duration: 30 days
+    necessary: true
+  - key: __Host-wishlist_guest
+    purpose: Know a guest again, so they can change or give back what they took. Only a hash of the key is stored on the server.
+    duration: 1 year
+    necessary: true
+  - key: wishlist_locale
+    purpose: Remember the language
+    duration: 1 year
+    necessary: true
+  - key: ui-color-mode
+    purpose: Remember the theme (light, dark or system), in localStorage
+    duration: Until the visitor clears the site data
+    necessary: true
