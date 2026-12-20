@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package guest implements the operations of a guest who opened a share link: look at the list,
-// reserve or release wishes, and pledge money for them or withdraw a pledge. A guest has no account. Their identity is a random key in a cookie of
-// their own, and the database only ever sees its SHA-256 hash.
+// reserve or release wishes, and pledge money for them or withdraw a pledge. A guest has no
+// account. Their identity is a random key in a cookie of their own, and the database only ever sees
+// its SHA-256 hash.
 //
-// This is the one package that reads or writes what guests took or pledged. Package owner must not import it.
+// This is the one package that reads or writes what guests took or pledged. Package owner must not
+// import it.
 package guest
 
 import (
