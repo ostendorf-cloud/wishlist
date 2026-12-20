@@ -173,6 +173,12 @@ func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		// The error of the client quotes the whole address. The cause goes to the log, which names
+		// the host only.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return response{}, fmt.Errorf("%w: %w", ErrFetch, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // A read only body: there is nothing to flush.

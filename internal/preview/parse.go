@@ -16,7 +16,7 @@ import (
 const (
 	maxTitleRunes = 200
 	maxShopRunes  = 200
-	// maxJSONLDBytes bounds one structured data block. A shop that puts its catalogue into one
+	// maxJSONLDBytes bounds one structured data block. A shop that puts its catalog into one
 	// block is not worth the memory.
 	maxJSONLDBytes = 256 << 10
 )
