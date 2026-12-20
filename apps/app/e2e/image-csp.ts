@@ -39,10 +39,36 @@ const list = {
   share_token: null,
   reserve_open: true,
   archived: false,
-  wish_count: 0,
+  wish_count: 1,
   created_at: '2026-12-17T08:00:00Z',
   updated_at: '2026-12-17T08:00:00Z',
 }
+
+// A wish with a picture: the app shows it with an <img> from the origin of the API, which the policy
+// of the image must allow (img-src).
+const wish = {
+  id: id(20),
+  list_id: list.id,
+  title: 'Headphones',
+  description: '',
+  url: '',
+  shop: '',
+  price_cents: null,
+  currency: 'EUR',
+  priority: 1,
+  quantity: 1,
+  position: 0,
+  archived: false,
+  has_picture: true,
+  created_at: '2026-12-17T08:00:00Z',
+  updated_at: '2026-12-17T08:00:00Z',
+}
+
+// A PNG of one pixel.
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+)
 
 async function signedIn(page: Page, apiOrigin: string) {
   const origin = new URL(appUrl!).origin
@@ -67,7 +93,17 @@ async function signedIn(page: Page, apiOrigin: string) {
     const answer = (body: unknown, status = 200) => route.fulfill({ ...json(body, status), headers })
     if (path === '/api/me') return answer({ id: id(1), email: 'ada@example.com' })
     if (path === '/api/lists') return answer({ items: [list] })
-    if (path === `/api/lists/${list.id}` && request.method() === 'GET') return answer({ list, wishes: [] })
+    if (path === `/api/lists/${list.id}` && request.method() === 'GET') {
+      return answer({ list, wishes: [wish] })
+    }
+    if (path === `/api/wishes/${wish.id}/picture`) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: png,
+        headers: { ...headers, 'cache-control': 'private, no-cache' },
+      })
+    }
     if (path === `/api/lists/${list.id}` && request.method() === 'DELETE') {
       return route.fulfill({ status: 204, headers })
     }
@@ -94,6 +130,22 @@ async function signedIn(page: Page, apiOrigin: string) {
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ timeout: 5000 })
     await page.keyboard.press('Escape')
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ state: 'hidden', timeout: 5000 })
+  })
+  // A picture from the API origin: the policy of the image has to allow the <img>. A violation is
+  // reported by the listener above, and the check needs the browser to decode the image as well.
+  await check('the picture of a wish', async () => {
+    await page.getByRole('link', { name: 'Birthday' }).click()
+    const picture = page.getByRole('img', { name: 'Picture of the wish Headphones' })
+    await picture.waitFor({ timeout: 10_000 })
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('img[alt="Picture of the wish Headphones"]')
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0
+      },
+      undefined,
+      { timeout: 10_000 },
+    )
+    await page.goBack()
   })
   // A dialog, and a toast from the answer of the API.
   await check('the dialog and the toast', async () => {

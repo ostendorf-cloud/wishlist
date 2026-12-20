@@ -22,7 +22,7 @@ SELECT $1, l.id, $2, $3, $4, $5, $6, $7, $8, $9,
 FROM lists l
 WHERE l.id = $11 AND l.owner_id = $12
 RETURNING id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position,
-          archived, created_at, updated_at
+          archived, created_at, updated_at, image_key
 `
 
 type CreateWishParams struct {
@@ -73,14 +73,16 @@ func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (Wish, e
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImageKey,
 	)
 	return i, err
 }
 
-const deleteWish = `-- name: DeleteWish :execrows
+const deleteWish = `-- name: DeleteWish :one
 DELETE FROM wishes w
 USING lists l
 WHERE w.id = $1 AND l.id = w.list_id AND l.owner_id = $2
+RETURNING w.image_key
 `
 
 type DeleteWishParams struct {
@@ -88,17 +90,17 @@ type DeleteWishParams struct {
 	OwnerID uuid.UUID
 }
 
-func (q *Queries) DeleteWish(ctx context.Context, arg DeleteWishParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteWish, arg.ID, arg.OwnerID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// Returns the object key of the picture, so the caller can delete the object after the commit.
+func (q *Queries) DeleteWish(ctx context.Context, arg DeleteWishParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteWish, arg.ID, arg.OwnerID)
+	var image_key string
+	err := row.Scan(&image_key)
+	return image_key, err
 }
 
 const getWish = `-- name: GetWish :one
 SELECT w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-       w.quantity, w.position, w.archived, w.created_at, w.updated_at
+       w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
 FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.id = $1 AND l.owner_id = $2
@@ -127,13 +129,67 @@ func (q *Queries) GetWish(ctx context.Context, arg GetWishParams) (Wish, error) 
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImageKey,
 	)
 	return i, err
 }
 
+const getWishImageKey = `-- name: GetWishImageKey :one
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE w.id = $1 AND l.owner_id = $2
+`
+
+type GetWishImageKeyParams struct {
+	ID      uuid.UUID
+	OwnerID uuid.UUID
+}
+
+// The access check of the picture of the owner: the key, or no row.
+func (q *Queries) GetWishImageKey(ctx context.Context, arg GetWishImageKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, getWishImageKey, arg.ID, arg.OwnerID)
+	var image_key string
+	err := row.Scan(&image_key)
+	return image_key, err
+}
+
+const listImageKeysOfList = `-- name: ListImageKeysOfList :many
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE w.list_id = $1 AND l.owner_id = $2 AND w.image_key <> ''
+`
+
+type ListImageKeysOfListParams struct {
+	ListID  uuid.UUID
+	OwnerID uuid.UUID
+}
+
+// The object keys of the pictures on one list of the owner, read before the list is deleted.
+func (q *Queries) ListImageKeysOfList(ctx context.Context, arg ListImageKeysOfListParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listImageKeysOfList, arg.ListID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var image_key string
+		if err := rows.Scan(&image_key); err != nil {
+			return nil, err
+		}
+		items = append(items, image_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWishes = `-- name: ListWishes :many
 SELECT w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-       w.quantity, w.position, w.archived, w.created_at, w.updated_at
+       w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
 FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.list_id = $1 AND l.owner_id = $2
@@ -171,6 +227,7 @@ func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]Wish,
 			&i.Archived,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ImageKey,
 		); err != nil {
 			return nil, err
 		}
@@ -180,6 +237,73 @@ func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]Wish,
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockWishImageKey = `-- name: LockWishImageKey :one
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE w.id = $1 AND l.owner_id = $2
+FOR UPDATE OF w
+`
+
+type LockWishImageKeyParams struct {
+	ID      uuid.UUID
+	OwnerID uuid.UUID
+}
+
+// Locks the wish row of the owner, so two uploads for one wish run one after the other and each
+// sees the key of the other.
+func (q *Queries) LockWishImageKey(ctx context.Context, arg LockWishImageKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockWishImageKey, arg.ID, arg.OwnerID)
+	var image_key string
+	err := row.Scan(&image_key)
+	return image_key, err
+}
+
+const setWishImageKey = `-- name: SetWishImageKey :one
+UPDATE wishes w
+SET image_key = $1,
+    updated_at = $2
+FROM lists l
+WHERE w.id = $3 AND l.id = w.list_id AND l.owner_id = $4
+RETURNING w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
+          w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
+`
+
+type SetWishImageKeyParams struct {
+	ImageKey string
+	Now      time.Time
+	ID       uuid.UUID
+	OwnerID  uuid.UUID
+}
+
+func (q *Queries) SetWishImageKey(ctx context.Context, arg SetWishImageKeyParams) (Wish, error) {
+	row := q.db.QueryRow(ctx, setWishImageKey,
+		arg.ImageKey,
+		arg.Now,
+		arg.ID,
+		arg.OwnerID,
+	)
+	var i Wish
+	err := row.Scan(
+		&i.ID,
+		&i.ListID,
+		&i.Title,
+		&i.Description,
+		&i.Url,
+		&i.Shop,
+		&i.PriceCents,
+		&i.Currency,
+		&i.Priority,
+		&i.Quantity,
+		&i.Position,
+		&i.Archived,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageKey,
+	)
+	return i, err
 }
 
 const updateWish = `-- name: UpdateWish :one
@@ -197,7 +321,7 @@ SET title = $1,
 FROM lists l
 WHERE w.id = $11 AND l.id = w.list_id AND l.owner_id = $12
 RETURNING w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-          w.quantity, w.position, w.archived, w.created_at, w.updated_at
+          w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
 `
 
 type UpdateWishParams struct {
@@ -246,6 +370,7 @@ func (q *Queries) UpdateWish(ctx context.Context, arg UpdateWishParams) (Wish, e
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImageKey,
 	)
 	return i, err
 }

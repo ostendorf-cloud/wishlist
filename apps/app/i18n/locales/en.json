@@ -52,6 +52,7 @@
       "payload_too_large": "That request was too large.",
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "internal": "Something went wrong on the server. Please try again.",
+      "pictures_off": "Pictures are turned off on this server.",
       "unknown": "Something went wrong. Please try again."
     },
     "field": {
@@ -60,6 +61,7 @@
       "too_long": "This text is too long.",
       "too_short": "This text is too short.",
       "out_of_range": "This number is out of range.",
+      "unsupported_type": "Use a JPEG, PNG, GIF or WebP picture.",
       "unknown": "This value is not valid."
     },
     "network": "The server could not be reached. Check your connection and try again.",
@@ -140,7 +142,8 @@
     "deleteTitle": "Delete this wish?",
     "deleteText": "The wish is removed for good.",
     "deleted": "Wish deleted",
-    "forWish": "{action}: {title}"
+    "forWish": "{action}: {title}",
+    "pictureAlt": "Picture of the wish {title}"
   },
   "wishForm": {
     "newTitle": "New wish",
@@ -149,7 +152,13 @@
     "saved": "Wish saved",
     "priorityIdea": "An idea",
     "priorityNormal": "Normal",
-    "priorityMost": "Most wanted"
+    "priorityMost": "Most wanted",
+    "pictureRemove": "Remove the picture",
+    "pictureRemoved": "The picture will be removed when you save.",
+    "pictureKeep": "Keep the picture",
+    "pictureFailed": "The wish was saved, but its picture was not: {reason}",
+    "pictureTooBig": "This picture is larger than 5 MB.",
+    "pictureWrongType": "Use a JPEG, PNG, GIF or WebP picture."
   },
   "fields": {
     "email": "Email address",
@@ -170,7 +179,9 @@
     "currency": "Currency",
     "currencyHint": "Three letters, for example EUR",
     "priority": "Priority",
-    "quantity": "How many"
+    "quantity": "How many",
+    "picture": "Picture",
+    "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it."
   },
   "guest": {
     "notFoundTitle": "This list is not available",

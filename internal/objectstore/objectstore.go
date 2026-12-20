@@ -304,7 +304,7 @@ func isAlnum(r rune) bool {
 	return 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9'
 }
 
-// checkKey is the last line of defence. The caller builds keys from random
+// checkKey is the last line of defense. The caller builds keys from random
 // bytes, never from anything a person sent, but a key that leaves the bucket
 // prefix or smuggles a control character into the request line must never
 // reach the gateway.

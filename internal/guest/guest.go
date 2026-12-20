@@ -10,6 +10,7 @@ package guest
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/problem"
 	"github.com/ostendorf-cloud/wishlist/internal/reqctx"
 	"github.com/ostendorf-cloud/wishlist/internal/token"
@@ -38,6 +40,10 @@ type Options struct {
 	DB      *pgxpool.Pool
 	Cookies auth.Cookies
 	Metrics *metrics.Domain
+	// Pictures is the object store of the wish pictures. Nil turns pictures off.
+	Pictures picture.Store
+	// Logger receives what an operation cannot report to the caller. It discards when nil.
+	Logger *slog.Logger
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -48,7 +54,10 @@ type Service struct {
 	q       *sqlcgen.Queries
 	cookies auth.Cookies
 	metrics *metrics.Domain
-	now     func() time.Time
+	// pictures is nil while pictures are off.
+	pictures picture.Store
+	logger   *slog.Logger
+	now      func() time.Time
 }
 
 // New returns a Service.
@@ -57,7 +66,14 @@ func New(opts Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics, now: now}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &Service{
+		pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics,
+		pictures: opts.Pictures, logger: logger, now: now,
+	}
 }
 
 // identity returns the hash of the key of the guest. When the request has no valid key and mint is
@@ -96,17 +112,19 @@ type wishRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageKey     string
 	Taken        int32
 	MineQuantity int32
 	MineState    string
 	MineName     string
 }
 
-func toSharedWish(r wishRow) gen.SharedWish {
+// toSharedWish turns a row into the API type. HasPicture comes from the wish alone.
+func (s *Service) toSharedWish(r wishRow) gen.SharedWish {
 	w := gen.SharedWish{
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
 		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
-		Available: max(int(r.Quantity)-int(r.Taken), 0),
+		Available: max(int(r.Quantity)-int(r.Taken), 0), HasPicture: r.ImageKey != "" && s.pictures != nil,
 	}
 	if r.MineQuantity > 0 {
 		w.Mine = &gen.SharedMine{Quantity: int(r.MineQuantity), State: gen.ReservationState(r.MineState), Name: r.MineName}
@@ -135,7 +153,7 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	}
 	wishes := make([]gen.SharedWish, 0, len(rows))
 	for _, r := range rows {
-		wishes = append(wishes, toSharedWish(wishRow(r)))
+		wishes = append(wishes, s.toSharedWish(wishRow(r)))
 	}
 	out := gen.SharedList{
 		Title: list.Title, Occasion: list.Occasion, Greeting: list.Greeting, ReserveOpen: list.ReserveOpen, Wishes: wishes,
@@ -239,7 +257,7 @@ func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID,
 	if err != nil {
 		return gen.SharedWish{}, internal("get shared wish", err)
 	}
-	return toSharedWish(wishRow(row)), nil
+	return s.toSharedWish(wishRow(row)), nil
 }
 
 func validate(body *gen.ReserveWishJSONRequestBody) (quantity int, state, name string, err error) {

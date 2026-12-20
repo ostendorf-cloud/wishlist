@@ -65,6 +65,7 @@ async function giveBack(wishId: string) {
           <li v-for="wish in data.wishes" :key="wish.id">
             <SharedWishItem
               :wish="wish"
+              :token="token"
               :open="data.reserve_open"
               :busy="busy"
               @reserve="(quantity, name) => take(wish.id, quantity, name)"

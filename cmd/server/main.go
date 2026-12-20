@@ -18,6 +18,8 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/dbwait"
 	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 )
 
 // Set by the linker: -X main.version=... -X main.revision=...
@@ -109,10 +111,18 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	}
 	defer pool.Close()
 
+	pictures, err := newPictureStore(cfg.ObjectStore)
+	if err != nil {
+		return err
+	}
+	if pictures == nil {
+		logger.Info("pictures are off: no object store is configured")
+	}
+
 	lifecycle := httpserver.NewLifecycle()
 	metrics := httpserver.NewMetrics()
 	server, err := app.New(app.Options{
-		Config: cfg, Pool: pool, Logger: logger, Metrics: metrics, Lifecycle: lifecycle,
+		Config: cfg, Pool: pool, Logger: logger, Metrics: metrics, Lifecycle: lifecycle, Pictures: pictures,
 	})
 	if err != nil {
 		return err
@@ -145,4 +155,20 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return fmt.Errorf("run servers: %w", err)
 	}
 	return nil
+}
+
+// newPictureStore builds the client of the object store. It returns nil without an error when the
+// settings turn pictures off. The nil is a nil interface, which the services check.
+func newPictureStore(cfg config.ObjectStore) (picture.Store, error) {
+	if !cfg.Enabled() {
+		return nil, nil //nolint:nilnil // Nil store means pictures are off.
+	}
+	client, err := objectstore.New(objectstore.Config{
+		Endpoint: cfg.Endpoint, Region: cfg.Region, Bucket: cfg.Bucket,
+		AccessKey: cfg.AccessKey.Reveal(), SecretKey: cfg.SecretKey.Reveal(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("object store: %w", err)
+	}
+	return client, nil
 }

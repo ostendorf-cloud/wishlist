@@ -52,6 +52,7 @@
       "payload_too_large": "Diese Anfrage war zu groß.",
       "rate_limited": "Zu viele Versuche. Warte einen Moment und versuche es noch einmal.",
       "internal": "Auf dem Server ist etwas schiefgegangen. Bitte versuche es noch einmal.",
+      "pictures_off": "Bilder sind auf diesem Server ausgeschaltet.",
       "unknown": "Etwas ist schiefgegangen. Bitte versuche es noch einmal."
     },
     "field": {
@@ -60,6 +61,7 @@
       "too_long": "Dieser Text ist zu lang.",
       "too_short": "Dieser Text ist zu kurz.",
       "out_of_range": "Diese Zahl liegt außerhalb des erlaubten Bereichs.",
+      "unsupported_type": "Nimm ein Bild als JPEG, PNG, GIF oder WebP.",
       "unknown": "Dieser Wert ist nicht gültig."
     },
     "network": "Der Server war nicht erreichbar. Prüfe deine Verbindung und versuche es noch einmal.",
@@ -140,7 +142,8 @@
     "deleteTitle": "Diesen Wunsch löschen?",
     "deleteText": "Der Wunsch wird endgültig entfernt.",
     "deleted": "Wunsch gelöscht",
-    "forWish": "{action}: {title}"
+    "forWish": "{action}: {title}",
+    "pictureAlt": "Bild zum Wunsch {title}"
   },
   "wishForm": {
     "newTitle": "Neuer Wunsch",
@@ -149,7 +152,13 @@
     "saved": "Wunsch gespeichert",
     "priorityIdea": "Eine Idee",
     "priorityNormal": "Normal",
-    "priorityMost": "Ganz oben"
+    "priorityMost": "Ganz oben",
+    "pictureRemove": "Bild entfernen",
+    "pictureRemoved": "Das Bild wird beim Speichern entfernt.",
+    "pictureKeep": "Bild behalten",
+    "pictureFailed": "Der Wunsch wurde gespeichert, sein Bild aber nicht: {reason}",
+    "pictureTooBig": "Dieses Bild ist größer als 5 MB.",
+    "pictureWrongType": "Nimm ein Bild als JPEG, PNG, GIF oder WebP."
   },
   "fields": {
     "email": "E-Mail-Adresse",
@@ -170,7 +179,9 @@
     "currency": "Währung",
     "currencyHint": "Drei Buchstaben, zum Beispiel EUR",
     "priority": "Wichtigkeit",
-    "quantity": "Wie viele"
+    "quantity": "Wie viele",
+    "picture": "Bild",
+    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es."
   },
   "guest": {
     "notFoundTitle": "Diese Liste ist nicht verfügbar",

@@ -91,7 +91,32 @@ export function useWishMutations() {
     },
     onSettled: refresh,
   })
-  return { create, update, remove }
+  // The picture is the raw file as the body. The server decides the type from the bytes, so the type of
+  // the request is only a label.
+  const setPicture = useMutation({
+    mutation: async (vars: { id: string; file: File }) => {
+      const { data } = await $api.PUT('/wishes/{wish_id}/picture', {
+        params: { path: { wish_id: vars.id } },
+        body: vars.file as unknown as string,
+        bodySerializer: (body) => body as unknown as BodyInit,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+    onSettled: refresh,
+  })
+  const removePicture = useMutation({
+    mutation: async (id: string) => {
+      const { data } = await $api.DELETE('/wishes/{wish_id}/picture', {
+        params: { path: { wish_id: id } },
+      })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+    onSettled: refresh,
+  })
+  return { create, update, remove, setPicture, removePicture }
 }
 
 export function useGuestMutations(token: () => string) {

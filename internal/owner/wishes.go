@@ -34,13 +34,17 @@ type wishRow struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// ImageKey is the object key of the picture. It never leaves the server: the API sends HasPicture.
+	ImageKey string
 }
 
-func toWish(r wishRow) gen.Wish {
+// toWish turns a row into the API type. A wish has a picture only while the object store is on.
+func (s *Service) toWish(r wishRow) gen.Wish {
 	return gen.Wish{
 		Id: r.ID, ListId: r.ListID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop,
 		PriceCents: r.PriceCents, Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
-		Position: int(r.Position), Archived: r.Archived, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		Position: int(r.Position), Archived: r.Archived, HasPicture: r.ImageKey != "" && s.pictures != nil,
+		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
 
@@ -117,7 +121,7 @@ func (s *Service) CreateWish(ctx context.Context, req gen.CreateWishRequestObjec
 		return nil, internal("create wish", err)
 	}
 	s.metrics.WishesCreated.Inc()
-	return gen.CreateWish201JSONResponse(toWish(wishRow(row))), nil
+	return gen.CreateWish201JSONResponse(s.toWish(wishRow(row))), nil
 }
 
 // GetWish returns one wish.
@@ -133,7 +137,7 @@ func (s *Service) GetWish(ctx context.Context, req gen.GetWishRequestObject) (ge
 	if err != nil {
 		return nil, internal("get wish", err)
 	}
-	return gen.GetWish200JSONResponse(toWish(wishRow(row))), nil
+	return gen.GetWish200JSONResponse(s.toWish(wishRow(row))), nil
 }
 
 // UpdateWish changes the fields of a wish that the body names.
@@ -204,21 +208,22 @@ func (s *Service) UpdateWish(ctx context.Context, req gen.UpdateWishRequestObjec
 	if err != nil {
 		return nil, internal("update wish", err)
 	}
-	return gen.UpdateWish200JSONResponse(toWish(wishRow(row))), nil
+	return gen.UpdateWish200JSONResponse(s.toWish(wishRow(row))), nil
 }
 
-// DeleteWish deletes a wish.
+// DeleteWish deletes a wish and, after the commit, its picture.
 func (s *Service) DeleteWish(ctx context.Context, req gen.DeleteWishRequestObject) (gen.DeleteWishResponseObject, error) {
 	owner, err := ownerID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, err := s.q.DeleteWish(ctx, sqlcgen.DeleteWishParams{ID: req.WishId, OwnerID: owner})
+	key, err := s.q.DeleteWish(ctx, sqlcgen.DeleteWishParams{ID: req.WishId, OwnerID: owner})
+	if db.IsNoRows(err) {
+		return nil, problem.ErrNotFound
+	}
 	if err != nil {
 		return nil, internal("delete wish", err)
 	}
-	if n == 0 {
-		return nil, problem.ErrNotFound
-	}
+	s.deleteObjects(ctx, key)
 	return gen.DeleteWish204Response{}, nil
 }

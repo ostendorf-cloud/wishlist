@@ -23,6 +23,7 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   not_available: true,
   payload_too_large: true,
   rate_limited: true,
+  pictures_off: true,
   internal: true,
 })
 
@@ -32,4 +33,5 @@ export const fieldErrorCodes = listOf<Schemas['FieldErrorCode']>({
   too_long: true,
   too_short: true,
   out_of_range: true,
+  unsupported_type: true,
 })

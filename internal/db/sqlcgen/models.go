@@ -69,4 +69,5 @@ type Wish struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	ImageKey    string
 }

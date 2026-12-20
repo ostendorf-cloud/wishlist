@@ -84,6 +84,7 @@ func (q *Queries) GetSharedList(ctx context.Context, shareToken *string) (GetSha
 
 const getSharedWish = `-- name: GetSharedWish :one
 SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+       w.image_key,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = $1), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = $1), '')::text AS mine_state,
@@ -111,6 +112,7 @@ type GetSharedWishRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageKey     string
 	Taken        int32
 	MineQuantity int32
 	MineState    string
@@ -130,12 +132,34 @@ func (q *Queries) GetSharedWish(ctx context.Context, arg GetSharedWishParams) (G
 		&i.Currency,
 		&i.Priority,
 		&i.Quantity,
+		&i.ImageKey,
 		&i.Taken,
 		&i.MineQuantity,
 		&i.MineState,
 		&i.MineName,
 	)
 	return i, err
+}
+
+const getSharedWishImageKey = `-- name: GetSharedWishImageKey :one
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE w.id = $1 AND l.share_token = $2 AND NOT l.archived AND NOT w.archived
+`
+
+type GetSharedWishImageKeyParams struct {
+	WishID     uuid.UUID
+	ShareToken *string
+}
+
+// The access check of the picture of a guest. It reads the wish and the list and nothing else: a
+// reserved wish and a free wish must give the same answer.
+func (q *Queries) GetSharedWishImageKey(ctx context.Context, arg GetSharedWishImageKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, getSharedWishImageKey, arg.WishID, arg.ShareToken)
+	var image_key string
+	err := row.Scan(&image_key)
+	return image_key, err
 }
 
 const hasReservation = `-- name: HasReservation :one
@@ -158,6 +182,7 @@ func (q *Queries) HasReservation(ctx context.Context, arg HasReservationParams) 
 
 const listSharedWishes = `-- name: ListSharedWishes :many
 SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+       w.image_key,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = $1), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = $1), '')::text AS mine_state,
@@ -186,6 +211,7 @@ type ListSharedWishesRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageKey     string
 	Taken        int32
 	MineQuantity int32
 	MineState    string
@@ -211,6 +237,7 @@ func (q *Queries) ListSharedWishes(ctx context.Context, arg ListSharedWishesPara
 			&i.Currency,
 			&i.Priority,
 			&i.Quantity,
+			&i.ImageKey,
 			&i.Taken,
 			&i.MineQuantity,
 			&i.MineState,

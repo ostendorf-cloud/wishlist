@@ -8,6 +8,7 @@ const props = defineProps<{ wish: Schemas['Wish']; busy: boolean }>()
 const emit = defineEmits<{ archive: []; unarchive: []; remove: [] }>()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
+const { $settings } = useNuxtApp()
 
 const price = computed(() =>
   props.wish.price_cents === null
@@ -19,6 +20,9 @@ const priorityLabel = computed(() => {
   if (props.wish.priority === 0) return t('wish.idea')
   return null
 })
+const pictureSrc = computed(() =>
+  props.wish.has_picture ? ownerPictureUrl($settings.api_url, props.wish.id, props.wish.updated_at) : null,
+)
 const confirmOpen = ref(false)
 const label = (action: string) => t('wish.forWish', { action, title: props.wish.title })
 </script>
@@ -32,6 +36,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
       }}</UiCardDescription>
     </UiCardHeader>
     <UiCardContent class="flex flex-col gap-3">
+      <WishPicture v-if="pictureSrc" :src="pictureSrc" :title="wish.title" />
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <span v-if="price" class="font-medium">{{ price }}</span>
         <span v-if="wish.shop" class="text-muted-foreground">{{ wish.shop }}</span>

@@ -23,6 +23,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.NotAvailable:     http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.PicturesOff:      http.StatusServiceUnavailable,
 	gen.Internal:         http.StatusInternalServerError,
 }
 
@@ -79,6 +80,7 @@ var (
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+	ErrPicturesOff      = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
 )
 
 // Invalid builds a validation error that names fields.

@@ -349,7 +349,7 @@ func TestClient_GetRefusesAnObjectOverTheLimit(t *testing.T) {
 	}
 }
 
-func TestClient_CancelledContext(t *testing.T) {
+func TestClient_CanceledContext(t *testing.T) {
 	t.Parallel()
 	_, c := newGateway(t)
 	ctx, cancel := context.WithCancel(context.Background())

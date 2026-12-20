@@ -10,6 +10,7 @@ package owner
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/problem"
 	"github.com/ostendorf-cloud/wishlist/internal/token"
 )
@@ -41,15 +43,23 @@ const (
 type Options struct {
 	DB      *pgxpool.Pool
 	Metrics *metrics.Domain
+	// Pictures is the object store of the wish pictures. Nil turns pictures off.
+	Pictures picture.Store
+	// Logger receives what an operation cannot report to the caller, such as a failed delete of an
+	// object. It discards when nil.
+	Logger *slog.Logger
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
 
 // Service implements the owner operations of the API.
 type Service struct {
-	q       *sqlcgen.Queries
-	metrics *metrics.Domain
-	now     func() time.Time
+	pool     *pgxpool.Pool
+	q        *sqlcgen.Queries
+	metrics  *metrics.Domain
+	pictures picture.Store
+	logger   *slog.Logger
+	now      func() time.Time
 }
 
 // New returns a Service.
@@ -58,7 +68,13 @@ func New(opts Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{q: sqlcgen.New(opts.DB), metrics: opts.Metrics, now: now}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	return &Service{
+		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, logger: logger, now: now,
+	}
 }
 
 // ownerID is the owner of the session. The edge refuses a request without one before a handler runs.
@@ -193,7 +209,7 @@ func (s *Service) GetList(ctx context.Context, req gen.GetListRequestObject) (ge
 	wishes := make([]gen.Wish, 0, len(rows))
 	active := 0
 	for _, w := range rows {
-		wishes = append(wishes, toWish(wishRow(w)))
+		wishes = append(wishes, s.toWish(wishRow(w)))
 		if !w.Archived {
 			active++
 		}
@@ -260,19 +276,34 @@ func (s *Service) UpdateList(ctx context.Context, req gen.UpdateListRequestObjec
 	return gen.UpdateList200JSONResponse(toList(listRow(row), 0)), nil
 }
 
-// DeleteList deletes a list with its wishes.
+// DeleteList deletes a list with its wishes and, after the commit, their pictures.
 func (s *Service) DeleteList(ctx context.Context, req gen.DeleteListRequestObject) (gen.DeleteListResponseObject, error) {
 	owner, err := ownerID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	n, err := s.q.DeleteList(ctx, sqlcgen.DeleteListParams{ID: req.ListId, OwnerID: owner})
+	var keys []string
+	var n int64
+	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		// The keys are read first: the delete cascades to the wishes and takes them along.
+		var err error
+		keys, err = q.ListImageKeysOfList(ctx, sqlcgen.ListImageKeysOfListParams{ListID: req.ListId, OwnerID: owner})
+		if err != nil {
+			return internal("list the pictures of the list", err)
+		}
+		n, err = q.DeleteList(ctx, sqlcgen.DeleteListParams{ID: req.ListId, OwnerID: owner})
+		if err != nil {
+			return internal("delete list", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, internal("delete list", err)
+		return nil, err
 	}
 	if n == 0 {
 		return nil, problem.ErrNotFound
 	}
+	s.deleteObjects(ctx, keys...)
 	return gen.DeleteList204Response{}, nil
 }
 
