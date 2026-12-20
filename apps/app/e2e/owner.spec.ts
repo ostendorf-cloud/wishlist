@@ -89,6 +89,13 @@ test.describe('fill from a link', () => {
     await page.getByRole('button', { name: 'Fill from link' }).click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toBeVisible()
+    // Canceling leaves the fields and the picture as they were.
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('My own title')
+    await expect(page.locator('form img')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Replace' }).click()
     await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Espresso machine')
     await expect(page.getByLabel('Shop')).toHaveValue('Example Shop')

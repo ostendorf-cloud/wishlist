@@ -41,9 +41,10 @@ const link = ref('')
 const linkFailure = ref<Failure | null>(null)
 const linkDone = ref(false)
 const confirmOpen = ref(false)
-let pending: Partial<FillFields> | null = null
+let pending: { fields: Partial<FillFields>; image: string | null } | null = null
 
-function apply(fields: Partial<FillFields>) {
+function apply(fields: Partial<FillFields>, image: string | null) {
+  imageId.value = image
   title.value = fields.title ?? title.value
   shop.value = fields.shop ?? shop.value
   url.value = fields.url ?? url.value
@@ -59,7 +60,6 @@ async function fillFromLink() {
   linkDone.value = false
   try {
     const preview = await readLink(link.value.trim())
-    imageId.value = preview.image_id
     const fields = previewFields(preview)
     const current = {
       title: title.value,
@@ -69,17 +69,17 @@ async function fillFromLink() {
       currency: currency.value,
     }
     if (replacesInput(current, fields)) {
-      pending = fields
+      pending = { fields, image: preview.image_id }
       confirmOpen.value = true
     } else {
-      apply(fields)
+      apply(fields, preview.image_id)
     }
   } catch (error) {
     linkFailure.value = describeFailure(error)
   }
 }
 function confirmReplace() {
-  if (pending) apply(pending)
+  if (pending) apply(pending.fields, pending.image)
   pending = null
 }
 

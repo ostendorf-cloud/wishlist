@@ -513,3 +513,17 @@ func TestStaleImagesAreDeletedOnThePreviewAfter(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewOfARefusedRedirectIsAFailedFetch(t *testing.T) {
+	t.Parallel()
+	// A valid link whose page redirects somewhere the client refuses is a failed fetch, not a bad
+	// link. The error has the shape that the client gives for it: ErrFetch and no ErrInvalidURL.
+	f := &fakePreviewer{err: fmt.Errorf("%w: redirect refused: %v", preview.ErrFetch, preview.CheckURL("http://example.com:8080/"))} //nolint:errorlint // The cause is quoted, as the client does.
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+	res := c.preview("https://shop.example/redirect")
+	if res.Status != http.StatusUnprocessableEntity || res.code(t) != gen.PreviewFailed {
+		t.Errorf("a refused redirect = %d %s, want 422 preview_failed", res.Status, res.Body)
+	}
+}

@@ -176,8 +176,8 @@ func TestFetchRedirects(t *testing.T) {
 			if tt.ok != (err == nil) {
 				t.Errorf("err = %v, want ok %v", err, tt.ok)
 			}
-			if !tt.ok && !errors.Is(err, ErrFetch) {
-				t.Errorf("err = %v, want ErrFetch", err)
+			if !tt.ok && (!errors.Is(err, ErrFetch) || errors.Is(err, ErrInvalidURL)) {
+				t.Errorf("err = %v, want ErrFetch and not ErrInvalidURL", err)
 			}
 		})
 	}

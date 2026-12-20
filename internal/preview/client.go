@@ -104,8 +104,12 @@ func New(o Options) *Client {
 			if len(via) > maxRedirects {
 				return fmt.Errorf("more than %d redirects", maxRedirects)
 			}
-			_, err := c.checkURL(req.URL.String())
-			return err
+			// The owner's link was valid and the fetch failed, so the cause must not match
+			// ErrInvalidURL: it is quoted as text.
+			if _, err := c.checkURL(req.URL.String()); err != nil {
+				return fmt.Errorf("redirect refused: %v", err) //nolint:errorlint // The cause is not wrapped on purpose.
+			}
+			return nil
 		},
 	}
 	return c
