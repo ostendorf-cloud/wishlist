@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package blindness_test
+
+import (
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/wishlist/internal/blindness"
+)
+
+// root is the repository.
+var root = os.DirFS("../..")
+
+func report(t *testing.T, vs []blindness.Violation) {
+	t.Helper()
+	for _, v := range vs {
+		t.Errorf("%s", v)
+	}
+}
+
+// Guard 1: only the guest queries name the table of what guests took.
+func TestOnlyTheGuestQueriesNameTheTable(t *testing.T) {
+	t.Parallel()
+
+	vs, err := blindness.QueryFiles(root, "internal/db/queries", blindness.GuestQueryFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, vs)
+
+	// The Go files that talk to the database: the owner, the sign-in and the database package. The
+	// generated code of the guest queries is the one place that carries the table in a string.
+	for _, dir := range []string{"internal/owner", "internal/auth", "internal/db"} {
+		vs, err := blindness.GoStrings(root, dir, "sqlcgen/guest.sql.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		report(t, vs)
+	}
+
+	// The guard still looks: the guest queries do name the table.
+	vs, err = blindness.QueryFiles(root, "internal/db/queries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) == 0 {
+		t.Error("the guard found no query that names the table")
+	}
+	for _, v := range vs {
+		if !strings.HasSuffix(v.File, "/guest.sql") {
+			t.Errorf("without the exemption the guard found %s, want guest.sql alone", v)
+		}
+	}
+	vs, err = blindness.GoStrings(root, "internal/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) == 0 {
+		t.Error("the guard found no string with the table in the generated guest queries")
+	}
+}
+
+// Guard 3: the owner side neither imports package guest nor calls a guest query.
+func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
+	t.Parallel()
+	names, err := blindness.GuestNames(root, "internal/db/sqlcgen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation"} {
+		if !names[want] {
+			t.Errorf("the guest names miss %s: %v", want, names)
+		}
+	}
+	for _, dir := range []string{"internal/owner", "internal/auth"} {
+		vs, err := blindness.Imports(root, dir, names)
+		if err != nil {
+			t.Fatal(err)
+		}
+		report(t, vs)
+	}
+}
+
+// Guard 2: no response of an owner operation can reach a reservation. An owner operation is every
+// operation that is not tagged guest, so a new operation is guarded until it says it is a guest one.
+func TestNoOwnerResponseReachesAReservation(t *testing.T) {
+	t.Parallel()
+	owner := ownerOperations(t)
+	if len(owner) < 10 {
+		t.Fatalf("only %d owner operations: %v", len(owner), owner)
+	}
+	vs, err := blindness.ResponseTypes(root, "internal/api/gen/api.gen.go", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, vs)
+
+	// The guard still looks: the guest operations do reach a reservation.
+	vs, err = blindness.ResponseTypes(root, "internal/api/gen/api.gen.go", []string{"GetSharedList", "ReserveWish", "ReleaseWish"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) < 3 {
+		t.Errorf("the guard found %d reachable names in the guest responses, want at least 3: %v", len(vs), vs)
+	}
+}
+
+// ownerOperations lists the operations of the contract that are not guest operations. Every
+// operation of the server interface must be in the contract with exactly one of the tags auth, owner
+// and guest, so none escapes the guard by having no tag.
+func ownerOperations(t *testing.T) []string {
+	t.Helper()
+	spec, err := gen.GetSpec()
+	if err != nil {
+		t.Fatalf("GetSwagger: %v", err)
+	}
+	tags := map[string]string{}
+	for _, item := range spec.Paths.Map() {
+		for _, op := range item.Operations() {
+			if len(op.Tags) != 1 || !slices.Contains([]string{"auth", "owner", "guest"}, op.Tags[0]) {
+				t.Errorf("operation %s has the tags %v, want exactly one of auth, owner, guest", op.OperationID, op.Tags)
+				continue
+			}
+			tags[blindness.UpperFirst(op.OperationID)] = op.Tags[0]
+		}
+	}
+	iface := reflect.TypeFor[gen.StrictServerInterface]()
+	var owner []string
+	for i := range iface.NumMethod() {
+		name := iface.Method(i).Name
+		tag, ok := tags[name]
+		if !ok {
+			t.Errorf("the server interface has %s, which the contract does not know", name)
+			continue
+		}
+		if tag != "guest" {
+			owner = append(owner, name)
+		}
+	}
+	return owner
+}
+
+// The guards must fail on deliberately broken code. Each fixture breaks exactly one rule.
+func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
+	t.Parallel()
+	fixtures := os.DirFS("testdata")
+
+	t.Run("a query file of the owner names the table", func(t *testing.T) {
+		t.Parallel()
+		vs, err := blindness.QueryFiles(fixtures, "queries_bad", blindness.GuestQueryFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != 1 || !strings.HasSuffix(vs[0].File, "lists.sql") {
+			t.Errorf("violations = %v, want one in lists.sql and none in guest.sql", vs)
+		}
+	})
+
+	t.Run("a Go string of the owner names the table", func(t *testing.T) {
+		t.Parallel()
+		vs, err := blindness.GoStrings(fixtures, "go_bad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != 1 {
+			t.Errorf("violations = %v, want exactly the one string, not the comment", vs)
+		}
+	})
+
+	t.Run("the owner imports package guest and calls a guest query", func(t *testing.T) {
+		t.Parallel()
+		names, err := blindness.GuestNames(fixtures, "imports_bad/sqlcgen")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names["privateHelper"] {
+			t.Error("an unexported name counts as a guest query")
+		}
+		vs, err := blindness.Imports(fixtures, "imports_bad", names)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var imports, calls int
+		for _, v := range vs {
+			switch {
+			case strings.Contains(v.Message, "imports package guest"):
+				imports++
+			case strings.Contains(v.Message, "UpsertReservation"):
+				calls++
+			}
+		}
+		if imports != 1 || calls == 0 {
+			t.Errorf("violations = %v, want the import and the call", vs)
+		}
+	})
+
+	t.Run("a response of an owner operation reaches a reservation", func(t *testing.T) {
+		t.Parallel()
+		vs, err := blindness.ResponseTypes(fixtures, "gen_bad/api.gen.go", []string{"ListThings", "ReadThing"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) == 0 || !strings.Contains(vs[0].Message, "available") {
+			t.Errorf("violations = %v, want the field two types deep", vs)
+		}
+		// The guard also fails for an operation it cannot find, instead of passing on nothing.
+		vs, err = blindness.ResponseTypes(fixtures, "gen_ok/api.gen.go", []string{"ListThings", "Missing"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != 1 || !strings.Contains(vs[0].Message, "Missing") {
+			t.Errorf("violations = %v, want only the operation that has no response", vs)
+		}
+	})
+}
