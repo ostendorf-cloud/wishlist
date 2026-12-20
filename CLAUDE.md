@@ -2,11 +2,11 @@
 
 A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists that guests can take wishes from. The rules of the checks, the commits and the skills are in the plugin `ostendorf-cloud-skills` (`.claude/settings.json`). This file holds only what is specific to this repository.
 
-## The owner never sees a reservation
+## The owner never sees a reservation or a pledge
 
-- The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the table `reservations`, and only `internal/guest` may use its queries.
+- The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the tables `reservations` and `pledges`, and only `internal/guest` may use its queries.
 - `internal/blindness` holds three guards and their broken fixtures. A change that breaks the rule fails `task check:go-test`. Do not loosen a guard to make a change pass. A new operation is an owner operation unless its tag in `api/openapi.yaml` is `guest`.
-- Guest wishes carry `available` and `mine`. Owner wishes never do.
+- Guest wishes carry `available`, `mine`, `pledges` and `pledged_cents`. Owner wishes never do.
 
 ## Layout
 
