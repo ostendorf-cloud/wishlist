@@ -52,6 +52,8 @@ Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the g
 
 `task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
 
+To change the code, run `task dev` instead. It starts PostgreSQL through Compose, the API with reload and the app with reload, and the app opens at the same address.
+
 ## ⚙️ Configuration
 
 The API reads its settings from environment variables. A value that is invalid stops the start and the log names every problem at once.
