@@ -449,7 +449,7 @@ export interface components {
             pledges: components["schemas"]["SharedPledge"][];
         };
         SharedPledge: {
-            /** @description The name the guest gave */
+            /** @description The name the guest gave, or an empty text. */
             name: string;
             /** Format: int64 */
             amount_cents: number;

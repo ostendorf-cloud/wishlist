@@ -689,9 +689,9 @@ components:
       type: object
       required: [name, amount_cents, mine]
       properties:
-        name: { type: string, description: The name the guest gave, or an empty text. }
+        name: { type: string, description: "The name the guest gave, or an empty text." }
         amount_cents: { type: integer, format: int64 }
-        mine: { type: boolean, description: Whether the viewer made this pledge. }
+        mine: { type: boolean, description: "Whether the viewer made this pledge." }
     SharedMine:
       type: object
       required: [quantity, state, name]
