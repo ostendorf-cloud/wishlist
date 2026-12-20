@@ -146,6 +146,12 @@ func (c *Client) checkURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// CheckURL reports ErrInvalidURL for a link that a preview may not fetch. It makes no connection.
+func CheckURL(raw string) error {
+	_, err := (&Client{}).checkURL(raw)
+	return err
+}
+
 // response is a body that was read within its cap.
 type response struct {
 	url         *url.URL

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package metrics holds the counters of the domain. None of them has a label: a label with a
-// list, a wish or a guest would be unbounded, and a counter per reservation would tell the owner
-// what the blind reservations hide.
+// Package metrics holds the counters of the domain. Only one has a label, and its values are a
+// fixed list: a label with a list, a wish or a guest would be unbounded, and a counter per
+// reservation would tell the owner what the blind reservations hide.
 package metrics
 
 import "github.com/prometheus/client_golang/prometheus"
@@ -14,6 +14,8 @@ type Domain struct {
 	WishesCreated   prometheus.Counter
 	ShareTokensSet  prometheus.Counter
 	WishesReserved  prometheus.Counter
+	// WishPreviews counts the previews of shop links by result: ok, invalid, failed or limited.
+	WishPreviews *prometheus.CounterVec
 }
 
 // New creates the counters and registers them on reg.
@@ -23,7 +25,15 @@ func New(reg prometheus.Registerer) *Domain {
 		reg.MustRegister(c)
 		return c
 	}
+	previews := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "wishlist_wish_previews_total", Help: "Previews of shop links by result.",
+	}, []string{"result"})
+	reg.MustRegister(previews)
+	for _, r := range []string{"ok", "invalid", "failed", "limited"} {
+		previews.WithLabelValues(r)
+	}
 	return &Domain{
+		WishPreviews:    previews,
 		AccountsCreated: counter("wishlist_accounts_created_total", "Accounts created by signup."),
 		ListsCreated:    counter("wishlist_lists_created_total", "Lists created."),
 		WishesCreated:   counter("wishlist_wishes_created_total", "Wishes created."),

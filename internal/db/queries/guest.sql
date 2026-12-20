@@ -10,7 +10,7 @@ FROM lists
 WHERE share_token = @share_token AND NOT archived;
 
 -- name: ListSharedWishes :many
-SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity, w.image_id,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = @guest_key_hash), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = @guest_key_hash), '')::text AS mine_state,
@@ -64,7 +64,7 @@ SELECT EXISTS (
 ) AS has_reservation;
 
 -- name: GetSharedWish :one
-SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity, w.image_id,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = @guest_key_hash), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = @guest_key_hash), '')::text AS mine_state,
@@ -169,3 +169,16 @@ SELECT wish_id, guest_name, amount_cents, (guest_key_hash = @guest_key_hash)::bo
 FROM pledges
 WHERE wish_id = @wish_id
 ORDER BY created_at, id;
+
+-- name: GetSharedImage :one
+-- A picture that a wish of the list with this share token shows. An archived wish and a
+-- picture that no wish of the list uses give no row.
+SELECT i.content_type, i.data
+FROM wish_images i
+WHERE i.id = @image_id
+  AND EXISTS (
+      SELECT 1
+      FROM wishes w
+      JOIN lists l ON l.id = w.list_id
+      WHERE w.image_id = i.id AND l.share_token = @share_token AND NOT l.archived AND NOT w.archived
+  );

@@ -10,6 +10,7 @@ package owner
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -41,15 +42,22 @@ const (
 type Options struct {
 	DB      *pgxpool.Pool
 	Metrics *metrics.Domain
+	// Previewer fetches the page of a shop link. Without one, a preview fails.
+	Previewer Previewer
+	// Logger receives the cause of a failed preview. It is slog.Default when nil.
+	Logger *slog.Logger
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
 
 // Service implements the owner operations of the API.
 type Service struct {
-	q       *sqlcgen.Queries
-	metrics *metrics.Domain
-	now     func() time.Time
+	q        *sqlcgen.Queries
+	metrics  *metrics.Domain
+	previews Previewer
+	limiter  *auth.Limiter
+	log      *slog.Logger
+	now      func() time.Time
 }
 
 // New returns a Service.
@@ -58,7 +66,14 @@ func New(opts Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{q: sqlcgen.New(opts.DB), metrics: opts.Metrics, now: now}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{
+		q: sqlcgen.New(opts.DB), metrics: opts.Metrics, previews: opts.Previewer,
+		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now), log: logger, now: now,
+	}
 }
 
 // ownerID is the owner of the session. The edge refuses a request without one before a handler runs.

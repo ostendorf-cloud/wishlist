@@ -149,6 +149,37 @@ func (q *Queries) GetOwnPledge(ctx context.Context, arg GetOwnPledgeParams) (int
 	return amount_cents, err
 }
 
+const getSharedImage = `-- name: GetSharedImage :one
+SELECT i.content_type, i.data
+FROM wish_images i
+WHERE i.id = $1
+  AND EXISTS (
+      SELECT 1
+      FROM wishes w
+      JOIN lists l ON l.id = w.list_id
+      WHERE w.image_id = i.id AND l.share_token = $2 AND NOT l.archived AND NOT w.archived
+  )
+`
+
+type GetSharedImageParams struct {
+	ImageID    uuid.UUID
+	ShareToken *string
+}
+
+type GetSharedImageRow struct {
+	ContentType string
+	Data        []byte
+}
+
+// A picture that a wish of the list with this share token shows. An archived wish and a
+// picture that no wish of the list uses give no row.
+func (q *Queries) GetSharedImage(ctx context.Context, arg GetSharedImageParams) (GetSharedImageRow, error) {
+	row := q.db.QueryRow(ctx, getSharedImage, arg.ImageID, arg.ShareToken)
+	var i GetSharedImageRow
+	err := row.Scan(&i.ContentType, &i.Data)
+	return i, err
+}
+
 const getSharedList = `-- name: GetSharedList :one
 
 
@@ -185,7 +216,7 @@ func (q *Queries) GetSharedList(ctx context.Context, shareToken *string) (GetSha
 }
 
 const getSharedWish = `-- name: GetSharedWish :one
-SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity, w.image_id,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = $1), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = $1), '')::text AS mine_state,
@@ -213,6 +244,7 @@ type GetSharedWishRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageID      *uuid.UUID
 	Taken        int32
 	MineQuantity int32
 	MineState    string
@@ -232,6 +264,7 @@ func (q *Queries) GetSharedWish(ctx context.Context, arg GetSharedWishParams) (G
 		&i.Currency,
 		&i.Priority,
 		&i.Quantity,
+		&i.ImageID,
 		&i.Taken,
 		&i.MineQuantity,
 		&i.MineState,
@@ -570,7 +603,7 @@ func (q *Queries) ListSharedPledges(ctx context.Context, arg ListSharedPledgesPa
 }
 
 const listSharedWishes = `-- name: ListSharedWishes :many
-SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity,
+SELECT w.id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority, w.quantity, w.image_id,
        COALESCE(sum(r.quantity), 0)::int AS taken,
        COALESCE(sum(r.quantity) FILTER (WHERE r.guest_key_hash = $1), 0)::int AS mine_quantity,
        COALESCE(max(r.state) FILTER (WHERE r.guest_key_hash = $1), '')::text AS mine_state,
@@ -599,6 +632,7 @@ type ListSharedWishesRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageID      *uuid.UUID
 	Taken        int32
 	MineQuantity int32
 	MineState    string
@@ -624,6 +658,7 @@ func (q *Queries) ListSharedWishes(ctx context.Context, arg ListSharedWishesPara
 			&i.Currency,
 			&i.Priority,
 			&i.Quantity,
+			&i.ImageID,
 			&i.Taken,
 			&i.MineQuantity,
 			&i.MineState,
