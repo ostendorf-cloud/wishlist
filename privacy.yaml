@@ -10,9 +10,12 @@ hosting:
   country: DE
 
 logs:
-  # One line per request, from the API and from the server of the app. The line names the route of the
-  # API, not the path, so a share link never appears in it. No IP address and no cookie is logged.
-  fields: [time, request_id, method, route, status, bytes, duration_ms]
+  # Two sources write one line per request. The API names the route, never the path, so a share link
+  # is not in its log: time, request_id, method, route, status, bytes, duration_ms. The server of the
+  # app (static-server) logs the path as well, so the path of a share link (/s/<token>) is in its log.
+  # Neither source logs an IP address or a cookie. The retention is not set in this repository or in
+  # the chart: 7 days is a placeholder, to be confirmed by the operator like the hosting entry.
+  fields: [time, request_id, method, route, path, status, bytes, duration_ms]
   retention_days: 7
 
 forms:

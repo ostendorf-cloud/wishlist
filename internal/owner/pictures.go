@@ -12,7 +12,6 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/problem"
-	"github.com/ostendorf-cloud/wishlist/internal/reqctx"
 )
 
 // pictureAnswer is the answer of GetWishPicture. It writes the headers of internal/picture, which the
@@ -39,13 +38,7 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 	} else if err != nil {
 		return nil, internal("get wish", err)
 	}
-	body := req.Body
-	if body == nil {
-		// The contract names application/octet-stream, and the generated code fills Body only for
-		// it. The server ignores the type the client sent, so any other type is read the same way.
-		body = reqctx.Request(ctx).Body
-	}
-	img, err := picture.Inspect(body)
+	img, err := picture.Inspect(req.Body)
 	if err != nil {
 		return nil, pictureError(err)
 	}
