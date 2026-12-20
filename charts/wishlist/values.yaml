@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name prefix.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+
+testImage:
+  # -- Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services.
+  repository: curlimages/curl
+  # -- Tag of the test image.
+  tag: "8.24.0"
+  # -- Digest of the test image. The default pins the tag. Renovate keeps all three values current.
+  digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+
+# -- The one host name of the app and the API, for example `wishlist.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required.
+host: ""
+# -- Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path.
+apiPath: "/api"
+
+legal:
+  # -- Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link.
+  imprintUrl: ""
+  # -- Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link.
+  privacyUrl: ""
+
+database:
+  # -- Name of an existing Secret that holds the PostgreSQL connection string (`WISHLIST_DATABASE_URL`). Required. The chart does not create it.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "database-url"
+
+totp:
+  # -- Name of an existing Secret that holds the key of the second factor secrets (`WISHLIST_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API reads it only. Losing or changing the key makes every enabled second factor unusable.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "totp-key"
+
+api:
+  image:
+    # -- Repository of the API image.
+    repository: "ghcr.io/ostendorf-cloud/wishlist-api"
+    # -- Tag of the API image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the API image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of API pods. The server keeps its state in PostgreSQL, but the rate limit of the sign-in counts per pod.
+  replicaCount: 1
+  # -- Log level: `debug`, `info`, `warn` or `error` (`WISHLIST_LOG_LEVEL`).
+  logLevel: "info"
+  # -- Lifetime of a session (`WISHLIST_SESSION_TTL`), for example `720h`. Empty uses the default of the server.
+  sessionTtl: ""
+  # -- Signups and logins one client may try in `authWindow` (`WISHLIST_AUTH_ATTEMPTS`). Empty uses the default of the server.
+  authAttempts: ""
+  # -- Window of `authAttempts` (`WISHLIST_AUTH_WINDOW`), for example `15m`. Empty uses the default of the server.
+  authWindow: ""
+  # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection.
+  clientIpHeader: ""
+  # -- How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server.
+  databaseWait: ""
+  # -- Seconds the server waits between failing `/readyz` and closing the listener (`WISHLIST_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
+  shutdownDrainDelay: 5
+
+  # -- Create a ServiceAccount for the API.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}`.
+  resources: {}
+  # -- More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the API pods.
+  podAnnotations: {}
+  # -- Labels of the API pods.
+  podLabels: {}
+  # -- Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it.
+  hardeningEnabled: true
+  # -- Security context of the API pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the API container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the API pods.
+  nodeSelector: {}
+  # -- Tolerations of the API pods.
+  tolerations: []
+  # -- Affinity of the API pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the API.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+app:
+  image:
+    # -- Repository of the app image.
+    repository: "ghcr.io/ostendorf-cloud/wishlist-app"
+    # -- Tag of the app image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the app image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the app image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of app pods. The app is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  # -- Create a ServiceAccount for the app.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the app container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the app pods.
+  podAnnotations: {}
+  # -- Labels of the app pods.
+  podLabels: {}
+  # -- Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the app pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the app container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the app pods.
+  nodeSelector: {}
+  # -- Tolerations of the app pods.
+  tolerations: []
+  # -- Affinity of the app pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the app.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+migrate:
+  # -- Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Times the migration Job retries before it fails.
+  backoffLimit: 2
+  # -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
+  activeDeadlineSeconds: 240
+# The migration Job uses the image, the Secret, the hardening and the scheduling of `api`.
+
+service:
+  # -- Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP.
+  type: "ClusterIP"
+
+ingress:
+  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app.
+  enabled: false
+  # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
+  className: ""
+  # -- Annotations of the Ingress.
+  annotations: {}
+  # -- TLS blocks of the Ingress, for example `[{secretName: wishlist-tls, hosts: [wishlist.example.com]}]`. Empty adds none.
+  tls: []
+
+httpRoute:
+  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. The chart does not create the Gateway.
+  enabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  parentRefs: []
+  # -- Annotations of the HTTPRoute.
+  annotations: {}
+
+# -- Create a NetworkPolicy for the API, the app and the migration. The policies of the API and the app limit ingress. The one of the migration limits egress.
+networkPolicyEnabled: true
+# -- Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source.
+networkPolicyHttpFrom: []
+# -- Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them.
+networkPolicyMetricsFrom: []
+# -- Peers the API and the migration may reach on port 5432, in the form of `NetworkPolicy` `to` entries, for example the namespace of PostgreSQL or an `ipBlock` for a database outside the cluster. The default is every pod of the cluster. DNS is always allowed.
+networkPolicyDatabaseTo:
+  - namespaceSelector: {}
+
+# -- Create a ServiceMonitor for the API and the app. It needs the CRD of the Prometheus Operator.
+serviceMonitorEnabled: false
+# -- Scrape interval.
+serviceMonitorInterval: "30s"
+# -- Extra labels of the ServiceMonitors, for example the release label the operator selects on.
+serviceMonitorLabels: {}

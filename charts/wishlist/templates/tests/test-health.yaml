@@ -1,0 +1,61 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- /*
+The test requests the app and the API through their Services with curl. The API checks the host of a request, so
+the request to it carries the host of the chart. Without a session the API answers `/api/me` with 401, which shows
+that the request got through the Service to the API and its routing. The app answers `/healthz` with 200.
+*/}}
+{{- $ctx := dict "root" . "component" "test" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  # A Service takes a moment to route to a new pod, so a failed check runs again. A real failure ends at the timeout of `helm test`.
+  restartPolicy: OnFailure
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with include "wishlist.podSecurityContext" .Values.app }}
+  securityContext:
+    {{- . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: app
+      image: {{ include "wishlist.testImage" .Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "wishlist.securityContext" .Values.app }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          curl --silent --show-error --fail --max-time 10 --output /dev/null \
+            --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            {{ printf "http://%s:3000/healthz" (include "wishlist.componentName" (dict "root" . "component" "app")) | quote }}
+    - name: api
+      image: {{ include "wishlist.testImage" .Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "wishlist.securityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          for attempt in $(seq 1 30); do
+            code=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' \
+              --header {{ printf "Host: %s" (include "wishlist.host" .) | quote }} \
+              {{ printf "http://%s:8080%s/me" (include "wishlist.componentName" (dict "root" . "component" "api")) (include "wishlist.apiPath" .) | quote }} || true)
+            if [ "$code" = "401" ]; then exit 0; fi
+            sleep 2
+          done
+          echo "the API answered $code, not 401" >&2
+          exit 1

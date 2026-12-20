@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: wishlist
+description: The wishlist API server and web app on one host. PostgreSQL is not part of the chart.
+type: application
+# The release sets version and appVersion to the release version.
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/ostendorf-cloud/wishlist
+sources:
+  - https://github.com/ostendorf-cloud/wishlist
+keywords:
+  - wishlist

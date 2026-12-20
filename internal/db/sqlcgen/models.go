@@ -54,6 +54,16 @@ type OwnerTotp struct {
 	UpdatedAt        time.Time
 }
 
+type Pledge struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	GuestName    string
+	AmountCents  int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
 type Reservation struct {
 	ID           uuid.UUID
 	WishID       uuid.UUID

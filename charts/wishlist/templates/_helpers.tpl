@@ -1,0 +1,161 @@
+{{/* SPDX-License-Identifier: Apache-2.0 */}}
+
+{{- define "wishlist.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "wishlist.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "wishlist.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* The name of a component resource, at most 63 characters whatever the component. Argument: dict "root" . "component" "api" */}}
+{{- define "wishlist.componentName" -}}
+{{- $room := sub 62 (len .component) | int }}
+{{- printf "%s-%s" (include "wishlist.fullname" .root | trunc $room | trimSuffix "-") .component }}
+{{- end }}
+
+{{/* Selector labels. Argument: dict "root" . "component" "api" */}}
+{{- define "wishlist.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "wishlist.name" .root }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{/* All labels. Argument: dict "root" . "component" "api" */}}
+{{- define "wishlist.labels" -}}
+helm.sh/chart: {{ include "wishlist.chart" .root }}
+{{ include "wishlist.selectorLabels" . }}
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+app.kubernetes.io/part-of: wishlist
+{{- end }}
+
+{{/* The image reference. Argument: dict "root" . "image" the block `image` of a component */}}
+{{- define "wishlist.image" -}}
+{{- if .image.digest -}}
+{{ .image.repository }}@{{ .image.digest }}
+{{- else -}}
+{{ .image.repository }}:{{ default .root.Chart.AppVersion .image.tag }}
+{{- end -}}
+{{- end }}
+
+{{/* The image of the test pod: repository, tag and digest. Argument: the value `testImage`. */}}
+{{- define "wishlist.testImage" -}}
+{{- if .digest -}}
+{{- printf "%s:%s@%s" .repository .tag .digest -}}
+{{- else -}}
+{{- printf "%s:%s" .repository .tag -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The one host of the application. The API refuses to start without an allowed host and an allowed origin,
+and both follow the host, so the chart needs it always.
+*/}}
+{{- define "wishlist.host" -}}
+{{- required "set host: the one host name of the app and the API" .Values.host -}}
+{{- end }}
+
+{{/* The path of the API on the host, without a trailing slash. */}}
+{{- define "wishlist.apiPath" -}}
+{{- trimSuffix "/" (default "/api" .Values.apiPath) -}}
+{{- end }}
+
+{{/* The name of the ServiceAccount. Argument: dict "root" . "component" "api" "values" .Values.api */}}
+{{- define "wishlist.serviceAccountName" -}}
+{{- if .values.serviceAccount.create -}}
+{{- default (include "wishlist.componentName" (dict "root" .root "component" .component)) .values.serviceAccount.name }}
+{{- else -}}
+{{- default "default" .values.serviceAccount.name }}
+{{- end -}}
+{{- end }}
+
+{{/* The database environment variable, shared by the server and the migration. */}}
+{{- define "wishlist.databaseEnv" -}}
+- name: WISHLIST_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set database.existingSecret" .Values.database.existingSecret }}
+      key: {{ .Values.database.secretKey }}
+{{- end }}
+
+{{/* The key of the second factor secrets. Only the server needs it. */}}
+{{- define "wishlist.totpEnv" -}}
+- name: WISHLIST_TOTP_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set totp.existingSecret" .Values.totp.existingSecret }}
+      key: {{ .Values.totp.secretKey }}
+{{- end }}
+
+{{/*
+The listen addresses of static-server. The metrics endpoint binds all addresses of the pod, because its Service
+reaches it through the pod address. It has its own Service and the chart never puts it on the HTTP Service.
+*/}}
+{{- define "wishlist.staticListenEnv" -}}
+- name: STATIC_SERVER_LISTEN_ADDR
+  value: ":3000"
+- name: STATIC_SERVER_METRICS_LISTEN_ADDR
+  value: "0.0.0.0:9091"
+{{- end }}
+
+{{/*
+The links to the imprint and the privacy policy for static-server of the app. A value that is empty gives no
+variable, so the page shows no link.
+*/}}
+{{- define "wishlist.legalEnv" -}}
+{{- with .Values.legal.imprintUrl }}
+- name: STATIC_SERVER_VAR_IMPRINT_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.legal.privacyUrl }}
+- name: STATIC_SERVER_VAR_PRIVACY_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+The security context of a pod. With `hardeningEnabled` the fixed hardened context, else the value `podSecurityContext`.
+The result is empty when that value is empty. Argument: the block of values of the component.
+*/}}
+{{- define "wishlist.podSecurityContext" -}}
+{{- if .hardeningEnabled -}}
+fsGroup: 65532
+runAsGroup: 65532
+runAsNonRoot: true
+runAsUser: 65532
+seccompProfile:
+  type: RuntimeDefault
+{{- else if .podSecurityContext -}}
+{{ toYaml .podSecurityContext }}
+{{- end -}}
+{{- end }}
+
+{{/*
+The security context of a container. With `hardeningEnabled` the fixed hardened context, else the value `securityContext`.
+The result is empty when that value is empty. Argument: the block of values of the component.
+*/}}
+{{- define "wishlist.securityContext" -}}
+{{- if .hardeningEnabled -}}
+allowPrivilegeEscalation: false
+capabilities:
+  drop:
+  - ALL
+readOnlyRootFilesystem: true
+{{- else if .securityContext -}}
+{{ toYaml .securityContext }}
+{{- end -}}
+{{- end }}

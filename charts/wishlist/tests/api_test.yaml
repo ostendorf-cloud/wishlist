@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: API deployment
+templates:
+  - templates/deployment-api.yaml
+  - templates/service-api.yaml
+  - templates/service-api-metrics.yaml
+  - templates/serviceaccount-api.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: runs the API image of the app version
+    template: templates/deployment-api.yaml
+    asserts:
+      - equal: { path: metadata.name, value: wk-wishlist-api }
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-api:9.9.9" }
+      - equal: { path: 'spec.template.spec.containers[0].imagePullPolicy', value: IfNotPresent }
+
+  - it: takes a tag
+    template: templates/deployment-api.yaml
+    set:
+      api.image.tag: "1.2.3"
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-api:1.2.3" }
+
+  - it: lets a digest replace the tag
+    template: templates/deployment-api.yaml
+    set:
+      api.image.tag: "1.2.3"
+      api.image.digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-api@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+  - it: sets the addresses and the allowed host and origin from the one host
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_LISTEN_ADDR, value: ":8080" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_METRICS_ADDR, value: ":9090" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_ALLOWED_ORIGINS, value: "https://wishlist.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_ALLOWED_HOSTS, value: "wishlist.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_LOG_LEVEL, value: "info" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_SHUTDOWN_DRAIN_DELAY, value: "5s" } }
+
+  - it: never sets insecure cookies
+    template: templates/deployment-api.yaml
+    asserts:
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: INSECURE }
+
+  - it: reads the database URL from the Secret by name and key
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_DATABASE_URL
+            valueFrom: { secretKeyRef: { name: wishlist-database, key: database-url } }
+
+  - it: reads the key of the second factor from the Secret by name and key
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_TOTP_KEY
+            valueFrom: { secretKeyRef: { name: wishlist-totp, key: totp-key } }
+
+  - it: takes the key of the second factor Secret from the values
+    template: templates/deployment-api.yaml
+    set:
+      totp.secretKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_TOTP_KEY
+            valueFrom: { secretKeyRef: { name: wishlist-totp, key: key } }
+
+  - it: fails without the Secret of the second factor
+    template: templates/deployment-api.yaml
+    set:
+      totp.existingSecret: ""
+    asserts:
+      - failedTemplate: {}
+
+  - it: takes the key of the Secret from the values
+    template: templates/deployment-api.yaml
+    set:
+      database.secretKey: url
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_DATABASE_URL
+            valueFrom: { secretKeyRef: { name: wishlist-database, key: url } }
+
+  - it: sets the optional settings only when they have a value
+    template: templates/deployment-api.yaml
+    asserts:
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: "SESSION_TTL|AUTH_ATTEMPTS|AUTH_WINDOW|CLIENT_IP_HEADER|DATABASE_WAIT" }
+
+  - it: passes the optional settings
+    template: templates/deployment-api.yaml
+    set:
+      api.sessionTtl: 336h
+      api.authAttempts: "5"
+      api.authWindow: 10m
+      api.clientIpHeader: CF-Connecting-IP
+      api.databaseWait: 30s
+      api.shutdownDrainDelay: 10
+      api.logLevel: debug
+      api.extraEnv: [{ name: EXAMPLE, value: value }]
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_SESSION_TTL, value: "336h" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_AUTH_ATTEMPTS, value: "5" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_AUTH_WINDOW, value: "10m" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_CLIENT_IP_HEADER, value: "CF-Connecting-IP" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_DATABASE_WAIT, value: "30s" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_SHUTDOWN_DRAIN_DELAY, value: "10s" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_LOG_LEVEL, value: "debug" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: EXAMPLE, value: "value" } }
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 40 }
+
+  - it: probes health and readiness on the metrics port
+    template: templates/deployment-api.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: metrics } }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet', value: { path: /readyz, port: metrics } }
+
+  - it: serves the HTTP port and the metrics port
+    template: templates/deployment-api.yaml
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].ports[0].containerPort', value: 8080 }
+      - equal: { path: 'spec.template.spec.containers[0].ports[1].containerPort', value: 9090 }
+
+  - it: takes a replica count, resources and scheduling
+    template: templates/deployment-api.yaml
+    set:
+      api.replicaCount: 3
+      api.resources: { limits: { memory: 256Mi } }
+      api.nodeSelector: { disk: ssd }
+      api.tolerations: [{ key: dedicated, operator: Exists }]
+    asserts:
+      - equal: { path: spec.replicas, value: 3 }
+      - equal: { path: 'spec.template.spec.containers[0].resources.limits.memory', value: 256Mi }
+      - equal: { path: spec.template.spec.nodeSelector.disk, value: ssd }
+      - equal: { path: 'spec.template.spec.tolerations[0].key', value: dedicated }
+
+  - it: fails without the Secret of the database
+    template: templates/deployment-api.yaml
+    set:
+      database.existingSecret: ""
+    asserts:
+      - failedTemplate: {}
+
+  - it: fails without the host
+    template: templates/deployment-api.yaml
+    set:
+      host: ""
+    asserts:
+      - failedTemplate: { errorPattern: "set host" }
+
+  - it: gives the HTTP port a Service and the metrics port a Service of its own
+    asserts:
+      - equal: { path: 'spec.ports[0].port', value: 8080 }
+        template: templates/service-api.yaml
+      - equal: { path: spec.type, value: ClusterIP }
+        template: templates/service-api.yaml
+      - equal: { path: 'spec.ports[0].port', value: 9090 }
+        template: templates/service-api-metrics.yaml
+      - equal: { path: spec.type, value: ClusterIP }
+        template: templates/service-api-metrics.yaml
+
+  - it: does not publish the metrics Service with the type of the HTTP Service
+    set:
+      service.type: LoadBalancer
+    asserts:
+      - equal: { path: spec.type, value: LoadBalancer }
+        template: templates/service-api.yaml
+      - equal: { path: spec.type, value: ClusterIP }
+        template: templates/service-api-metrics.yaml
+
+  - it: creates a ServiceAccount that mounts no token
+    template: templates/serviceaccount-api.yaml
+    asserts:
+      - equal: { path: automountServiceAccountToken, value: false }
+      - equal: { path: metadata.name, value: wk-wishlist-api }
+
+  - it: uses the default ServiceAccount when none is created
+    set:
+      api.serviceAccount.create: false
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/serviceaccount-api.yaml
+      - equal: { path: spec.template.spec.serviceAccountName, value: default }
+        template: templates/deployment-api.yaml

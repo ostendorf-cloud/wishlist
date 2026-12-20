@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every optional part turned on.
+imagePullSecrets:
+  - name: registry-pull
+host: "wishlist.example.com"
+apiPath: "/api"
+legal:
+  imprintUrl: "https://legal.example.com/imprint"
+  privacyUrl: "https://legal.example.com/privacy"
+database:
+  existingSecret: "wishlist-database"
+  secretKey: "url"
+totp:
+  existingSecret: "wishlist-totp"
+  secretKey: "key"
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    example.com/annotation: "value"
+  tls:
+    - secretName: wishlist-tls
+      hosts: ["wishlist.example.com"]
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: infra
+  annotations:
+    example.com/annotation: "value"
+service:
+  type: ClusterIP
+networkPolicyEnabled: true
+networkPolicyHttpFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress
+networkPolicyMetricsFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+networkPolicyDatabaseTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: database
+serviceMonitorEnabled: true
+serviceMonitorInterval: "15s"
+serviceMonitorLabels:
+  release: prometheus
+api:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  replicaCount: 2
+  logLevel: "debug"
+  sessionTtl: "336h"
+  authAttempts: "5"
+  authWindow: "10m"
+  clientIpHeader: "CF-Connecting-IP"
+  databaseWait: "30s"
+  shutdownDrainDelay: 10
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+    - name: FROM_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: example
+          key: key
+  serviceAccount:
+    annotations:
+      example.com/role: "api"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  podAnnotations:
+    example.com/note: "api"
+  podLabels:
+    example: "api"
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations:
+    - key: dedicated
+      operator: Exists
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: api
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+app:
+  image:
+    digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  replicaCount: 2
+  behindTlsProxy: true
+  logLevel: "debug"
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  serviceAccount:
+    annotations:
+      example.com/role: "app"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+  podAnnotations:
+    example.com/note: "app"
+  podLabels:
+    example: "app"
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+migrate:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+  backoffLimit: 1
+  activeDeadlineSeconds: 120

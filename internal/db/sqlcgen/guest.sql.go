@@ -30,6 +30,24 @@ func (q *Queries) CountTakenByOthers(ctx context.Context, arg CountTakenByOthers
 	return column_1, err
 }
 
+const deletePledge = `-- name: DeletePledge :execrows
+DELETE FROM pledges
+WHERE wish_id = $1 AND guest_key_hash = $2
+`
+
+type DeletePledgeParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+}
+
+func (q *Queries) DeletePledge(ctx context.Context, arg DeletePledgeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePledge, arg.WishID, arg.GuestKeyHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteReservation = `-- name: DeleteReservation :execrows
 DELETE FROM reservations
 WHERE wish_id = $1 AND guest_key_hash = $2
@@ -46,6 +64,22 @@ func (q *Queries) DeleteReservation(ctx context.Context, arg DeleteReservationPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getOwnPledge = `-- name: GetOwnPledge :one
+SELECT amount_cents FROM pledges WHERE wish_id = $1 AND guest_key_hash = $2
+`
+
+type GetOwnPledgeParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+}
+
+func (q *Queries) GetOwnPledge(ctx context.Context, arg GetOwnPledgeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getOwnPledge, arg.WishID, arg.GuestKeyHash)
+	var amount_cents int64
+	err := row.Scan(&amount_cents)
+	return amount_cents, err
 }
 
 const getSharedList = `-- name: GetSharedList :one
@@ -66,8 +100,9 @@ type GetSharedListRow struct {
 }
 
 // SPDX-License-Identifier: Apache-2.0
-// The guest side. This is the only query file that names the table of what guests took. The
-// owner of a list never learns what was taken, and a test fails when another file names it.
+// The guest side. This is the only query file that names the tables reservations and pledges, which
+// hold what guests took and pledged. The owner of a list never learns either, and a test fails when
+// another file names them.
 func (q *Queries) GetSharedList(ctx context.Context, shareToken *string) (GetSharedListRow, error) {
 	row := q.db.QueryRow(ctx, getSharedList, shareToken)
 	var i GetSharedListRow
@@ -138,6 +173,32 @@ func (q *Queries) GetSharedWish(ctx context.Context, arg GetSharedWishParams) (G
 	return i, err
 }
 
+const hasAnyReservation = `-- name: HasAnyReservation :one
+SELECT EXISTS (
+    SELECT 1 FROM reservations WHERE wish_id = $1
+) AS has_any_reservation
+`
+
+func (q *Queries) HasAnyReservation(ctx context.Context, wishID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAnyReservation, wishID)
+	var has_any_reservation bool
+	err := row.Scan(&has_any_reservation)
+	return has_any_reservation, err
+}
+
+const hasPledges = `-- name: HasPledges :one
+SELECT EXISTS (
+    SELECT 1 FROM pledges WHERE wish_id = $1
+) AS has_pledges
+`
+
+func (q *Queries) HasPledges(ctx context.Context, wishID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPledges, wishID)
+	var has_pledges bool
+	err := row.Scan(&has_pledges)
+	return has_pledges, err
+}
+
 const hasReservation = `-- name: HasReservation :one
 SELECT EXISTS (
     SELECT 1 FROM reservations WHERE wish_id = $1 AND guest_key_hash = $2
@@ -154,6 +215,95 @@ func (q *Queries) HasReservation(ctx context.Context, arg HasReservationParams) 
 	var has_reservation bool
 	err := row.Scan(&has_reservation)
 	return has_reservation, err
+}
+
+const listPledgesOfWish = `-- name: ListPledgesOfWish :many
+SELECT wish_id, guest_name, amount_cents, (guest_key_hash = $1)::boolean AS mine
+FROM pledges
+WHERE wish_id = $2
+ORDER BY created_at, id
+`
+
+type ListPledgesOfWishParams struct {
+	GuestKeyHash []byte
+	WishID       uuid.UUID
+}
+
+type ListPledgesOfWishRow struct {
+	WishID      uuid.UUID
+	GuestName   string
+	AmountCents int64
+	Mine        bool
+}
+
+func (q *Queries) ListPledgesOfWish(ctx context.Context, arg ListPledgesOfWishParams) ([]ListPledgesOfWishRow, error) {
+	rows, err := q.db.Query(ctx, listPledgesOfWish, arg.GuestKeyHash, arg.WishID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPledgesOfWishRow{}
+	for rows.Next() {
+		var i ListPledgesOfWishRow
+		if err := rows.Scan(
+			&i.WishID,
+			&i.GuestName,
+			&i.AmountCents,
+			&i.Mine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedPledges = `-- name: ListSharedPledges :many
+SELECT p.wish_id, p.guest_name, p.amount_cents, (p.guest_key_hash = $1)::boolean AS mine
+FROM pledges p
+JOIN wishes w ON w.id = p.wish_id
+WHERE w.list_id = $2 AND NOT w.archived
+ORDER BY p.wish_id, p.created_at, p.id
+`
+
+type ListSharedPledgesParams struct {
+	GuestKeyHash []byte
+	ListID       uuid.UUID
+}
+
+type ListSharedPledgesRow struct {
+	WishID      uuid.UUID
+	GuestName   string
+	AmountCents int64
+	Mine        bool
+}
+
+func (q *Queries) ListSharedPledges(ctx context.Context, arg ListSharedPledgesParams) ([]ListSharedPledgesRow, error) {
+	rows, err := q.db.Query(ctx, listSharedPledges, arg.GuestKeyHash, arg.ListID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedPledgesRow{}
+	for rows.Next() {
+		var i ListSharedPledgesRow
+		if err := rows.Scan(
+			&i.WishID,
+			&i.GuestName,
+			&i.AmountCents,
+			&i.Mine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSharedWishes = `-- name: ListSharedWishes :many
@@ -227,7 +377,7 @@ func (q *Queries) ListSharedWishes(ctx context.Context, arg ListSharedWishesPara
 }
 
 const lockSharedWish = `-- name: LockSharedWish :one
-SELECT w.id, w.quantity, l.reserve_open
+SELECT w.id, w.quantity, w.price_cents, l.reserve_open
 FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.id = $1 AND l.share_token = $2 AND NOT l.archived AND NOT w.archived
@@ -242,14 +392,22 @@ type LockSharedWishParams struct {
 type LockSharedWishRow struct {
 	ID          uuid.UUID
 	Quantity    int32
+	PriceCents  *int64
 	ReserveOpen bool
 }
 
 // Locks the wish row, so two guests who take the last piece at once are served one after the other.
+// A pledge takes the same lock, then reads the other table, so a reservation and a pledge that
+// arrive together have one winner.
 func (q *Queries) LockSharedWish(ctx context.Context, arg LockSharedWishParams) (LockSharedWishRow, error) {
 	row := q.db.QueryRow(ctx, lockSharedWish, arg.WishID, arg.ShareToken)
 	var i LockSharedWishRow
-	err := row.Scan(&i.ID, &i.Quantity, &i.ReserveOpen)
+	err := row.Scan(
+		&i.ID,
+		&i.Quantity,
+		&i.PriceCents,
+		&i.ReserveOpen,
+	)
 	return i, err
 }
 
@@ -271,6 +429,57 @@ func (q *Queries) SharedWishInList(ctx context.Context, arg SharedWishInListPara
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const sumPledgedByOthers = `-- name: SumPledgedByOthers :one
+SELECT COALESCE(sum(amount_cents), 0)::bigint
+FROM pledges
+WHERE wish_id = $1 AND guest_key_hash <> $2
+`
+
+type SumPledgedByOthersParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+}
+
+func (q *Queries) SumPledgedByOthers(ctx context.Context, arg SumPledgedByOthersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumPledgedByOthers, arg.WishID, arg.GuestKeyHash)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const upsertPledge = `-- name: UpsertPledge :one
+INSERT INTO pledges (id, wish_id, guest_key_hash, guest_name, amount_cents, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
+ON CONFLICT (wish_id, guest_key_hash) DO UPDATE
+SET guest_name = EXCLUDED.guest_name,
+    amount_cents = EXCLUDED.amount_cents,
+    updated_at = EXCLUDED.updated_at
+RETURNING amount_cents
+`
+
+type UpsertPledgeParams struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	GuestName    string
+	AmountCents  int64
+	Now          time.Time
+}
+
+func (q *Queries) UpsertPledge(ctx context.Context, arg UpsertPledgeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, upsertPledge,
+		arg.ID,
+		arg.WishID,
+		arg.GuestKeyHash,
+		arg.GuestName,
+		arg.AmountCents,
+		arg.Now,
+	)
+	var amount_cents int64
+	err := row.Scan(&amount_cents)
+	return amount_cents, err
 }
 
 const upsertReservation = `-- name: UpsertReservation :one

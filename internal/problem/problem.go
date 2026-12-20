@@ -21,6 +21,9 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.EmailTaken:       http.StatusConflict,
 	gen.ListClosed:       http.StatusForbidden,
 	gen.NotAvailable:     http.StatusConflict,
+	gen.HasReservation:   http.StatusConflict,
+	gen.HasPledge:        http.StatusConflict,
+	gen.NotPledgeable:    http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
 	gen.TotpRequired:     http.StatusUnauthorized,
@@ -82,6 +85,9 @@ var (
 	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
+	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
+	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
 	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
 	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
