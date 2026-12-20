@@ -32,10 +32,11 @@ info:
 
     A guest has no account. The server mints a random key in a cookie on the first visit of a
     share link and keeps only its SHA-256 hash. The key lets a guest change or release their own
-    reservation or pledge or delete their own comments, and nothing else. A guest can also pool money for a wish that has a price
-    and one piece: each guest pledges an amount in whole cents, the pledges of all guests may not
-    exceed the price, and the wish counts as funded once they reach it. A wish takes either
-    reservations or pledges, never both, and the guest releases or withdraws first to switch.
+    reservation or pledge or delete their own comments, and nothing else. A guest can also pool
+    money for a wish that has a price and one piece: each guest pledges an amount in whole cents,
+    the pledges of all guests may not exceed the price, and the wish counts as funded once they
+    reach it. A wish takes either reservations or pledges, never both, and the guest releases or
+    withdraws first to switch.
 
     ### Comments
 
@@ -58,7 +59,6 @@ info:
     owner never sees the key of a guest, and nothing links a comment to a reservation: two comments
     carry the same fields whether or not their author took a wish. The owner deletes any comment on
     their lists, with its answers.
-
 
 servers:
   - url: /api

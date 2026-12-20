@@ -33,7 +33,7 @@ You never see what the guests took. The API does not send it to you, the databas
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures and importing a wish from a link are not part of it yet.
 
 ## 🚧 Status
 
