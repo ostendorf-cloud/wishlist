@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/wishlist/internal/app"
+	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/db"
+	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
+	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.Run(m))
+}
+
+const origin = "http://localhost:3000"
+
+// clock is a clock a test can move.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// env is a running API on a fresh database.
+type env struct {
+	t       *testing.T
+	server  *httptest.Server
+	clock   *clock
+	metrics *httpserver.Metrics
+}
+
+type option func(*config.Config)
+
+func newEnv(t *testing.T, opts ...option) *env {
+	t.Helper()
+	url := dbtest.NewMigrated(t)
+	pool, err := db.Connect(t.Context(), url)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	cfg := config.Config{
+		AllowedOrigins:  []string{origin},
+		AllowedHosts:    []string{"127.0.0.1"},
+		InsecureCookies: true,
+		SessionTTL:      time.Hour,
+		AuthAttempts:    100,
+		AuthWindow:      time.Minute,
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	clk := &clock{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)}
+	metrics := httpserver.NewMetrics()
+	a, err := app.New(app.Options{
+		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Now: clk.Now,
+	})
+	if err != nil {
+		t.Fatalf("app.New: %v", err)
+	}
+	srv := httptest.NewServer(a.Handler)
+	t.Cleanup(srv.Close)
+	return &env{t: t, server: srv, clock: clk, metrics: metrics}
+}
+
+// client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.
+type client struct {
+	env     *env
+	cookies map[string]*http.Cookie
+	// origin is the Origin header of writing requests. Empty means the allowed one.
+	origin string
+	// noCSRF leaves the CSRF header out.
+	noCSRF bool
+}
+
+func (e *env) client() *client { return &client{env: e, cookies: map[string]*http.Cookie{}} }
+
+// response is an answer with its body read.
+type response struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+func (r response) decode(t *testing.T, v any) {
+	t.Helper()
+	if err := json.Unmarshal(r.Body, v); err != nil {
+		t.Fatalf("decode %q: %v", r.Body, err)
+	}
+}
+
+func (r response) code(t *testing.T) gen.ErrorCode {
+	t.Helper()
+	var p gen.Problem
+	r.decode(t, &p)
+	return p.Code
+}
+
+func (c *client) do(method, path string, body any) response {
+	c.env.t.Helper()
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			c.env.t.Fatalf("marshal: %v", err)
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, c.env.server.URL+"/api"+path, reader)
+	if err != nil {
+		c.env.t.Fatalf("request: %v", err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if method != http.MethodGet {
+		o := c.origin
+		if o == "" {
+			o = origin
+		}
+		req.Header.Set("Origin", o)
+	}
+	for _, ck := range c.cookies {
+		req.AddCookie(&http.Cookie{Name: ck.Name, Value: ck.Value}) //nolint:gosec // A test client sends the cookie it got; the attributes are the server's.
+	}
+	if ck, ok := c.cookies["wishlist_csrf"]; ok && !c.noCSRF {
+		req.Header.Set("X-CSRF-Token", ck.Value)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.env.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		c.env.t.Fatalf("read body: %v", err)
+	}
+	for _, ck := range res.Cookies() {
+		if ck.MaxAge < 0 {
+			delete(c.cookies, ck.Name)
+		} else {
+			c.cookies[ck.Name] = ck
+		}
+	}
+	return response{Status: res.StatusCode, Header: res.Header, Body: raw}
+}
+
+func (c *client) get(path string) response          { return c.do(http.MethodGet, path, nil) }
+func (c *client) post(path string, b any) response  { return c.do(http.MethodPost, path, b) }
+func (c *client) put(path string, b any) response   { return c.do(http.MethodPut, path, b) }
+func (c *client) patch(path string, b any) response { return c.do(http.MethodPatch, path, b) }
+func (c *client) delete(path string) response       { return c.do(http.MethodDelete, path, nil) }
+
+const password = "correct horse battery"
+
+// signup signs a new owner up and returns the owner.
+func (c *client) signup(email string) gen.Owner {
+	c.env.t.Helper()
+	res := c.post("/auth/signup", map[string]string{"email": email, "password": password})
+	if res.Status != http.StatusCreated {
+		c.env.t.Fatalf("signup %s = %d %s", email, res.Status, res.Body)
+	}
+	var o gen.Owner
+	res.decode(c.env.t, &o)
+	return o
+}
+
+func (c *client) createList(title string) gen.List {
+	c.env.t.Helper()
+	res := c.post("/lists", map[string]any{"title": title})
+	if res.Status != http.StatusCreated {
+		c.env.t.Fatalf("create list = %d %s", res.Status, res.Body)
+	}
+	var l gen.List
+	res.decode(c.env.t, &l)
+	return l
+}
+
+func (c *client) createWish(list gen.List, body map[string]any) gen.Wish {
+	c.env.t.Helper()
+	res := c.post("/lists/"+list.Id.String()+"/wishes", body)
+	if res.Status != http.StatusCreated {
+		c.env.t.Fatalf("create wish = %d %s", res.Status, res.Body)
+	}
+	var w gen.Wish
+	res.decode(c.env.t, &w)
+	return w
+}
+
+func (c *client) share(list gen.List) string {
+	c.env.t.Helper()
+	res := c.post("/lists/"+list.Id.String()+"/share", nil)
+	if res.Status != http.StatusOK {
+		c.env.t.Fatalf("share = %d %s", res.Status, res.Body)
+	}
+	var l gen.List
+	res.decode(c.env.t, &l)
+	if l.ShareToken == nil {
+		c.env.t.Fatal("share gave no token")
+	}
+	return *l.ShareToken
+}
+
+// counter reads the value of a counter without labels.
+func (e *env) counter(name string) float64 {
+	e.t.Helper()
+	families, err := e.metrics.Registry().Gather()
+	if err != nil {
+		e.t.Fatalf("gather: %v", err)
+	}
+	for _, f := range families {
+		if f.GetName() == name {
+			return f.GetMetric()[0].GetCounter().GetValue()
+		}
+	}
+	e.t.Fatalf("no metric %s", name)
+	return 0
+}
+
+func contains(body []byte, parts ...string) bool {
+	text := strings.ToLower(string(body))
+	for _, p := range parts {
+		if strings.Contains(text, strings.ToLower(p)) {
+			return true
+		}
+	}
+	return false
+}

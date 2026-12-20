@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { useQuery } from '@pinia/colada'
+
+// Reads of the owner. Each query throws an ApiError for a failed call, which the view shows.
+
+export function useLists() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['lists'],
+    query: async () => (await $api.GET('/lists')).data?.items ?? [],
+  })
+}
+
+export function useList(id: () => string) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['lists', id()],
+    query: async () => {
+      const { data } = await $api.GET('/lists/{list_id}', { params: { path: { list_id: id() } } })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+  })
+}
+
+export function useWishQuery(id: () => string) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['wishes', id()],
+    query: async () => {
+      const { data } = await $api.GET('/wishes/{wish_id}', { params: { path: { wish_id: id() } } })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+  })
+}
+
+export function useSharedList(token: () => string) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['shared', token()],
+    // The guest sees what others take, so the answer is never old for long.
+    staleTime: 0,
+    query: async () => {
+      const { data } = await $api.GET('/shared/{token}', { params: { path: { token: token() } } })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+  })
+}

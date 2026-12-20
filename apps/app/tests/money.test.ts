@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from 'vitest'
+import { centsToInput, formatDate, formatPrice, inputToCents } from '../app/utils/money'
+
+describe('centsToInput', () => {
+  it.each([
+    [null, ''],
+    [0, '0.00'],
+    [5, '0.05'],
+    [1990, '19.90'],
+    [123456, '1234.56'],
+  ])('%s gives %s', (cents, want) => {
+    expect(centsToInput(cents)).toBe(want)
+  })
+})
+
+describe('inputToCents', () => {
+  it.each([
+    ['19.90', 1990],
+    ['19,90', 1990],
+    [' 7 ', 700],
+    ['7.5', 750],
+    ['0', 0],
+    ['', null],
+    ['  ', null],
+    ['abc', undefined],
+    ['1.234', undefined],
+    ['-1', undefined],
+    ['1,2,3', undefined],
+    ['1234567890', undefined],
+  ])('%j gives %s', (raw, want) => {
+    expect(inputToCents(raw)).toBe(want)
+  })
+})
+
+describe('format', () => {
+  it('formats a price in the locale', () => {
+    expect(formatPrice(14990, 'EUR', 'de')).toBe('149,90 €')
+    expect(formatPrice(14990, 'EUR', 'en')).toBe('€149.90')
+  })
+  it('falls back for a currency code that does not exist', () => {
+    expect(formatPrice(14990, '??', 'en')).toBe('149.90 ??')
+  })
+  it('formats a date without moving the day', () => {
+    expect(formatDate('2030-05-01', 'en')).toBe('May 1, 2030')
+    expect(formatDate('2030-05-01', 'de')).toBe('1. Mai 2030')
+    expect(formatDate('nonsense', 'en')).toBe('nonsense')
+  })
+})

@@ -1,0 +1,94 @@
+<div align="center">
+
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
+    <img src=".github/assets/wordmark.svg" alt="wishlist" height="48">
+  </picture>
+</h1>
+
+**Wish lists you share with a link, where the people you share them with can take a wish and you never see which one**
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-00656e?style=flat-square&labelColor=24292f)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/wishlist/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/wishlist/actions/workflows/check.yaml)
+[![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/wishlist?label=scorecard&style=flat-square&labelColor=24292f&color=00656e)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/wishlist)
+
+**[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)**
+
+</div>
+
+---
+
+## ✨ What it is
+
+You sign up with an email address and a password, make a list for an occasion and add wishes to it. You turn on a guest link and send it to family and friends. A guest opens the link without an account, sees what is still open and takes a wish. A guest can give it back, change how many pieces they take and add a name of their choice.
+
+You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
+
+- Two languages, German and English, and a light, a dark and a system theme.
+- A guest link is a secret. Revoke it or replace it and the old one stops working.
+- A guest is known by a cookie in their browser. The server stores only a hash of it.
+- Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
+
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
+
+## 🚧 Status
+
+There is no release yet. You run it from this repository with `task up`.
+
+## 📋 What you need
+
+- A container engine with Compose, Podman or Docker.
+- [mise](https://mise.jdx.dev) for the tools and [Task](https://taskfile.dev), which mise installs.
+
+## 🚀 Quick start
+
+```sh
+mise install
+task up
+```
+
+Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the guest link. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep wishlist_` lists the counters of the server.
+
+`task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
+
+To change the code, run `task dev` instead. It starts PostgreSQL through Compose, the API with reload and the app with reload, and the app opens at the same address.
+
+## ⚙️ Configuration
+
+The API reads its settings from environment variables. A value that is invalid stops the start and the log names every problem at once.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WISHLIST_DATABASE_URL` | required | PostgreSQL connection string. `WISHLIST_DATABASE_URL_FILE` reads it from a file. |
+| `WISHLIST_LISTEN_ADDR` | `:8080` | Address of the API. |
+| `WISHLIST_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
+| `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://my-wishes.de`. A change from another origin is refused. |
+| `WISHLIST_ALLOWED_HOSTS` | none | Host names the API answers to. |
+| `WISHLIST_INSECURE_COOKIES` | `false` | Plain http on localhost only: drops `Secure` and the `__Host-` prefix of the cookies. The server refuses it for any other origin. |
+| `WISHLIST_SESSION_TTL` | `720h` | How long a session lives. |
+| `WISHLIST_AUTH_ATTEMPTS` | `10` | Signups and logins one client may try in the window. |
+| `WISHLIST_AUTH_WINDOW` | `15m` | The window of the attempts. |
+| `WISHLIST_CLIENT_IP_HEADER` | none | Header of a trusted proxy with the address of the client, for the limit above. |
+| `WISHLIST_DATABASE_WAIT` | `60s` | How long a command waits for the database at start. |
+| `WISHLIST_SHUTDOWN_DRAIN_DELAY` | `0s` | How long the server fails readiness before it closes the listener. |
+| `WISHLIST_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+
+The app image is [static-server](https://github.com/ostendorf-cloud/static-server) with the built app. It reads these variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `STATIC_SERVER_VAR_API_URL` | Origin of the API. Leave it empty when the API answers on the same host below `/api`, as it does on the live site. |
+| `STATIC_SERVER_VAR_IMPRINT_URL` | Address of the imprint. The footer shows no link while it is empty. |
+| `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
+| `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
+
+The server exposes five counters on the metrics port, none with a label: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total` and `wishlist_wishes_reserved_total`, next to the HTTP and Go metrics.
+
+## 🔒 Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## 📄 License
+
+[Apache-2.0](LICENSE)

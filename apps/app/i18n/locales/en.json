@@ -1,0 +1,209 @@
+{
+  "app": {
+    "name": "Wishlist",
+    "skip": "Skip to content"
+  },
+  "nav": {
+    "lists": "Your lists"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "lead": "Use your email address and your password.",
+      "submit": "Sign in",
+      "toSignup": "Create an account"
+    },
+    "signup": {
+      "title": "Create an account",
+      "lead": "An email address and a password are all you need. Guests of your lists need no account.",
+      "submit": "Create account",
+      "toLogin": "I already have an account"
+    },
+    "signOut": "Sign out",
+    "signOutFailed": "You could not be signed out"
+  },
+  "common": {
+    "save": "Save",
+    "saving": "Saving",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "loading": "Loading",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "retry": "Try again"
+  },
+  "states": {
+    "error": {
+      "retry": "Try again"
+    }
+  },
+  "errors": {
+    "code": {
+      "unauthenticated": "Sign in to go on, or check your email address and password.",
+      "forbidden": "This page is out of date. Reload it and try again.",
+      "origin_not_allowed": "The request came from a page that is not allowed to send it.",
+      "not_found": "This list or wish does not exist, or it is not yours.",
+      "validation_failed": "Some of your input is not valid. Check it and try again.",
+      "conflict": "The data changed in the meantime. Reload the page and try again.",
+      "email_taken": "An account with this email address exists already.",
+      "list_closed": "This list is closed: wishes cannot be taken any more.",
+      "not_available": "Someone else took this wish in the meantime.",
+      "payload_too_large": "That request was too large.",
+      "rate_limited": "Too many attempts. Wait a moment and try again.",
+      "internal": "Something went wrong on the server. Please try again.",
+      "unknown": "Something went wrong. Please try again."
+    },
+    "field": {
+      "required": "This field is required.",
+      "invalid_format": "This value is not valid.",
+      "too_long": "This text is too long.",
+      "too_short": "This text is too short.",
+      "out_of_range": "This number is out of range.",
+      "unknown": "This value is not valid."
+    },
+    "network": "The server could not be reached. Check your connection and try again.",
+    "loadTitle": "This could not be loaded",
+    "toLists": "Back to your lists",
+    "settings": {
+      "title": "The app cannot start",
+      "text": "Its settings could not be loaded. Try again in a moment."
+    },
+    "unreachable": {
+      "title": "The server cannot be reached",
+      "text": "Check your connection and try again."
+    },
+    "page": {
+      "title": "Page not found",
+      "text": "This page does not exist."
+    }
+  },
+  "dashboard": {
+    "title": "Your lists",
+    "lead": "One list per occasion.",
+    "newList": "New list",
+    "showArchived": "Show archived lists",
+    "emptyTitle": "No lists yet",
+    "emptyText": "Create a list for a birthday, a wedding or any other occasion.",
+    "archivedBadge": "Archived",
+    "sharedBadge": "Shared",
+    "wishCount": "{n} wish | {n} wishes",
+    "on": "On {date}"
+  },
+  "list": {
+    "addWish": "Add wish",
+    "editList": "Edit list",
+    "archiveList": "Archive list",
+    "unarchiveList": "Unarchive list",
+    "deleteList": "Delete list",
+    "showArchived": "Show archived wishes",
+    "emptyTitle": "No wishes yet",
+    "emptyText": "Add the first wish to this list.",
+    "archivedBadge": "Archived list",
+    "wishesHeading": "Wishes",
+    "deleteTitle": "Delete this list?",
+    "deleteText": "The list and all of its wishes are removed for good.",
+    "deleted": "List deleted",
+    "archived": "List archived",
+    "unarchived": "List unarchived",
+    "guestsClosed": "Guests cannot take wishes from this list.",
+    "blind": "You never see which wish a guest took. That keeps the surprise.",
+    "shareHeading": "Guest link",
+    "shareText": "Anyone with this link can read the list and take wishes. Guests need no account.",
+    "shareCreate": "Create guest link",
+    "shareNew": "Create a new link",
+    "shareRevoke": "Revoke link",
+    "shareCopy": "Copy link",
+    "shareLinkLabel": "Guest link",
+    "shareCreated": "Guest link created",
+    "shareRotated": "New guest link created, the old one no longer works",
+    "shareRevoked": "Guest link revoked",
+    "shareCopied": "Link copied",
+    "shareCopyFailed": "The link could not be copied. Select it and copy it by hand."
+  },
+  "listForm": {
+    "newTitle": "New list",
+    "editTitle": "Edit list",
+    "created": "List created",
+    "saved": "List saved",
+    "reserveOpen": "Guests can take wishes from this list",
+    "reserveOpenHint": "Turn this off to close the list for guests."
+  },
+  "wish": {
+    "archivedBadge": "Archived",
+    "mostWanted": "Most wanted",
+    "idea": "Idea",
+    "quantity": "Wanted: {n}",
+    "visit": "Open the link",
+    "archived": "Wish archived",
+    "unarchived": "Wish unarchived",
+    "deleteTitle": "Delete this wish?",
+    "deleteText": "The wish is removed for good.",
+    "deleted": "Wish deleted",
+    "forWish": "{action}: {title}"
+  },
+  "wishForm": {
+    "newTitle": "New wish",
+    "editTitle": "Edit wish",
+    "created": "Wish added",
+    "saved": "Wish saved",
+    "priorityIdea": "An idea",
+    "priorityNormal": "Normal",
+    "priorityMost": "Most wanted"
+  },
+  "fields": {
+    "email": "Email address",
+    "password": "Password",
+    "passwordHint": "At least 10 characters.",
+    "title": "Title",
+    "occasion": "Occasion",
+    "greeting": "Greeting",
+    "greetingHint": "Shown to guests above the list.",
+    "eventDate": "Date",
+    "eventDateHint": "Format: 2030-05-01",
+    "description": "Description",
+    "url": "Link",
+    "urlHint": "A web address starting with http:// or https://",
+    "shop": "Shop",
+    "price": "Price",
+    "priceHint": "For example 19.90",
+    "currency": "Currency",
+    "currencyHint": "Three letters, for example EUR",
+    "priority": "Priority",
+    "quantity": "How many"
+  },
+  "guest": {
+    "notFoundTitle": "This list is not available",
+    "notFound": "The link is not valid any more, or it never was.",
+    "wishesHeading": "Wishes",
+    "emptyTitle": "No wishes yet",
+    "emptyText": "The owner has not added a wish to this list yet.",
+    "open": "{n} still open",
+    "taken": "All taken",
+    "mine": "You took {n} of this wish",
+    "closed": "This list is closed: wishes cannot be taken any more.",
+    "reserve": "Take this wish",
+    "release": "Give it back",
+    "change": "Change how many",
+    "quantity": "How many do you take?",
+    "name": "Your name",
+    "nameHint": "Optional. Only you see it. The owner of the list never sees who took what.",
+    "reservedToast": "Wish taken",
+    "releasedToast": "Wish given back"
+  },
+  "preferences": {
+    "languageNow": "Language: {name}",
+    "colorModeNow": "Theme: {mode}. Switch to {next}"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "legal": {
+    "label": "Legal",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "newTab": "(opens in a new tab)"
+  }
+}

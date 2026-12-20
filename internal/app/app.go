@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package app wires the services of the wishlist into one HTTP handler.
+package app
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/guest"
+	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+	"github.com/ostendorf-cloud/wishlist/internal/metrics"
+	"github.com/ostendorf-cloud/wishlist/internal/owner"
+)
+
+// The three services are all called Service in their package, and an embedded field takes the name of
+// its type. The aliases give the fields three names.
+type (
+	authHandlers  = auth.Service
+	ownerHandlers = owner.Service
+	guestHandlers = guest.Service
+)
+
+// Handlers implements every operation of the contract. The three services have no method in common.
+type Handlers struct {
+	*authHandlers
+	*ownerHandlers
+	*guestHandlers
+}
+
+var _ gen.StrictServerInterface = Handlers{}
+
+// Options are the inputs of New.
+type Options struct {
+	Config    config.Config
+	Pool      *pgxpool.Pool
+	Logger    *slog.Logger
+	Metrics   *httpserver.Metrics
+	Lifecycle *httpserver.Lifecycle
+	// Now is the clock of the services. It is time.Now when nil.
+	Now func() time.Time
+}
+
+// App is the assembled server side.
+type App struct {
+	// Handler serves the API below /api.
+	Handler http.Handler
+	// Auth is kept for the clean-up of expired sessions.
+	Auth *auth.Service
+}
+
+// New builds the handler of the API.
+func New(opts Options) (*App, error) {
+	cfg := opts.Config
+	domain := metrics.New(opts.Metrics.Registry())
+	cookies := auth.Cookies{Insecure: cfg.InsecureCookies, SessionTTL: cfg.SessionTTL}
+	authService, err := auth.New(auth.Options{
+		DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
+		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
+		ClientIPHeader:  cfg.ClientIPHeader,
+		AccountsCreated: domain.AccountsCreated,
+		Now:             opts.Now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build the sign-in: %w", err)
+	}
+	handler, err := httpserver.New(httpserver.Options{
+		Logger:         opts.Logger,
+		Metrics:        opts.Metrics,
+		AllowedOrigins: cfg.AllowedOrigins,
+		AllowedHosts:   cfg.AllowedHosts,
+		API: Handlers{
+			authHandlers:  authService,
+			ownerHandlers: owner.New(owner.Options{DB: opts.Pool, Metrics: domain, Now: opts.Now}),
+			guestHandlers: guest.New(guest.Options{DB: opts.Pool, Cookies: cookies, Metrics: domain, Now: opts.Now}),
+		},
+		Sessions:  authService,
+		Lifecycle: opts.Lifecycle,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &App{Handler: handler, Auth: authService}, nil
+}

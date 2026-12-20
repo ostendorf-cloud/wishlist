@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package problem holds the error a handler returns for the HTTP edge. The edge turns it into an
+// application/problem+json answer with a stable code.
+package problem
+
+import (
+	"net/http"
+
+	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+)
+
+// StatusByCode is the one table of HTTP statuses per error code of the contract.
+var StatusByCode = map[gen.ErrorCode]int{
+	gen.Unauthenticated:  http.StatusUnauthorized,
+	gen.Forbidden:        http.StatusForbidden,
+	gen.OriginNotAllowed: http.StatusForbidden,
+	gen.NotFound:         http.StatusNotFound,
+	gen.ValidationFailed: http.StatusBadRequest,
+	gen.Conflict:         http.StatusConflict,
+	gen.EmailTaken:       http.StatusConflict,
+	gen.ListClosed:       http.StatusForbidden,
+	gen.NotAvailable:     http.StatusConflict,
+	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
+	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.Internal:         http.StatusInternalServerError,
+}
+
+// Error is an error with a stable code. A handler returns it, and the edge turns it into the answer.
+type Error struct {
+	// Code is the stable, machine readable code from the contract.
+	Code gen.ErrorCode
+	// Status overrides the status of the code when it is not zero.
+	Status int
+	// Title is a short, fixed text. It never holds internal details.
+	Title string
+	// Detail is an optional fixed text for the person, safe to show.
+	Detail string
+	// Fields lists the fields that failed validation.
+	Fields []gen.FieldError
+	// Header holds extra response headers, for example Retry-After.
+	Header http.Header
+	// Err is the cause. It is logged and never sent.
+	Err error
+}
+
+// Error implements the error interface.
+func (e *Error) Error() string {
+	if e.Err != nil {
+		return string(e.Code) + ": " + e.Title + ": " + e.Err.Error()
+	}
+	return string(e.Code) + ": " + e.Title
+}
+
+// Unwrap returns the cause.
+func (e *Error) Unwrap() error { return e.Err }
+
+// WithCause returns a copy of e that carries err as its cause.
+func (e *Error) WithCause(err error) *Error {
+	c := *e
+	c.Err = err
+	return &c
+}
+
+// The errors the edge and the handlers answer with.
+var (
+	ErrUnauthenticated  = &Error{Code: gen.Unauthenticated, Title: "Sign in to continue"}
+	ErrBadLogin         = &Error{Code: gen.Unauthenticated, Title: "The email address or the password is wrong"}
+	ErrForbidden        = &Error{Code: gen.Forbidden, Title: "The request is not allowed"}
+	ErrNotFound         = &Error{Code: gen.NotFound, Title: "The resource does not exist"}
+	ErrMethodNotAllowed = &Error{Code: gen.NotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
+	ErrOriginNotAllowed = &Error{Code: gen.OriginNotAllowed, Title: "The origin is not allowed"}
+	ErrHostNotAllowed   = &Error{Code: gen.ValidationFailed, Status: http.StatusMisdirectedRequest, Title: "The host is not allowed"}
+	ErrPayloadTooLarge  = &Error{Code: gen.PayloadTooLarge, Title: "The request body is too large"}
+	ErrServiceNotReady  = &Error{Code: gen.Internal, Status: http.StatusServiceUnavailable, Title: "The service is not ready"}
+	ErrInternal         = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
+	ErrValidation       = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
+	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
+	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
+	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+)
+
+// Invalid builds a validation error that names fields.
+func Invalid(fields ...gen.FieldError) *Error {
+	e := *ErrValidation
+	e.Fields = fields
+	return &e
+}
+
+// Field builds one field error.
+func Field(field string, code gen.FieldErrorCode) gen.FieldError {
+	return gen.FieldError{Field: field, Code: code}
+}

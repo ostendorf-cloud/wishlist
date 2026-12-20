@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+// A labeled text area with a hint, an optional character count and the error of its field.
+const props = withDefaults(
+  defineProps<{
+    label: string
+    error?: string
+    hint?: string
+    maxlength?: number
+    rows?: number
+    mono?: boolean
+    required?: boolean
+  }>(),
+  {
+    error: undefined,
+    hint: undefined,
+    maxlength: undefined,
+    rows: 4,
+    mono: false,
+    required: false,
+  },
+)
+
+const model = defineModel<string>({ required: true })
+const { t } = useI18n()
+const id = useId()
+const describedBy = computed(
+  () =>
+    [props.hint ? `${id}-hint` : '', props.error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined,
+)
+</script>
+
+<template>
+  <UiField :data-invalid="!!error">
+    <UiFieldLabel :for="id">{{ label }}</UiFieldLabel>
+    <UiTextarea
+      :id="id"
+      v-model="model"
+      :rows="rows"
+      :maxlength="maxlength"
+      :class="mono ? 'font-mono text-sm' : undefined"
+      :aria-required="required ? 'true' : undefined"
+      :aria-invalid="!!error"
+      :aria-describedby="describedBy"
+    />
+    <UiFieldDescription v-if="hint" :id="`${id}-hint`">{{ hint }}</UiFieldDescription>
+    <UiFieldError :id="`${id}-error`" :errors="error ? [t(error)] : []" />
+  </UiField>
+</template>

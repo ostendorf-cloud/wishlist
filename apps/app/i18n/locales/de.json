@@ -1,0 +1,209 @@
+{
+  "app": {
+    "name": "Wunschliste",
+    "skip": "Zum Inhalt springen"
+  },
+  "nav": {
+    "lists": "Deine Listen"
+  },
+  "auth": {
+    "login": {
+      "title": "Anmelden",
+      "lead": "Gib deine E-Mail-Adresse und dein Passwort ein.",
+      "submit": "Anmelden",
+      "toSignup": "Konto anlegen"
+    },
+    "signup": {
+      "title": "Konto anlegen",
+      "lead": "Du brauchst nur eine E-Mail-Adresse und ein Passwort. Gäste deiner Listen brauchen kein Konto.",
+      "submit": "Konto anlegen",
+      "toLogin": "Ich habe schon ein Konto"
+    },
+    "signOut": "Abmelden",
+    "signOutFailed": "Du konntest nicht abgemeldet werden"
+  },
+  "common": {
+    "save": "Speichern",
+    "saving": "Wird gespeichert",
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "loading": "Wird geladen",
+    "archive": "Archivieren",
+    "unarchive": "Zurückholen",
+    "retry": "Noch einmal versuchen"
+  },
+  "states": {
+    "error": {
+      "retry": "Noch einmal versuchen"
+    }
+  },
+  "errors": {
+    "code": {
+      "unauthenticated": "Melde dich an, um weiterzumachen, oder prüfe E-Mail-Adresse und Passwort.",
+      "forbidden": "Diese Seite ist veraltet. Lade sie neu und versuche es noch einmal.",
+      "origin_not_allowed": "Die Anfrage kam von einer Seite, die sie nicht senden darf.",
+      "not_found": "Diese Liste oder dieser Wunsch existiert nicht oder gehört dir nicht.",
+      "validation_failed": "Ein Teil deiner Eingabe ist nicht gültig. Prüfe sie und versuche es noch einmal.",
+      "conflict": "Die Daten haben sich inzwischen geändert. Lade die Seite neu und versuche es noch einmal.",
+      "email_taken": "Mit dieser E-Mail-Adresse gibt es schon ein Konto.",
+      "list_closed": "Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.",
+      "not_available": "Jemand anderes hat diesen Wunsch inzwischen übernommen.",
+      "payload_too_large": "Diese Anfrage war zu groß.",
+      "rate_limited": "Zu viele Versuche. Warte einen Moment und versuche es noch einmal.",
+      "internal": "Auf dem Server ist etwas schiefgegangen. Bitte versuche es noch einmal.",
+      "unknown": "Etwas ist schiefgegangen. Bitte versuche es noch einmal."
+    },
+    "field": {
+      "required": "Dieses Feld ist erforderlich.",
+      "invalid_format": "Dieser Wert ist nicht gültig.",
+      "too_long": "Dieser Text ist zu lang.",
+      "too_short": "Dieser Text ist zu kurz.",
+      "out_of_range": "Diese Zahl liegt außerhalb des erlaubten Bereichs.",
+      "unknown": "Dieser Wert ist nicht gültig."
+    },
+    "network": "Der Server war nicht erreichbar. Prüfe deine Verbindung und versuche es noch einmal.",
+    "loadTitle": "Das ließ sich nicht laden",
+    "toLists": "Zurück zu deinen Listen",
+    "settings": {
+      "title": "Die App startet nicht",
+      "text": "Ihre Einstellungen ließen sich nicht laden. Versuche es gleich noch einmal."
+    },
+    "unreachable": {
+      "title": "Der Server ist nicht erreichbar",
+      "text": "Prüfe deine Verbindung und versuche es noch einmal."
+    },
+    "page": {
+      "title": "Seite nicht gefunden",
+      "text": "Diese Seite gibt es nicht."
+    }
+  },
+  "dashboard": {
+    "title": "Deine Listen",
+    "lead": "Eine Liste pro Anlass.",
+    "newList": "Neue Liste",
+    "showArchived": "Archivierte Listen anzeigen",
+    "emptyTitle": "Noch keine Listen",
+    "emptyText": "Lege eine Liste für einen Geburtstag, eine Hochzeit oder einen anderen Anlass an.",
+    "archivedBadge": "Archiviert",
+    "sharedBadge": "Geteilt",
+    "wishCount": "{n} Wunsch | {n} Wünsche",
+    "on": "Am {date}"
+  },
+  "list": {
+    "addWish": "Wunsch hinzufügen",
+    "editList": "Liste bearbeiten",
+    "archiveList": "Liste archivieren",
+    "unarchiveList": "Liste zurückholen",
+    "deleteList": "Liste löschen",
+    "showArchived": "Archivierte Wünsche anzeigen",
+    "emptyTitle": "Noch keine Wünsche",
+    "emptyText": "Füge den ersten Wunsch zu dieser Liste hinzu.",
+    "archivedBadge": "Archivierte Liste",
+    "wishesHeading": "Wünsche",
+    "deleteTitle": "Diese Liste löschen?",
+    "deleteText": "Die Liste und alle ihre Wünsche werden endgültig entfernt.",
+    "deleted": "Liste gelöscht",
+    "archived": "Liste archiviert",
+    "unarchived": "Liste zurückgeholt",
+    "guestsClosed": "Gäste können von dieser Liste keine Wünsche übernehmen.",
+    "blind": "Du siehst nie, welchen Wunsch ein Gast übernommen hat. So bleibt die Überraschung.",
+    "shareHeading": "Gästelink",
+    "shareText": "Wer diesen Link hat, kann die Liste lesen und Wünsche übernehmen. Gäste brauchen kein Konto.",
+    "shareCreate": "Gästelink erstellen",
+    "shareNew": "Neuen Link erstellen",
+    "shareRevoke": "Link widerrufen",
+    "shareCopy": "Link kopieren",
+    "shareLinkLabel": "Gästelink",
+    "shareCreated": "Gästelink erstellt",
+    "shareRotated": "Neuer Gästelink erstellt, der alte funktioniert nicht mehr",
+    "shareRevoked": "Gästelink widerrufen",
+    "shareCopied": "Link kopiert",
+    "shareCopyFailed": "Der Link ließ sich nicht kopieren. Markiere ihn und kopiere ihn von Hand."
+  },
+  "listForm": {
+    "newTitle": "Neue Liste",
+    "editTitle": "Liste bearbeiten",
+    "created": "Liste angelegt",
+    "saved": "Liste gespeichert",
+    "reserveOpen": "Gäste können von dieser Liste Wünsche übernehmen",
+    "reserveOpenHint": "Schalte das aus, um die Liste für Gäste zu schließen."
+  },
+  "wish": {
+    "archivedBadge": "Archiviert",
+    "mostWanted": "Ganz oben",
+    "idea": "Idee",
+    "quantity": "Gewünscht: {n}",
+    "visit": "Link öffnen",
+    "archived": "Wunsch archiviert",
+    "unarchived": "Wunsch zurückgeholt",
+    "deleteTitle": "Diesen Wunsch löschen?",
+    "deleteText": "Der Wunsch wird endgültig entfernt.",
+    "deleted": "Wunsch gelöscht",
+    "forWish": "{action}: {title}"
+  },
+  "wishForm": {
+    "newTitle": "Neuer Wunsch",
+    "editTitle": "Wunsch bearbeiten",
+    "created": "Wunsch hinzugefügt",
+    "saved": "Wunsch gespeichert",
+    "priorityIdea": "Eine Idee",
+    "priorityNormal": "Normal",
+    "priorityMost": "Ganz oben"
+  },
+  "fields": {
+    "email": "E-Mail-Adresse",
+    "password": "Passwort",
+    "passwordHint": "Mindestens 10 Zeichen.",
+    "title": "Titel",
+    "occasion": "Anlass",
+    "greeting": "Begrüßung",
+    "greetingHint": "Wird Gästen über der Liste angezeigt.",
+    "eventDate": "Datum",
+    "eventDateHint": "Format: 2030-05-01",
+    "description": "Beschreibung",
+    "url": "Link",
+    "urlHint": "Eine Webadresse, die mit http:// oder https:// beginnt",
+    "shop": "Shop",
+    "price": "Preis",
+    "priceHint": "Zum Beispiel 19,90",
+    "currency": "Währung",
+    "currencyHint": "Drei Buchstaben, zum Beispiel EUR",
+    "priority": "Wichtigkeit",
+    "quantity": "Wie viele"
+  },
+  "guest": {
+    "notFoundTitle": "Diese Liste ist nicht verfügbar",
+    "notFound": "Der Link ist nicht mehr gültig, oder er war es nie.",
+    "wishesHeading": "Wünsche",
+    "emptyTitle": "Noch keine Wünsche",
+    "emptyText": "Die Besitzerin oder der Besitzer hat dieser Liste noch keinen Wunsch hinzugefügt.",
+    "open": "Noch {n} offen",
+    "taken": "Alles vergeben",
+    "mine": "Du hast {n} von diesem Wunsch übernommen",
+    "closed": "Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.",
+    "reserve": "Diesen Wunsch übernehmen",
+    "release": "Wieder freigeben",
+    "change": "Anzahl ändern",
+    "quantity": "Wie viele übernimmst du?",
+    "name": "Dein Name",
+    "nameHint": "Optional. Nur du siehst ihn. Die Besitzerin oder der Besitzer sieht nie, wer was übernommen hat.",
+    "reservedToast": "Wunsch übernommen",
+    "releasedToast": "Wunsch freigegeben"
+  },
+  "preferences": {
+    "languageNow": "Sprache: {name}",
+    "colorModeNow": "Darstellung: {mode}. Wechseln zu {next}"
+  },
+  "theme": {
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "legal": {
+    "label": "Rechtliches",
+    "imprint": "Impressum",
+    "privacy": "Datenschutz",
+    "newTab": "(öffnet in einem neuen Tab)"
+  }
+}

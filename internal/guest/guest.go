@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package guest implements the operations of a guest who opened a share link: look at the list and
+// reserve or release wishes. A guest has no account. Their identity is a random key in a cookie of
+// their own, and the database only ever sees its SHA-256 hash.
+//
+// This is the one package that reads or writes what guests took. Package owner must not import it.
+package guest
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/wishlist/internal/db"
+	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/wishlist/internal/metrics"
+	"github.com/ostendorf-cloud/wishlist/internal/problem"
+	"github.com/ostendorf-cloud/wishlist/internal/reqctx"
+	"github.com/ostendorf-cloud/wishlist/internal/token"
+)
+
+const (
+	keyBytes    = 32
+	maxWishes   = 1000
+	maxNameRune = 60
+)
+
+// Options configures a Service.
+type Options struct {
+	DB      *pgxpool.Pool
+	Cookies auth.Cookies
+	Metrics *metrics.Domain
+	// Now is the clock. It is time.Now when nil.
+	Now func() time.Time
+}
+
+// Service implements the guest operations of the API.
+type Service struct {
+	pool    *pgxpool.Pool
+	q       *sqlcgen.Queries
+	cookies auth.Cookies
+	metrics *metrics.Domain
+	now     func() time.Time
+}
+
+// New returns a Service.
+func New(opts Options) *Service {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics, now: now}
+}
+
+// identity returns the hash of the key of the guest. When the request has no valid key and mint is
+// set, it makes one and sets the cookie. Without a key and without mint it returns the hash of
+// nothing, which no row holds.
+func (s *Service) identity(ctx context.Context, mint bool) ([]byte, error) {
+	r, w := reqctx.Request(ctx), reqctx.Writer(ctx)
+	if c, err := r.Cookie(s.cookies.GuestName()); err == nil && token.Valid(c.Value, keyBytes) {
+		return token.Hash(c.Value), nil
+	}
+	if !mint {
+		return token.Hash(""), nil
+	}
+	key, err := token.Random(keyBytes)
+	if err != nil {
+		return nil, problem.ErrInternal.WithCause(err)
+	}
+	s.cookies.SetGuest(w, key)
+	return token.Hash(key), nil
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func internal(what string, err error) error {
+	return problem.ErrInternal.WithCause(fmt.Errorf("%s: %w", what, err))
+}
+
+// wishRow is the columns of a wish as a guest sees it.
+type wishRow struct {
+	ID           uuid.UUID
+	Title        string
+	Description  string
+	Url          string //nolint:revive // The name of the generated row, which this type converts from.
+	Shop         string
+	PriceCents   *int64
+	Currency     string
+	Priority     int16
+	Quantity     int32
+	Taken        int32
+	MineQuantity int32
+	MineState    string
+	MineName     string
+}
+
+func toSharedWish(r wishRow) gen.SharedWish {
+	w := gen.SharedWish{
+		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
+		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
+		Available: max(int(r.Quantity)-int(r.Taken), 0),
+	}
+	if r.MineQuantity > 0 {
+		w.Mine = &gen.SharedMine{Quantity: int(r.MineQuantity), State: gen.ReservationState(r.MineState), Name: r.MineName}
+	}
+	return w
+}
+
+// GetSharedList returns the shared list with what is available, and the reservations of the viewer.
+func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListRequestObject) (gen.GetSharedListResponseObject, error) {
+	list, err := s.q.GetSharedList(ctx, ptr(req.Token))
+	if db.IsNoRows(err) {
+		return nil, problem.ErrNotFound
+	}
+	if err != nil {
+		return nil, internal("get shared list", err)
+	}
+	guestKey, err := s.identity(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListSharedWishes(ctx, sqlcgen.ListSharedWishesParams{
+		ListID: list.ID, GuestKeyHash: guestKey, MaxRows: maxWishes,
+	})
+	if err != nil {
+		return nil, internal("list shared wishes", err)
+	}
+	wishes := make([]gen.SharedWish, 0, len(rows))
+	for _, r := range rows {
+		wishes = append(wishes, toSharedWish(wishRow(r)))
+	}
+	out := gen.SharedList{
+		Title: list.Title, Occasion: list.Occasion, Greeting: list.Greeting, ReserveOpen: list.ReserveOpen, Wishes: wishes,
+	}
+	if list.EventDate != nil {
+		out.EventDate = toDate(*list.EventDate)
+	}
+	return gen.GetSharedList200JSONResponse(out), nil
+}
+
+// ReserveWish takes pieces of a wish for the guest. A second call changes the first reservation.
+func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObject) (gen.ReserveWishResponseObject, error) {
+	quantity, state, name, err := validate(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	guestKey, err := s.identity(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	id, err := token.NewID()
+	if err != nil {
+		return nil, problem.ErrInternal.WithCause(err)
+	}
+	var existed bool
+	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		// The lock makes two guests who take the last piece at once wait for each other.
+		wish, err := q.LockSharedWish(ctx, sqlcgen.LockSharedWishParams{WishID: req.WishId, ShareToken: ptr(req.Token)})
+		if db.IsNoRows(err) {
+			return problem.ErrNotFound
+		}
+		if err != nil {
+			return internal("lock wish", err)
+		}
+		if !wish.ReserveOpen {
+			return problem.ErrListClosed
+		}
+		others, err := q.CountTakenByOthers(ctx, sqlcgen.CountTakenByOthersParams{WishID: req.WishId, GuestKeyHash: guestKey})
+		if err != nil {
+			return internal("count taken", err)
+		}
+		if int(others)+quantity > int(wish.Quantity) {
+			return problem.ErrNotAvailable
+		}
+		existed, err = q.HasReservation(ctx, sqlcgen.HasReservationParams{WishID: req.WishId, GuestKeyHash: guestKey})
+		if err != nil {
+			return internal("look for the reservation", err)
+		}
+		_, err = q.UpsertReservation(ctx, sqlcgen.UpsertReservationParams{
+			ID: id, WishID: req.WishId, GuestKeyHash: guestKey, GuestName: name, Quantity: int32(quantity), //nolint:gosec // Checked by validate.
+			State: state, Now: s.now(),
+		})
+		if err != nil {
+			return internal("save the reservation", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !existed {
+		s.metrics.WishesReserved.Inc()
+	}
+	view, err := s.view(ctx, req.Token, req.WishId, guestKey)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReserveWish200JSONResponse(view), nil
+}
+
+// ReleaseWish gives back the reservation of the guest. It never touches the reservation of another guest.
+func (s *Service) ReleaseWish(ctx context.Context, req gen.ReleaseWishRequestObject) (gen.ReleaseWishResponseObject, error) {
+	guestKey, err := s.identity(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.q.SharedWishInList(ctx, sqlcgen.SharedWishInListParams{WishID: req.WishId, ShareToken: ptr(req.Token)}); db.IsNoRows(err) {
+		return nil, problem.ErrNotFound
+	} else if err != nil {
+		return nil, internal("find wish", err)
+	}
+	n, err := s.q.DeleteReservation(ctx, sqlcgen.DeleteReservationParams{WishID: req.WishId, GuestKeyHash: guestKey})
+	if err != nil {
+		return nil, internal("delete the reservation", err)
+	}
+	if n == 0 {
+		return nil, problem.ErrNotFound
+	}
+	view, err := s.view(ctx, req.Token, req.WishId, guestKey)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReleaseWish200JSONResponse(view), nil
+}
+
+func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID, guestKey []byte) (gen.SharedWish, error) {
+	row, err := s.q.GetSharedWish(ctx, sqlcgen.GetSharedWishParams{WishID: wishID, ShareToken: &shareToken, GuestKeyHash: guestKey})
+	if db.IsNoRows(err) {
+		return gen.SharedWish{}, problem.ErrNotFound
+	}
+	if err != nil {
+		return gen.SharedWish{}, internal("get shared wish", err)
+	}
+	return toSharedWish(wishRow(row)), nil
+}
+
+func validate(body *gen.ReserveWishJSONRequestBody) (quantity int, state, name string, err error) {
+	quantity, state = 1, string(gen.Reserved)
+	if body == nil {
+		return quantity, state, "", nil
+	}
+	var fields []gen.FieldError
+	if body.Quantity != nil {
+		quantity = *body.Quantity
+		if quantity < 1 || quantity > 999 {
+			fields = append(fields, problem.Field("quantity", gen.OutOfRange))
+		}
+	}
+	if body.State != nil {
+		state = string(*body.State)
+		if !body.State.Valid() {
+			fields = append(fields, problem.Field("state", gen.InvalidFormat))
+		}
+	}
+	if body.Name != nil {
+		name = strings.TrimSpace(*body.Name)
+		if utf8.RuneCountInString(name) > maxNameRune {
+			fields = append(fields, problem.Field("name", gen.TooLong))
+		}
+	}
+	if len(fields) > 0 {
+		return 0, "", "", problem.Invalid(fields...)
+	}
+	return quantity, state, name, nil
+}

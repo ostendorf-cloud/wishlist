@@ -1,0 +1,644 @@
+# SPDX-License-Identifier: Apache-2.0
+openapi: 3.0.3
+info:
+  title: wishlist API
+  version: 1.0.0
+  license:
+    name: Apache License 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  description: |
+    The API of the wishlist. Owners sign up with an email address and a password and manage lists
+    and wishes. Guests open a share link and reserve or release wishes without an account.
+
+    ## Conventions
+
+    - IDs are UUIDv7. Times are RFC 3339 in UTC. A date is `YYYY-MM-DD`.
+    - JSON fields are snake_case.
+    - An error is `application/problem+json` with a stable `code`.
+    - A request body is at most 1 MiB. A client tolerates unknown fields and unknown enum values.
+    - The API is mounted below `/api` on the host of the app, so cookies stay on one origin.
+    - A writing request must carry an `Origin` header the server allows, or the answer is
+      `origin_not_allowed`.
+
+    ## Owners
+
+    An owner holds a session cookie, set by `signup` and `login`. Alongside it the server sets a
+    second cookie with the CSRF token, which the page can read. Every writing request of an owner
+    sends the value of that cookie in the header `X-CSRF-Token`, or the answer is `forbidden`.
+    Signup and login are limited per client: past the limit the answer is `rate_limited`.
+
+    ## Guests
+
+    A guest has no account. The server mints a random key in a cookie on the first visit of a
+    share link and keeps only its SHA-256 hash. The key lets a guest change or release their own
+    reservation, and nothing else.
+
+    ## What the owner never sees
+
+    A reservation is invisible to the owner of the list. No operation tagged `owner` returns a
+    reservation, a count of taken pieces or a guest name, and tests enforce it.
+
+servers:
+  - url: /api
+    description: The API below the host of the app.
+
+tags:
+  - name: auth
+    description: Signup, login and logout of owners.
+  - name: owner
+    description: Lists and wishes of the signed-in owner. Never shows a reservation.
+  - name: guest
+    description: The shared list and reservations. Needs the share token, no account.
+
+security: []
+
+paths:
+  /auth/signup:
+    post:
+      operationId: signup
+      tags: [auth]
+      summary: Sign up
+      description: Creates an account and signs it in. Signup is always open.
+      requestBody:
+        description: The email address and the password of the new account.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+            example: { email: "ada@example.com", password: "correct horse battery" }
+      responses:
+        "201":
+          description: The new owner. The cookies of the session are set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Owner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in
+      description: Checks the password and starts a session.
+      requestBody:
+        description: The email address and the password of the account.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+            example: { email: "ada@example.com", password: "correct horse battery" }
+      responses:
+        "200":
+          description: The owner. The cookies of the session are set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Owner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out
+      description: Ends the session and clears the cookies.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204": { description: The session is over. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /me:
+    get:
+      operationId: getMe
+      tags: [owner]
+      summary: Get the signed-in owner
+      description: The owner of the session.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The owner.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Owner" }
+        "401": { $ref: "#/components/responses/Problem" }
+
+  /lists:
+    get:
+      operationId: listLists
+      tags: [owner]
+      summary: List the lists of the owner
+      description: The lists of the owner, the newest first.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The lists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListPage" }
+        "401": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createList
+      tags: [owner]
+      summary: Create a list
+      description: Creates a list. It is not shared until the owner turns sharing on.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The fields of the new list.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ListCreate" }
+            example: { title: "Birthday", occasion: "30th birthday", event_date: "2027-03-14" }
+      responses:
+        "201":
+          description: The new list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /lists/{list_id}:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: getList
+      tags: [owner]
+      summary: Get a list with its wishes
+      description: The list and its wishes, in the order of the list.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The list and its wishes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListDetail" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateList
+      tags: [owner]
+      summary: Change a list
+      description: Changes the fields that the body names. An empty `event_date` clears the date.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The fields to change.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ListUpdate" }
+            example: { reserve_open: false }
+      responses:
+        "200":
+          description: The changed list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteList
+      tags: [owner]
+      summary: Delete a list
+      description: Deletes the list with its wishes. Every share link of it stops working.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204": { description: The list is gone. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /lists/{list_id}/share:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    post:
+      operationId: shareList
+      tags: [owner]
+      summary: Set or rotate the share link
+      description: Gives the list a new share token. A token handed out before stops working.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "200":
+          description: The list with its new share token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: unshareList
+      tags: [owner]
+      summary: Turn the share link off
+      description: Removes the share token. The old link answers `not_found` from then on.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "200":
+          description: The list without a share token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /lists/{list_id}/wishes:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    post:
+      operationId: createWish
+      tags: [owner]
+      summary: Add a wish to a list
+      description: Adds a wish at the end of the list.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The fields of the new wish.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WishCreate" }
+            example: { title: "Headphones", price_cents: 12900, quantity: 1 }
+      responses:
+        "201":
+          description: The new wish.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /wishes/{wish_id}:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    get:
+      operationId: getWish
+      tags: [owner]
+      summary: Get a wish
+      description: One wish of the owner.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The wish.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateWish
+      tags: [owner]
+      summary: Change a wish
+      description: Changes the fields that the body names. `clear_price` removes the price.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The fields to change.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WishUpdate" }
+            example: { title: "Better headphones" }
+      responses:
+        "200":
+          description: The changed wish.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteWish
+      tags: [owner]
+      summary: Delete a wish
+      description: Deletes the wish.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204": { description: The wish is gone. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /shared/{token}:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+    get:
+      operationId: getSharedList
+      tags: [guest]
+      summary: Open a shared list
+      description: The list and its wishes with what is still available, and the reservations of
+        the viewer. Mints the guest key on the first visit.
+      responses:
+        "200":
+          description: The shared list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedList" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /shared/{token}/wishes/{wish_id}/reservation:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+      - $ref: "#/components/parameters/WishId"
+    put:
+      operationId: reserveWish
+      tags: [guest]
+      summary: Reserve a wish
+      description: Takes a number of pieces of the wish. A second call of the same guest changes the
+        first reservation. A closed list refuses.
+      requestBody:
+        description: How many pieces to take and in which state, with an optional name.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationInput" }
+            example: { quantity: 1, state: "reserved", name: "Grandma" }
+      responses:
+        "200":
+          description: The wish as the guest sees it now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedWish" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: releaseWish
+      tags: [guest]
+      summary: Release a reservation
+      description: Gives back the reservation of this guest. Works on a closed list too.
+        Another guest's reservation is never touched.
+      responses:
+        "200":
+          description: The wish as the guest sees it now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedWish" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-wishlist_session
+      description: The session cookie set by signup and login. Plain `wishlist_session` when the server runs without TLS on localhost.
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: The value of the CSRF cookie. Required on every writing request of an owner.
+
+  parameters:
+    ListId:
+      name: list_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WishId:
+      name: wish_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ShareToken:
+      name: token
+      in: path
+      required: true
+      description: The share token of a list.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+
+  responses:
+    Problem:
+      description: An error. The `code` is stable.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: about:blank
+            title: The resource does not exist
+            status: 404
+            code: not_found
+
+  schemas:
+    ErrorCode:
+      type: string
+      description: The stable code of an error.
+      enum:
+        - unauthenticated
+        - forbidden
+        - origin_not_allowed
+        - not_found
+        - validation_failed
+        - conflict
+        - email_taken
+        - list_closed
+        - not_available
+        - payload_too_large
+        - rate_limited
+        - internal
+    FieldErrorCode:
+      type: string
+      enum: [required, invalid_format, too_long, too_short, out_of_range]
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string }
+        code: { $ref: "#/components/schemas/FieldErrorCode" }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, example: "about:blank" }
+        title: { type: string }
+        status: { type: integer }
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        detail: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 200, format: password }
+    Owner:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+
+    ListCreate:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        occasion: { type: string, maxLength: 200 }
+        event_date: { type: string, format: date }
+        greeting: { type: string, maxLength: 2000 }
+    ListUpdate:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        occasion: { type: string, maxLength: 200 }
+        event_date:
+          type: string
+          maxLength: 10
+          description: A date `YYYY-MM-DD`, or an empty string to clear it.
+        greeting: { type: string, maxLength: 2000 }
+        reserve_open: { type: boolean }
+        archived: { type: boolean }
+    List:
+      type: object
+      required: [id, title, occasion, event_date, greeting, share_token, reserve_open, archived, wish_count, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        occasion: { type: string }
+        event_date: { type: string, format: date, nullable: true }
+        greeting: { type: string }
+        share_token:
+          type: string
+          nullable: true
+          description: The token in the share link. `null` while sharing is off.
+        reserve_open: { type: boolean }
+        archived: { type: boolean }
+        wish_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ListPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/List" }
+    ListDetail:
+      type: object
+      required: [list, wishes]
+      properties:
+        list: { $ref: "#/components/schemas/List" }
+        wishes:
+          type: array
+          items: { $ref: "#/components/schemas/Wish" }
+
+    WishCreate:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        url: { type: string, maxLength: 2000 }
+        shop: { type: string, maxLength: 200 }
+        price_cents: { type: integer, format: int64, minimum: 0 }
+        currency: { type: string, pattern: "^[A-Z]{3}$", default: EUR }
+        priority: { type: integer, minimum: 0, maximum: 2, default: 1 }
+        quantity: { type: integer, minimum: 1, maximum: 999, default: 1 }
+    WishUpdate:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        url: { type: string, maxLength: 2000 }
+        shop: { type: string, maxLength: 200 }
+        price_cents: { type: integer, format: int64, minimum: 0 }
+        clear_price: { type: boolean }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        priority: { type: integer, minimum: 0, maximum: 2 }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+        archived: { type: boolean }
+    Wish:
+      type: object
+      required: [id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position, archived, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        list_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        url: { type: string }
+        shop: { type: string }
+        price_cents: { type: integer, format: int64, nullable: true }
+        currency: { type: string }
+        priority: { type: integer }
+        quantity: { type: integer }
+        position: { type: integer }
+        archived: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SharedList:
+      type: object
+      required: [title, occasion, event_date, greeting, reserve_open, wishes]
+      properties:
+        title: { type: string }
+        occasion: { type: string }
+        event_date: { type: string, format: date, nullable: true }
+        greeting: { type: string }
+        reserve_open: { type: boolean }
+        wishes:
+          type: array
+          items: { $ref: "#/components/schemas/SharedWish" }
+    SharedWish:
+      type: object
+      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, available, mine]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        url: { type: string }
+        shop: { type: string }
+        price_cents: { type: integer, format: int64, nullable: true }
+        currency: { type: string }
+        priority: { type: integer }
+        quantity: { type: integer }
+        available:
+          type: integer
+          description: How many pieces nobody has taken.
+        mine:
+          nullable: true
+          description: The reservation of the viewer, or `null`.
+          allOf:
+            - $ref: "#/components/schemas/SharedMine"
+    SharedMine:
+      type: object
+      required: [quantity, state, name]
+      properties:
+        quantity: { type: integer }
+        state: { $ref: "#/components/schemas/ReservationState" }
+        name: { type: string }
+    ReservationState:
+      type: string
+      enum: [reserved, bought]
+    ReservationInput:
+      type: object
+      properties:
+        quantity: { type: integer, minimum: 1, maximum: 999, default: 1 }
+        state: { $ref: "#/components/schemas/ReservationState" }
+        name: { type: string, maxLength: 60 }
