@@ -22,16 +22,19 @@ The chart is published as an OCI artifact, signed with keyless `cosign`. Create 
 kubectl create namespace wishlist
 kubectl --namespace wishlist create secret generic wishlist-database \
   --from-literal=database-url='postgres://user:password@postgres.example.com:5432/wishlist?sslmode=require'
+kubectl --namespace wishlist create secret generic wishlist-totp \
+  --from-literal=totp-key="$(openssl rand -base64 32)"
 
 helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --namespace wishlist \
   --version <version> \
   --set host=wishlist.example.com \
   --set database.existingSecret=wishlist-database \
+  --set totp.existingSecret=wishlist-totp \
   --set ingress.enabled=true
 ```
 
-`database.existingSecret` and `host` are required. The Secret holds the connection string under the key `database.secretKey` (default `database-url`). The chart reads it as `WISHLIST_DATABASE_URL` and never creates or logs it.
+`database.existingSecret`, `totp.existingSecret` and `host` are required. The Secret of the database holds the connection string under the key `database.secretKey` (default `database-url`). The chart reads it as `WISHLIST_DATABASE_URL` and never creates or logs it. The Secret of the second factor holds a key under `totp.secretKey` (default `totp-key`): the base64 of 32 random bytes, which the API reads as `WISHLIST_TOTP_KEY`. Keep the key: when it is lost or changed, every enabled second factor stops working.
 
 Verify the signature of the chart before you install it:
 
@@ -157,3 +160,5 @@ Kubernetes: `>=1.30.0-0`
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |
+| totp.existingSecret | string | `""` | Name of an existing Secret that holds the key of the second factor secrets (`WISHLIST_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API reads it only. Losing or changing the key makes every enabled second factor unusable. |
+| totp.secretKey | string | `"totp-key"` | Key in that Secret. |

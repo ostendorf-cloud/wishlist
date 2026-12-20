@@ -28,6 +28,20 @@ info:
     sends the value of that cookie in the header `X-CSRF-Token`, or the answer is `forbidden`.
     Signup and login are limited per client: past the limit the answer is `rate_limited`.
 
+    An owner can turn on a second factor, a TOTP code (RFC 6238, SHA-1, 6 digits, 30 seconds) from
+    an authenticator app. `startTotpSetup` returns a new secret and an `otpauth://` URI. The second
+    factor is on once `confirmTotp` accepts a code of that secret. It then returns 10 recovery
+    codes, once, and ends every other session of the owner. The secret is never returned again.
+    `disableTotp` turns the second factor off and deletes the recovery codes.
+
+    With the second factor on, `login` needs a `code` or a `recovery_code` besides the password.
+    Without one the answer is `totp_required`, and only after the password was right. A wrong
+    code, a code that was used before and a used recovery code answer `totp_invalid`. A code works
+    once: the server accepts only a step of 30 seconds later than the last one it accepted.
+    After 5 wrong codes the account refuses codes for 15 minutes and answers `rate_limited` with
+    `Retry-After`, also for a right code. Confirming and disabling count against the same lockout.
+    A recovery code works once. Turning the second factor off and on again makes new ones.
+
     ## Guests
 
     A guest has no account. The server mints a random key in a cookie on the first visit of a
@@ -56,8 +70,8 @@ info:
     ### Comments
 
     The owner sees the text of a comment and the name the guest typed for it, and answers it. The
-    owner never sees the key of a guest, and nothing links a comment to a reservation: two comments
-    carry the same fields whether or not their author took a wish. The owner deletes any comment on
+    owner never sees the key of a guest, and nothing links a comment to a reservation or a pledge: two comments
+    carry the same fields whether or not their author took or pledged for a wish. The owner deletes any comment on
     their lists, with its answers.
 
 servers:
@@ -102,13 +116,15 @@ paths:
       operationId: login
       tags: [auth]
       summary: Log in
-      description: Checks the password and starts a session.
+      description: >-
+        Checks the password and starts a session. An account with a second factor also needs a
+        `code` or a `recovery_code`, see Owners.
       requestBody:
-        description: The email address and the password of the account.
+        description: The email address and the password of the account, and the code of the second factor.
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Credentials" }
+            schema: { $ref: "#/components/schemas/LoginRequest" }
             example: { email: "ada@example.com", password: "correct horse battery" }
       responses:
         "200":
@@ -147,6 +163,80 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Owner" }
         "401": { $ref: "#/components/responses/Problem" }
+
+  /me/totp/setup:
+    post:
+      operationId: startTotpSetup
+      tags: [owner]
+      summary: Start the second factor
+      description: >-
+        Makes a new secret and returns it with its `otpauth://` URI. A setup that was started before
+        and not confirmed is replaced. The second factor is not on until `confirmTotp` accepts a code.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "200":
+          description: The secret, shown only now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TotpSetup" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /me/totp/confirm:
+    post:
+      operationId: confirmTotp
+      tags: [owner]
+      summary: Confirm the second factor
+      description: >-
+        Turns the second factor on when the code matches the secret of the pending setup. Ends every
+        other session of the owner and returns the recovery codes, once.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: A code from the authenticator app.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TotpConfirm" }
+            example: { code: "123456" }
+      responses:
+        "200":
+          description: The recovery codes, shown only now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodes" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /me/totp/disable:
+    post:
+      operationId: disableTotp
+      tags: [owner]
+      summary: Turn the second factor off
+      description: >-
+        Needs the password and a code or a recovery code. Deletes the secret and the recovery codes.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The password and a code or a recovery code.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TotpDisable" }
+            example: { password: "correct horse battery", code: "123456" }
+      responses:
+        "204": { description: The second factor is off. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
 
   /lists:
     get:
@@ -644,6 +734,10 @@ components:
         - not_pledgeable
         - payload_too_large
         - rate_limited
+        - totp_required
+        - totp_invalid
+        - totp_not_pending
+        - totp_enabled
         - internal
     FieldErrorCode:
       type: string
@@ -673,12 +767,52 @@ components:
       properties:
         email: { type: string, maxLength: 254 }
         password: { type: string, minLength: 10, maxLength: 200, format: password }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 200, format: password }
+        code:
+          type: string
+          pattern: "^[0-9 ]{6,8}$"
+          description: The code of the authenticator app. Not together with `recovery_code`.
+        recovery_code:
+          type: string
+          maxLength: 20
+          description: A recovery code. Not together with `code`.
     Owner:
       type: object
-      required: [id, email]
+      required: [id, email, totp_enabled]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
+        totp_enabled: { type: boolean, description: Whether the owner has a second factor. }
+    TotpSetup:
+      type: object
+      required: [secret, uri]
+      properties:
+        secret: { type: string, description: The secret in base32 without padding. }
+        uri: { type: string, description: "The `otpauth://` URI of the secret, for a QR code." }
+    TotpConfirm:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[0-9 ]{6,8}$" }
+    TotpDisable:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, maxLength: 200, format: password }
+        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
+        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
+    RecoveryCodes:
+      type: object
+      required: [codes]
+      properties:
+        codes:
+          type: array
+          items: { type: string }
 
     ListCreate:
       type: object

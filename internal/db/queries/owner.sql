@@ -6,23 +6,30 @@ VALUES (@id, @email, @email_key, @password_hash, @now, @now)
 RETURNING id, email, created_at;
 
 -- name: GetOwnerByEmailKey :one
-SELECT id, email, email_key, password_hash, created_at
-FROM owners
-WHERE email_key = @email_key;
+SELECT o.id, o.email, o.email_key, o.password_hash, o.created_at,
+       (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
+FROM owners o
+LEFT JOIN owner_totp t ON t.owner_id = o.id
+WHERE o.email_key = @email_key;
 
 -- name: CreateSession :exec
 INSERT INTO sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)
 VALUES (@id, @token_hash, @csrf_hash, @owner_id, @now, @now, @expires_at);
 
 -- name: GetSessionByTokenHash :one
-SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email
+SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
+       (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN owners o ON o.id = s.owner_id
+LEFT JOIN owner_totp t ON t.owner_id = o.id
 WHERE s.token_hash = @token_hash
   AND s.expires_at > @now;
 
 -- name: DeleteSessionByTokenHash :exec
 DELETE FROM sessions WHERE token_hash = @token_hash;
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM sessions WHERE owner_id = @owner_id AND token_hash <> @keep;
 
 -- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at <= @now;

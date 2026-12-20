@@ -32,6 +32,12 @@ database:
   # -- Key in that Secret.
   secretKey: "database-url"
 
+totp:
+  # -- Name of an existing Secret that holds the key of the second factor secrets (`WISHLIST_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API reads it only. Losing or changing the key makes every enabled second factor unusable.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "totp-key"
+
 api:
   image:
     # -- Repository of the API image.

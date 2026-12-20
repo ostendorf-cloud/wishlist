@@ -60,6 +60,33 @@ tests:
             name: WISHLIST_DATABASE_URL
             valueFrom: { secretKeyRef: { name: wishlist-database, key: database-url } }
 
+  - it: reads the key of the second factor from the Secret by name and key
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_TOTP_KEY
+            valueFrom: { secretKeyRef: { name: wishlist-totp, key: totp-key } }
+
+  - it: takes the key of the second factor Secret from the values
+    template: templates/deployment-api.yaml
+    set:
+      totp.secretKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_TOTP_KEY
+            valueFrom: { secretKeyRef: { name: wishlist-totp, key: key } }
+
+  - it: fails without the Secret of the second factor
+    template: templates/deployment-api.yaml
+    set:
+      totp.existingSecret: ""
+    asserts:
+      - failedTemplate: {}
+
   - it: takes the key of the Secret from the values
     template: templates/deployment-api.yaml
     set:

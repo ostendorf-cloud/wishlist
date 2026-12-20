@@ -65,6 +65,23 @@
         }
       }
     },
+    "totp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secretKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "existingSecret"
+      ]
+    },
     "database": {
       "type": "object",
       "additionalProperties": false,
@@ -408,7 +425,8 @@
     }
   },
   "required": [
-    "database"
+    "database",
+    "totp"
   ],
   "allOf": [
     {

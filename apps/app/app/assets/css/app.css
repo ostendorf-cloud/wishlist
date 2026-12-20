@@ -8,6 +8,10 @@
 :root {
   --radius: 0.5rem;
 
+  /* The QR code keeps black on white in both themes, because a scanner needs the contrast. */
+  --qr-light: #ffffff;
+  --qr-dark: #000000;
+
   --background: #d2cedc;
   --foreground: #2a2434;
   --card: #ffffff;
@@ -41,6 +45,8 @@
 }
 
 .dark {
+  --qr-light: #ffffff;
+  --qr-dark: #000000;
   --background: #07040c;
   --foreground: #d8d3e3;
   --card: #15121c;

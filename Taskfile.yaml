@@ -322,6 +322,8 @@ tasks:
       WISHLIST_ALLOWED_HOSTS: localhost,127.0.0.1
       WISHLIST_LOG_LEVEL: debug
       WISHLIST_INSECURE_COOKIES: "true"
+      # A fixed development key for the TOTP secrets, never use it in production.
+      WISHLIST_TOTP_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     cmds:
       - "{{.COMPOSE}} up --detach --build postgres"
       - "{{.COMPOSE}} run --rm --build migrate"

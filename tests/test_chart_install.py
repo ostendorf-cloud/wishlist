@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the chart install check, with every command replaced."""
 
+import base64
 import sys
 import unittest
 from collections.abc import Sequence
@@ -110,6 +111,10 @@ class InstallArgumentsTest(unittest.TestCase):
         joined = " ".join(chart_install.install_arguments())
         self.assertIn("database.existingSecret=wishlist-database", joined)
         self.assertNotIn("postgres://", joined)
+
+    def test_reads_the_second_factor_key_from_a_secret_by_name(self) -> None:
+        joined = " ".join(chart_install.install_arguments())
+        self.assertIn("totp.existingSecret=wishlist-totp", joined)
 
 
 class RunInstallTest(unittest.TestCase):
@@ -234,6 +239,17 @@ class SecretsTest(unittest.TestCase):
         ]
         secret = next(c for c in flat if "generic wishlist-database" in c)
         self.assertIn(f"--from-literal=database-url=postgres://wishlist:{password}@", secret)
+
+    def test_the_second_factor_key_is_32_random_bytes_in_base64(self) -> None:
+        keys = []
+        for _ in range(2):
+            run = Recorder()
+            run.go()
+            secret = next(c for c in run.flat() if "generic wishlist-totp" in c)
+            keys.append(secret.split("--from-literal=totp-key=")[1])
+        for key in keys:
+            self.assertEqual(len(base64.b64decode(key, validate=True)), 32)
+        self.assertNotEqual(keys[0], keys[1])
 
     def test_the_fixture_reads_the_password_from_the_secret(self) -> None:
         self.assertIn("name: postgres-credentials", FIXTURE)
