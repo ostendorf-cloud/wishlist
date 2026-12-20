@@ -40,6 +40,7 @@ interface Wish {
   quantity: number
   position: number
   archived: boolean
+  image_id: string | null
 }
 interface Reservation {
   wishId: string
@@ -95,7 +96,14 @@ const problem = (status: number, code: string, errors?: { field: string; code: s
   body: { type: 'about:blank', title: code, status, code, ...(errors ? { errors } : {}) },
 })
 
-type Answer = { status: number; body?: unknown; cookies?: string[] }
+type Answer = { status: number; body?: unknown; cookies?: string[]; image?: Buffer }
+
+// A 1x1 PNG, the picture of every preview.
+const picture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+const imageId = '0192f0a0-0000-7000-8000-00000000beef'
 
 function cookiesOf(request: IncomingMessage): Record<string, string> {
   const jar: Record<string, string> = {}
@@ -131,6 +139,7 @@ function sharedWish(wish: Wish, guest: string) {
     currency: wish.currency,
     priority: wish.priority,
     quantity: wish.quantity,
+    image_id: wish.image_id,
     available: wish.quantity - taken,
     mine: own ? { quantity: own.quantity, state: 'reserved', name: own.name } : null,
     // The thread is private: only the comments of this guest, with the answers to them.
@@ -192,6 +201,12 @@ function handle(
     }
   }
 
+  const sharedImage = /^\/api\/shared\/([^/]+)\/images\/([^/]+)$/.exec(path)
+  if (sharedImage) {
+    const list = lists.find((l) => l.share_token === sharedImage[1])
+    const shown = wishes.some((w) => w.listId === list?.id && !w.archived && w.image_id === sharedImage[2])
+    return shown ? { status: 200, image: picture } : problem(404, 'not_found')
+  }
   const shared =
     /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge|comments)(?:\/([^/]+))?)?$/.exec(path)
   if (shared) {
@@ -334,6 +349,24 @@ function handle(
     owner.totp = null
     return { status: 204 }
   }
+  if (path === '/api/wish-previews' && method === 'POST') {
+    const link = String(body.url ?? '')
+    if (!/^https?:\/\//.test(link))
+      return problem(400, 'validation_failed', [{ field: 'url', code: 'invalid_format' }])
+    if (!link.includes('shop.example')) return problem(422, 'preview_failed')
+    return {
+      status: 200,
+      body: {
+        url: link,
+        title: 'Espresso machine',
+        shop: 'Example Shop',
+        price_cents: 14990,
+        currency: 'EUR',
+        image_id: imageId,
+      },
+    }
+  }
+  if (path === `/api/images/${imageId}` && method === 'GET') return { status: 200, image: picture }
   const mine = (list: List | undefined) => (list && list.ownerId === ownerId ? list : undefined)
   if (path === '/api/lists') {
     if (method === 'GET')
@@ -414,6 +447,7 @@ function handle(
         quantity: Number(body.quantity ?? 1),
         position: wishes.filter((w) => w.listId === list.id).length + 1,
         archived: false,
+        image_id: (body.image_id as string | undefined) ?? null,
       }
       wishes.push(wish)
       return { status: 201, body: publicWish(wish) }
@@ -455,10 +489,12 @@ function handle(
         'priority',
         'quantity',
         'archived',
+        'image_id',
       ] as const) {
         if (key in body) (wish as unknown as Record<string, unknown>)[key] = body[key]
       }
       if (body.clear_price) wish.price_cents = null
+      if (body.clear_image) wish.image_id = null
       return { status: 200, body: publicWish(wish) }
     }
     if (method === 'DELETE') {
@@ -484,7 +520,10 @@ function send(response: ServerResponse, answer: Answer) {
     'Cache-Control': 'no-store',
   }
   if (answer.cookies?.length) headers['Set-Cookie'] = answer.cookies
-  if (answer.body !== undefined) {
+  if (answer.image) {
+    headers['Content-Type'] = 'image/png'
+    response.writeHead(answer.status, headers).end(answer.image)
+  } else if (answer.body !== undefined) {
     headers['Content-Type'] = answer.status >= 400 ? 'application/problem+json' : 'application/json'
     response.writeHead(answer.status, headers).end(JSON.stringify(answer.body))
   } else {

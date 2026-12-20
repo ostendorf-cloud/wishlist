@@ -63,6 +63,74 @@ test('a wish can be edited, archived and deleted, and a list closed', async ({ p
   await expect(page.getByText('Guests cannot take wishes from this list.')).toBeVisible()
 })
 
+test.describe('fill from a link', () => {
+  test.use({ allowStatuses: [422] })
+
+  test('a wish is filled from a shop link and shows its picture to the owner and a guest', async ({
+    page,
+    browser,
+  }) => {
+    await signUp(page)
+    await page.getByRole('link', { name: 'New list' }).click()
+    await page.getByLabel('Title').fill('Birthday')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Birthday' })).toBeVisible()
+    await page.getByRole('link', { name: 'Add wish' }).click()
+
+    // A link the server cannot read shows the message and keeps the form.
+    await page.getByLabel('Product link').fill('https://127.0.0.1/')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.getByRole('alert')).toContainText('could not be read')
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('')
+
+    // A readable link fills the fields. What the owner typed is replaced only after a question.
+    await page.getByLabel('Title', { exact: true }).fill('My own title')
+    await page.getByLabel('Product link').fill('https://shop.example/p/1')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Replace' }).click()
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Espresso machine')
+    await expect(page.getByLabel('Shop')).toHaveValue('Example Shop')
+    await expect(page.getByLabel('Price')).toHaveValue('149.90')
+    await expect(page.getByLabel('Currency')).toHaveValue('EUR')
+    await expect(page.getByLabel('Link', { exact: true })).toHaveValue('https://shop.example/p/1')
+    await expect(page.getByText('The fields are filled from the link')).toBeVisible()
+    await expectAccessible(page)
+    await expect(page.locator('form img')).toHaveCount(1)
+    await expect(page.locator('form img')).toHaveJSProperty('complete', true)
+
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+    const picture = page.locator('img[src*="/api/images/"]')
+    await expect(picture).toHaveCount(1)
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+    // The picture can be removed on edit.
+    await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+    await page.getByRole('button', { name: 'Remove picture' }).click()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+    await expect(page.locator('img[src*="/api/images/"]')).toHaveCount(0)
+
+    // A guest sees the picture of a wish that has one.
+    await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+    await page.getByLabel('Product link').fill('https://shop.example/p/1')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.locator('form img')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Create guest link' }).click()
+    const link = await page.getByLabel('Guest link', { exact: true }).inputValue()
+    const guestContext = await browser.newContext()
+    const guest = await guestContext.newPage()
+    await guest.goto(link)
+    const shared = guest.locator('img[src*="/images/"]')
+    await expect(shared).toHaveCount(1)
+    await expect.poll(() => shared.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await guestContext.close()
+  })
+})
+
 test('the owner reads a comment, answers it and deletes it, and sees no reservation word', async ({
   browser,
   page,

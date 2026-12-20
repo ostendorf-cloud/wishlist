@@ -19,13 +19,18 @@ async function save(values: {
   currency: string
   priority: number
   quantity: number
+  image_id: string | null
 }) {
   failure.value = null
-  const { price_cents: price, ...rest } = values
+  const { price_cents: price, image_id: image, ...rest } = values
   try {
     await create.mutateAsync({
       listId: listId.value,
-      body: { ...rest, ...(price === null ? {} : { price_cents: price }) },
+      body: {
+        ...rest,
+        ...(price === null ? {} : { price_cents: price }),
+        ...(image ? { image_id: image } : {}),
+      },
     })
     notify.success(t('wishForm.created'))
     await navigateTo(localePath(`/lists/${listId.value}`))

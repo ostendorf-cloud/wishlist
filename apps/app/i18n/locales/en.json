@@ -69,7 +69,8 @@
       "totp_required": "Enter the code of your authenticator app to sign in.",
       "totp_invalid": "The code is wrong or was used already. Enter the next code from the app, or a recovery code.",
       "totp_not_pending": "No setup is waiting for a code. Turn on the second factor again.",
-      "totp_enabled": "The second factor is on already."
+      "totp_enabled": "The second factor is on already.",
+      "preview_failed": "The page of this link could not be read. Check the link, or enter the details yourself."
     },
     "field": {
       "required": "This field is required.",
@@ -166,7 +167,17 @@
     "saved": "Wish saved",
     "priorityIdea": "An idea",
     "priorityNormal": "Normal",
-    "priorityMost": "Most wanted"
+    "priorityMost": "Most wanted",
+    "linkLegend": "Fill from a product page",
+    "linkLabel": "Product link",
+    "linkHint": "Paste the address of a product page. The server reads the title, the shop, the price and the picture.",
+    "linkButton": "Fill from link",
+    "linkReading": "Reading the page",
+    "linkDone": "The fields are filled from the link. Check them before you save.",
+    "imageRemove": "Remove picture",
+    "replaceTitle": "Replace what you typed?",
+    "replaceText": "The link has other values for fields that you already filled in. Replace them?",
+    "replaceConfirm": "Replace"
   },
   "comments": {
     "heading": "Comments",
