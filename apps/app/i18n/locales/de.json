@@ -4,7 +4,8 @@
     "skip": "Zum Inhalt springen"
   },
   "nav": {
-    "lists": "Deine Listen"
+    "lists": "Deine Listen",
+    "settings": "Einstellungen"
   },
   "auth": {
     "login": {
@@ -20,7 +21,16 @@
       "toLogin": "Ich habe schon ein Konto"
     },
     "signOut": "Abmelden",
-    "signOutFailed": "Du konntest nicht abgemeldet werden"
+    "signOutFailed": "Du konntest nicht abgemeldet werden",
+    "totp": {
+      "lead": "Gib den 6-stelligen Code aus deiner Authenticator-App ein.",
+      "leadRecovery": "Gib einen deiner Wiederherstellungscodes ein. Jeder gilt nur einmal.",
+      "code": "Code",
+      "recoveryCode": "Wiederherstellungscode",
+      "useRecovery": "Wiederherstellungscode verwenden",
+      "useCode": "Code aus der App verwenden",
+      "back": "Zurück"
+    }
   },
   "common": {
     "save": "Speichern",
@@ -52,7 +62,11 @@
       "payload_too_large": "Diese Anfrage war zu groß.",
       "rate_limited": "Zu viele Versuche. Warte einen Moment und versuche es noch einmal.",
       "internal": "Auf dem Server ist etwas schiefgegangen. Bitte versuche es noch einmal.",
-      "unknown": "Etwas ist schiefgegangen. Bitte versuche es noch einmal."
+      "unknown": "Etwas ist schiefgegangen. Bitte versuche es noch einmal.",
+      "totp_required": "Gib zum Anmelden den Code deiner Authenticator-App ein.",
+      "totp_invalid": "Der Code ist falsch oder wurde schon benutzt. Gib den nächsten Code aus der App oder einen Wiederherstellungscode ein.",
+      "totp_not_pending": "Es wartet keine Einrichtung auf einen Code. Schalte den zweiten Faktor erneut ein.",
+      "totp_enabled": "Der zweite Faktor ist schon eingeschaltet."
     },
     "field": {
       "required": "Dieses Feld ist erforderlich.",
@@ -205,5 +219,34 @@
     "imprint": "Impressum",
     "privacy": "Datenschutz",
     "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "totp": {
+      "heading": "Zweiter Faktor",
+      "offText": "Zusätzlich zum Passwort fragt die Anmeldung nach einem 6-stelligen Code aus einer Authenticator-App. Ohne die App nutzt du einen Wiederherstellungscode.",
+      "turnOn": "Einschalten",
+      "setupText": "Scanne den QR-Code mit deiner Authenticator-App und gib dann den 6-stelligen Code ein, den sie zeigt.",
+      "qrLabel": "QR-Code für deine Authenticator-App",
+      "secretLabel": "Geheimnis, falls du den Code nicht scannen kannst",
+      "openInApp": "In einer Authenticator-App auf diesem Gerät öffnen",
+      "codeLabel": "Code aus der App",
+      "confirm": "Bestätigen und einschalten",
+      "recoveryTitle": "Deine Wiederherstellungscodes",
+      "recoveryText": "Bewahre sie an einem Ort auf, den nur du findest. Jeder Code gilt nur einmal und wird nur jetzt angezeigt.",
+      "copy": "Codes kopieren",
+      "copied": "Wiederherstellungscodes kopiert",
+      "copyFailed": "Die Codes konnten nicht kopiert werden. Markiere sie und kopiere sie von Hand.",
+      "download": "Als Text herunterladen",
+      "fileName": "wunschliste-wiederherstellungscodes.txt",
+      "saved": "Ich habe die Codes gesichert",
+      "enabledToast": "Zweiter Faktor eingeschaltet. Deine anderen Sitzungen sind abgemeldet.",
+      "onText": "Der zweite Faktor ist eingeschaltet. Die Anmeldung braucht dein Passwort und einen Code.",
+      "turnOff": "Ausschalten",
+      "turnOffText": "Gib dein Passwort und einen Code aus der App oder einen Wiederherstellungscode ein. Deine Wiederherstellungscodes verlieren ihre Gültigkeit.",
+      "turnOffConfirm": "Zweiten Faktor ausschalten",
+      "disabledToast": "Zweiter Faktor ausgeschaltet",
+      "cancel": "Abbrechen"
+    }
   }
 }

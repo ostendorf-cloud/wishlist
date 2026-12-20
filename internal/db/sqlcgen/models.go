@@ -33,6 +33,27 @@ type Owner struct {
 	UpdatedAt    time.Time
 }
 
+type OwnerRecoveryCode struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	CodeHash  []byte
+	UsedAt    *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type OwnerTotp struct {
+	ID               uuid.UUID
+	OwnerID          uuid.UUID
+	SecretCiphertext []byte
+	ConfirmedAt      *time.Time
+	LastUsedStep     int64
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type Reservation struct {
 	ID           uuid.UUID
 	WishID       uuid.UUID

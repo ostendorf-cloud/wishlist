@@ -29,8 +29,9 @@ You never see what the guests took. The API does not send it to you, the databas
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
+- A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with an identity provider, pictures, importing a wish from a link, pledges and comments are not part of it yet.
 
 ## 🚧 Status
 
@@ -61,6 +62,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISHLIST_DATABASE_URL` | required | PostgreSQL connection string. `WISHLIST_DATABASE_URL_FILE` reads it from a file. |
+| `WISHLIST_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `WISHLIST_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. |
 | `WISHLIST_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `WISHLIST_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
 | `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://my-wishes.de`. A change from another origin is refused. |

@@ -23,6 +23,10 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.NotAvailable:     http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.TotpRequired:     http.StatusUnauthorized,
+	gen.TotpInvalid:      http.StatusUnauthorized,
+	gen.TotpNotPending:   http.StatusConflict,
+	gen.TotpEnabled:      http.StatusConflict,
 	gen.Internal:         http.StatusInternalServerError,
 }
 
@@ -79,6 +83,11 @@ var (
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
+	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
+	ErrTOTPNotPending   = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
+	ErrTOTPNotEnabled   = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
+	ErrTOTPEnabled      = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
 )
 
 // Invalid builds a validation error that names fields.

@@ -4,7 +4,8 @@
     "skip": "Skip to content"
   },
   "nav": {
-    "lists": "Your lists"
+    "lists": "Your lists",
+    "settings": "Settings"
   },
   "auth": {
     "login": {
@@ -20,7 +21,16 @@
       "toLogin": "I already have an account"
     },
     "signOut": "Sign out",
-    "signOutFailed": "You could not be signed out"
+    "signOutFailed": "You could not be signed out",
+    "totp": {
+      "lead": "Enter the 6-digit code from your authenticator app.",
+      "leadRecovery": "Enter one of your recovery codes. Each one works once.",
+      "code": "Code",
+      "recoveryCode": "Recovery code",
+      "useRecovery": "Use a recovery code",
+      "useCode": "Use a code from the app",
+      "back": "Back"
+    }
   },
   "common": {
     "save": "Save",
@@ -52,7 +62,11 @@
       "payload_too_large": "That request was too large.",
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "internal": "Something went wrong on the server. Please try again.",
-      "unknown": "Something went wrong. Please try again."
+      "unknown": "Something went wrong. Please try again.",
+      "totp_required": "Enter the code of your authenticator app to sign in.",
+      "totp_invalid": "The code is wrong or was used already. Enter the next code from the app, or a recovery code.",
+      "totp_not_pending": "No setup is waiting for a code. Turn on the second factor again.",
+      "totp_enabled": "The second factor is on already."
     },
     "field": {
       "required": "This field is required.",
@@ -205,5 +219,34 @@
     "imprint": "Imprint",
     "privacy": "Privacy",
     "newTab": "(opens in a new tab)"
+  },
+  "settings": {
+    "title": "Settings",
+    "totp": {
+      "heading": "Second factor",
+      "offText": "Besides your password, signing in asks for a 6-digit code from an authenticator app. Without the app you use a recovery code.",
+      "turnOn": "Turn on",
+      "setupText": "Scan the QR code with your authenticator app, then enter the 6-digit code it shows.",
+      "qrLabel": "QR code for your authenticator app",
+      "secretLabel": "Secret, if you cannot scan the code",
+      "openInApp": "Open in an authenticator app on this device",
+      "codeLabel": "Code from the app",
+      "confirm": "Confirm and turn on",
+      "recoveryTitle": "Your recovery codes",
+      "recoveryText": "Keep them where only you find them. Each code works once, and they are shown only now.",
+      "copy": "Copy codes",
+      "copied": "Recovery codes copied",
+      "copyFailed": "The codes could not be copied. Select them and copy them by hand.",
+      "download": "Download as text",
+      "fileName": "wishlist-recovery-codes.txt",
+      "saved": "I saved the codes",
+      "enabledToast": "Second factor turned on. Your other sessions are signed out.",
+      "onText": "The second factor is on. Signing in needs your password and a code.",
+      "turnOff": "Turn off",
+      "turnOffText": "Enter your password and a code from the app or a recovery code. Your recovery codes stop working.",
+      "turnOffConfirm": "Turn off second factor",
+      "disabledToast": "Second factor turned off",
+      "cancel": "Cancel"
+    }
   }
 }

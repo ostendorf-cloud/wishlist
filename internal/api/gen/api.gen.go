@@ -34,6 +34,10 @@ const (
 	OriginNotAllowed ErrorCode = "origin_not_allowed"
 	PayloadTooLarge  ErrorCode = "payload_too_large"
 	RateLimited      ErrorCode = "rate_limited"
+	TotpEnabled      ErrorCode = "totp_enabled"
+	TotpInvalid      ErrorCode = "totp_invalid"
+	TotpNotPending   ErrorCode = "totp_not_pending"
+	TotpRequired     ErrorCode = "totp_required"
 	Unauthenticated  ErrorCode = "unauthenticated"
 	ValidationFailed ErrorCode = "validation_failed"
 )
@@ -60,6 +64,14 @@ func (e ErrorCode) Valid() bool {
 	case PayloadTooLarge:
 		return true
 	case RateLimited:
+		return true
+	case TotpEnabled:
+		return true
+	case TotpInvalid:
+		return true
+	case TotpNotPending:
+		return true
+	case TotpRequired:
 		return true
 	case Unauthenticated:
 		return true
@@ -181,10 +193,24 @@ type ListUpdate struct {
 	Title       *string `json:"title,omitempty"`
 }
 
+// LoginRequest defines model for LoginRequest.
+type LoginRequest struct {
+	// Code The code of the authenticator app. Not together with `recovery_code`.
+	Code     *string `json:"code,omitempty"`
+	Email    string  `json:"email"`
+	Password string  `json:"password"`
+
+	// RecoveryCode A recovery code. Not together with `code`.
+	RecoveryCode *string `json:"recovery_code,omitempty"`
+}
+
 // Owner defines model for Owner.
 type Owner struct {
 	Email string             `json:"email"`
 	Id    openapi_types.UUID `json:"id"`
+
+	// TotpEnabled Whether the owner has a second factor.
+	TotpEnabled bool `json:"totp_enabled"`
 }
 
 // Problem defines model for Problem.
@@ -198,6 +224,11 @@ type Problem struct {
 
 	// Type Example: about:blank
 	Type string `json:"type"`
+}
+
+// RecoveryCodes defines model for RecoveryCodes.
+type RecoveryCodes struct {
+	Codes []string `json:"codes"`
 }
 
 // ReservationInput defines model for ReservationInput.
@@ -243,6 +274,30 @@ type SharedWish struct {
 	Shop       string      `json:"shop"`
 	Title      string      `json:"title"`
 	Url        string      `json:"url"`
+}
+
+// TotpConfirm defines model for TotpConfirm.
+type TotpConfirm struct {
+	Code string `json:"code"`
+}
+
+// TotpDisable defines model for TotpDisable.
+type TotpDisable struct {
+	// Code Not together with `recovery_code`.
+	Code     *string `json:"code,omitempty"`
+	Password string  `json:"password"`
+
+	// RecoveryCode Not together with `code`.
+	RecoveryCode *string `json:"recovery_code,omitempty"`
+}
+
+// TotpSetup defines model for TotpSetup.
+type TotpSetup struct {
+	// Secret The secret in base32 without padding.
+	Secret string `json:"secret"`
+
+	// Uri The `otpauth://` URI of the secret, for a QR code.
+	Uri string `json:"uri"`
 }
 
 // Wish defines model for Wish.
@@ -299,7 +354,7 @@ type ShareToken = string
 type WishId = openapi_types.UUID
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
-type LoginJSONRequestBody = Credentials
+type LoginJSONRequestBody = LoginRequest
 
 // SignupJSONRequestBody defines body for Signup for application/json ContentType.
 type SignupJSONRequestBody = Credentials
@@ -312,6 +367,12 @@ type UpdateListJSONRequestBody = ListUpdate
 
 // CreateWishJSONRequestBody defines body for CreateWish for application/json ContentType.
 type CreateWishJSONRequestBody = WishCreate
+
+// ConfirmTotpJSONRequestBody defines body for ConfirmTotp for application/json ContentType.
+type ConfirmTotpJSONRequestBody = TotpConfirm
+
+// DisableTotpJSONRequestBody defines body for DisableTotp for application/json ContentType.
+type DisableTotpJSONRequestBody = TotpDisable
 
 // ReserveWishJSONRequestBody defines body for ReserveWish for application/json ContentType.
 type ReserveWishJSONRequestBody = ReservationInput
@@ -357,6 +418,15 @@ type ServerInterface interface {
 	// GetMe Get the signed-in owner
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ConfirmTotp Confirm the second factor
+	// (POST /me/totp/confirm)
+	ConfirmTotp(w http.ResponseWriter, r *http.Request)
+	// DisableTotp Turn the second factor off
+	// (POST /me/totp/disable)
+	DisableTotp(w http.ResponseWriter, r *http.Request)
+	// StartTotpSetup Start the second factor
+	// (POST /me/totp/setup)
+	StartTotpSetup(w http.ResponseWriter, r *http.Request)
 	// GetSharedList Open a shared list
 	// (GET /shared/{token})
 	GetSharedList(w http.ResponseWriter, r *http.Request, token ShareToken)
@@ -617,6 +687,48 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmTotp operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmTotp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisableTotp operation middleware
+func (siw *ServerInterfaceWrapper) DisableTotp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisableTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartTotpSetup operation middleware
+func (siw *ServerInterfaceWrapper) StartTotpSetup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartTotpSetup(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -924,6 +1036,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login", wrapper.Login)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/totp/setup", wrapper.StartTotpSetup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/totp/confirm", wrapper.ConfirmTotp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/totp/disable", wrapper.DisableTotp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/lists", wrapper.ListLists)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/lists", wrapper.CreateList)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/lists/{list_id}", wrapper.DeleteList)
@@ -1667,6 +1782,253 @@ func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type ConfirmTotpRequestObject struct {
+	Body *ConfirmTotpJSONRequestBody
+}
+
+type ConfirmTotpResponseObject interface {
+	VisitConfirmTotpResponse(w http.ResponseWriter) error
+}
+
+type ConfirmTotp200JSONResponse RecoveryCodes
+
+func (response ConfirmTotp200JSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmTotp400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmTotp400ApplicationProblemPlusJSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmTotp401ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmTotp401ApplicationProblemPlusJSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmTotp403ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmTotp403ApplicationProblemPlusJSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmTotp409ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmTotp409ApplicationProblemPlusJSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmTotp429ApplicationProblemPlusJSONResponse) VisitConfirmTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotpRequestObject struct {
+	Body *DisableTotpJSONRequestBody
+}
+
+type DisableTotpResponseObject interface {
+	VisitDisableTotpResponse(w http.ResponseWriter) error
+}
+
+type DisableTotp204Response struct {
+}
+
+func (response DisableTotp204Response) VisitDisableTotpResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DisableTotp400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DisableTotp400ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp401ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp401ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp403ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp403ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp409ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp409ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp429ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartTotpSetupRequestObject struct {
+}
+
+type StartTotpSetupResponseObject interface {
+	VisitStartTotpSetupResponse(w http.ResponseWriter) error
+}
+
+type StartTotpSetup200JSONResponse TotpSetup
+
+func (response StartTotpSetup200JSONResponse) VisitStartTotpSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartTotpSetup401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartTotpSetup401ApplicationProblemPlusJSONResponse) VisitStartTotpSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartTotpSetup403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartTotpSetup403ApplicationProblemPlusJSONResponse) VisitStartTotpSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartTotpSetup409ApplicationProblemPlusJSONResponse Problem
+
+func (response StartTotpSetup409ApplicationProblemPlusJSONResponse) VisitStartTotpSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSharedListRequestObject struct {
 	Token ShareToken `json:"token"`
 }
@@ -2057,6 +2419,15 @@ type StrictServerInterface interface {
 	// GetMe Get the signed-in owner
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ConfirmTotp Confirm the second factor
+	// (POST /me/totp/confirm)
+	ConfirmTotp(ctx context.Context, request ConfirmTotpRequestObject) (ConfirmTotpResponseObject, error)
+	// DisableTotp Turn the second factor off
+	// (POST /me/totp/disable)
+	DisableTotp(ctx context.Context, request DisableTotpRequestObject) (DisableTotpResponseObject, error)
+	// StartTotpSetup Start the second factor
+	// (POST /me/totp/setup)
+	StartTotpSetup(ctx context.Context, request StartTotpSetupRequestObject) (StartTotpSetupResponseObject, error)
 	// GetSharedList Open a shared list
 	// (GET /shared/{token})
 	GetSharedList(ctx context.Context, request GetSharedListRequestObject) (GetSharedListResponseObject, error)
@@ -2454,6 +2825,92 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ConfirmTotp operation middleware
+func (sh *strictHandler) ConfirmTotp(w http.ResponseWriter, r *http.Request) {
+	var request ConfirmTotpRequestObject
+
+	var body ConfirmTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmTotp(ctx, request.(ConfirmTotpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmTotp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmTotpResponseObject); ok {
+		if err := validResponse.VisitConfirmTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisableTotp operation middleware
+func (sh *strictHandler) DisableTotp(w http.ResponseWriter, r *http.Request) {
+	var request DisableTotpRequestObject
+
+	var body DisableTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DisableTotp(ctx, request.(DisableTotpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisableTotp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisableTotpResponseObject); ok {
+		if err := validResponse.VisitDisableTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartTotpSetup operation middleware
+func (sh *strictHandler) StartTotpSetup(w http.ResponseWriter, r *http.Request) {
+	var request StartTotpSetupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartTotpSetup(ctx, request.(StartTotpSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartTotpSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartTotpSetupResponseObject); ok {
+		if err := validResponse.VisitStartTotpSetupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSharedList operation middleware
 func (sh *strictHandler) GetSharedList(w http.ResponseWriter, r *http.Request, token ShareToken) {
 	var request GetSharedListRequestObject
@@ -2631,70 +3088,87 @@ func (sh *strictHandler) UpdateWish(w http.ResponseWriter, r *http.Request, wish
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"p7tZQeHqELdy6KHfY7vZxZrW9fX6/wYA",
+	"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",
+	"BdefaQYzYHWWMKi6xuE9qXoVZ1rvru7+fwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

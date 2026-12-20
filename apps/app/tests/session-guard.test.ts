@@ -11,7 +11,7 @@ import {
 } from '../app/utils/session-guard'
 
 const locales = ['en', 'de']
-const ada: Owner = { id: '1', email: 'ada@example.com' }
+const ada: Owner = { id: '1', email: 'ada@example.com', totp_enabled: false }
 
 function deps(owner: Owner | null | Error): GuardDeps & { calls: number } {
   const state = { calls: 0 }

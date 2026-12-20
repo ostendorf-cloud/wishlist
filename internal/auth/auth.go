@@ -49,6 +49,8 @@ type Options struct {
 	ClientIPHeader string
 	// AccountsCreated counts signups. Nil counts nothing.
 	AccountsCreated prometheus.Counter
+	// TOTPKey is the key of 32 bytes that encrypts the TOTP secrets.
+	TOTPKey []byte
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -59,6 +61,7 @@ type Service struct {
 	q    *sqlcgen.Queries
 	// dummyHash is verified when a login names no account, so the answer takes as long as for a wrong password.
 	dummyHash string
+	box       *SecretBox
 }
 
 // New returns a Service.
@@ -73,7 +76,11 @@ func New(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("make the dummy hash: %w", err)
 	}
-	return &Service{opts: opts, q: sqlcgen.New(opts.DB), dummyHash: dummy}, nil
+	box, err := NewSecretBox(opts.TOTPKey)
+	if err != nil {
+		return nil, fmt.Errorf("make the box of the TOTP secrets: %w", err)
+	}
+	return &Service{opts: opts, q: sqlcgen.New(opts.DB), dummyHash: dummy, box: box}, nil
 }
 
 // Cookies returns the cookie settings, which the guest handlers share.
@@ -111,7 +118,7 @@ func (s *Service) Signup(ctx context.Context, req gen.SignupRequestObject) (gen.
 	if s.opts.AccountsCreated != nil {
 		s.opts.AccountsCreated.Inc()
 	}
-	return gen.Signup201JSONResponse{Id: owner.ID, Email: owner.Email}, nil
+	return gen.Signup201JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: false}, nil
 }
 
 // Login checks the password and starts a session.
@@ -121,6 +128,9 @@ func (s *Service) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	}
 	if req.Body == nil {
 		return nil, problem.Invalid(problem.Field("body", gen.Required))
+	}
+	if req.Body.Code != nil && req.Body.RecoveryCode != nil {
+		return nil, problem.Invalid(problem.Field("recovery_code", gen.InvalidFormat))
 	}
 	key := emailKey(req.Body.Email)
 	owner, err := s.q.GetOwnerByEmailKey(ctx, key)
@@ -138,10 +148,15 @@ func (s *Service) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	if !ok {
 		return nil, problem.ErrBadLogin
 	}
+	if owner.TotpEnabled {
+		if err := s.checkSecondFactor(ctx, owner.ID, req.Body.Code, req.Body.RecoveryCode); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.startSession(ctx, owner.ID); err != nil {
 		return nil, err
 	}
-	return gen.Login200JSONResponse{Id: owner.ID, Email: owner.Email}, nil
+	return gen.Login200JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: owner.TotpEnabled}, nil
 }
 
 // Logout ends the session of the request and clears the cookies.
@@ -172,7 +187,7 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (Session, e
 	if err != nil {
 		return Session{}, problem.ErrInternal.WithCause(fmt.Errorf("get session: %w", err))
 	}
-	return Session{OwnerID: row.OwnerID, Email: row.Email, CSRFHash: row.CsrfHash}, nil
+	return Session{OwnerID: row.OwnerID, Email: row.Email, TOTPEnabled: row.TotpEnabled, CSRFHash: row.CsrfHash}, nil
 }
 
 // CheckCSRF refuses a writing request whose header does not carry the token of the session.
@@ -237,12 +252,17 @@ func (s *Service) limit(ctx context.Context) error {
 	}
 	r := reqctx.Request(ctx)
 	if ok, wait := s.opts.Limiter.Allow(ClientKey(r, s.opts.ClientIPHeader)); !ok {
-		e := *problem.ErrRateLimited
-		secs := max(int(wait.Seconds())+1, 1)
-		e.Header = http.Header{"Retry-After": {strconv.Itoa(secs)}}
-		return &e
+		return rateLimited(wait)
 	}
 	return nil
+}
+
+// rateLimited is the answer rate_limited with a Retry-After header for the wait.
+func rateLimited(wait time.Duration) error {
+	e := *problem.ErrRateLimited
+	secs := max(int(wait.Seconds())+1, 1)
+	e.Header = http.Header{"Retry-After": {strconv.Itoa(secs)}}
+	return &e
 }
 
 // emailKey is the form of an address that the database compares: trimmed and lower case.

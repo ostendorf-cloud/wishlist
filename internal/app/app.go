@@ -66,6 +66,7 @@ func New(opts Options) (*App, error) {
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
 		ClientIPHeader:  cfg.ClientIPHeader,
 		AccountsCreated: domain.AccountsCreated,
+		TOTPKey:         cfg.TOTPKeyValue(),
 		Now:             opts.Now,
 	})
 	if err != nil {
