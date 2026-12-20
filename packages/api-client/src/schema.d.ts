@@ -291,7 +291,7 @@ export interface paths {
         };
         /**
          * Open a shared list
-         * @description The list and its wishes with what is still available, and the reservations of the viewer. Mints the guest key on the first visit.
+         * @description The list and its wishes with what is still available, and the reservations of the viewer, and the pledges of every guest. Mints the guest key on the first visit.
          */
         get: operations["getSharedList"];
         put?: never;
@@ -325,6 +325,34 @@ export interface paths {
          * @description Gives back the reservation of this guest. Works on a closed list too. Another guest's reservation is never touched.
          */
         delete: operations["releaseWish"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/wishes/{wish_id}/pledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pledge an amount for a wish
+         * @description Adds the amount of the guest to the pledges of a wish with one piece and a price. A second call of the same guest replaces the amount and the name. The pledges of all guests may not exceed the price, or the answer is `not_available`. A wish with a reservation answers `has_reservation`, a wish that cannot take pledges answers `not_pledgeable`, and a closed list refuses. Lowering a pledge always works on an open list.
+         */
+        put: operations["pledgeWish"];
+        post?: never;
+        /**
+         * Withdraw a pledge
+         * @description Removes the pledge of this guest. Works on a closed list too. Another guest's pledge is never touched.
+         */
+        delete: operations["withdrawPledge"];
         options?: never;
         head?: never;
         patch?: never;
@@ -387,7 +415,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "payload_too_large" | "rate_limited" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "internal";
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range";
         FieldError: {
@@ -527,8 +555,23 @@ export interface components {
             available: number;
             /** @description The reservation of the viewer, or `null`. */
             mine: components["schemas"]["SharedMine"] | null;
+            /**
+             * Format: int64
+             * @description The sum of the pledges of all guests, in the currency of the wish.
+             */
+            pledged_cents: number;
+            /** @description The pledges of all guests, oldest first. Empty when there are none. */
+            pledges: components["schemas"]["SharedPledge"][];
             /** @description The comments of the viewer on this wish with the answers to them, the oldest first. Nobody else's comment is here. */
             comments: components["schemas"]["SharedComment"][];
+        };
+        SharedPledge: {
+            /** @description The name the guest gave, or an empty text. */
+            name: string;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @description Whether the viewer made this pledge. */
+            mine: boolean;
         };
         SharedMine: {
             quantity: number;
@@ -537,6 +580,11 @@ export interface components {
         };
         /** @enum {string} */
         ReservationState: "reserved" | "bought";
+        PledgeInput: {
+            /** Format: int64 */
+            amount_cents: number;
+            name?: string;
+        };
         ReservationInput: {
             /** @default 1 */
             quantity: number;
@@ -1183,6 +1231,70 @@ export interface operations {
         };
     };
     releaseWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    pledgeWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /** @description The amount in whole cents, with an optional name that other guests see. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "amount_cents": 2000,
+                 *       "name": "Anna"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PledgeInput"];
+            };
+        };
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    withdrawPledge: {
         parameters: {
             query?: never;
             header?: never;

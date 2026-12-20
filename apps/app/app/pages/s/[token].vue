@@ -13,11 +13,13 @@ const { data, status, error, refetch } = useSharedList(() => token.value)
 useHead({ title: () => data.value?.title ?? t('guest.notFoundTitle') })
 
 const gone = computed(() => error.value instanceof ApiError && error.value.code === 'not_found')
-const { reserve, release, comment, removeComment } = useGuestMutations(() => token.value)
+const { reserve, release, pledge, withdraw, comment, removeComment } = useGuestMutations(() => token.value)
 const busy = computed(
   () =>
     reserve.isLoading.value ||
     release.isLoading.value ||
+    pledge.isLoading.value ||
+    withdraw.isLoading.value ||
     comment.isLoading.value ||
     removeComment.isLoading.value,
 )
@@ -57,6 +59,22 @@ async function deleteComment(wishId: string, commentId: string) {
   try {
     await removeComment.mutateAsync({ wishId, commentId })
     notify.success(t('guest.comments.deletedToast'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function chipIn(wishId: string, amountCents: number, name: string) {
+  try {
+    await pledge.mutateAsync({ wishId, amountCents, name })
+    notify.success(t('guest.pledgeToast'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function takeBack(wishId: string) {
+  try {
+    await withdraw.mutateAsync(wishId)
+    notify.success(t('guest.withdrawnToast'))
   } catch (e) {
     notify.failure(e)
   }
@@ -101,6 +119,8 @@ async function deleteComment(wishId: string, commentId: string) {
               @reserve="(quantity, name) => take(wish.id, quantity, name)"
               @release="giveBack(wish.id)"
               @remove-comment="(id) => deleteComment(wish.id, id)"
+              @pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
+              @withdraw="takeBack(wish.id)"
             />
           </li>
         </ul>

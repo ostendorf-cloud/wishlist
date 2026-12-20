@@ -2,18 +2,19 @@
 
 A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists that guests can take wishes from. The rules of the checks, the commits and the skills are in the plugin `ostendorf-cloud-skills` (`.claude/settings.json`). This file holds only what is specific to this repository.
 
-## The owner never sees a reservation
+## The owner never sees a reservation or a pledge
 
-- The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the table `reservations`, and only `internal/guest` may use its queries.
+- The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the tables `reservations` and `pledges`, and only `internal/guest` may use its queries.
 - `internal/blindness` holds three guards and their broken fixtures. A change that breaks the rule fails `task check:go-test`. Do not loosen a guard to make a change pass. A new operation is an owner operation unless its tag in `api/openapi.yaml` is `guest`.
-- Guest wishes carry `available` and `mine`. Owner wishes never do.
-- Owner queries never read `guest_key_hash`, and comments never join `reservations`. The owner sees the name a guest typed for a comment, nothing else about the author. The guard checks both.
+- Guest wishes carry `available`, `mine`, `pledges` and `pledged_cents`. Owner wishes never do.
+- Owner queries never read `guest_key_hash`, and comments never join `reservations` or `pledges`. The owner sees the name a guest typed for a comment, nothing else about the author. The guard checks both.
 
 ## Layout
 
 - `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
 - `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
 - `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/httpserver` the middleware and the routing.
+- `charts/wishlist` is the Helm chart of the API and the app. Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
 - Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf` and `__Host-wishlist_guest`. Only hashes of tokens are stored.
 - Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.
 - The app has the locales `de` and `en`. Every text is a message key in `apps/app/i18n/locales`. Colors live in `apps/app/app/assets/css/app.css` only.

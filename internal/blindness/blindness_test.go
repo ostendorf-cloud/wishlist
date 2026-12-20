@@ -91,7 +91,7 @@ func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation", "CreateComment", "ListMyComments", "GuestKeyHash"} {
+	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation", "UpsertPledge", "DeletePledge", "Pledge", "CreateComment", "ListMyComments", "GuestKeyHash"} {
 		if !names[want] {
 			t.Errorf("the guest names miss %s: %v", want, names)
 		}
@@ -169,14 +169,19 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 	t.Parallel()
 	fixtures := os.DirFS("testdata")
 
-	t.Run("a query file of the owner names the table", func(t *testing.T) {
+	t.Run("a query file of the owner names a table", func(t *testing.T) {
 		t.Parallel()
 		vs, err := blindness.QueryFiles(fixtures, "queries_bad", blindness.GuestQueryFile)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(vs) != 1 || !strings.HasSuffix(vs[0].File, "lists.sql") {
-			t.Errorf("violations = %v, want one in lists.sql and none in guest.sql", vs)
+		if len(vs) != 2 {
+			t.Fatalf("violations = %v, want one for each table in lists.sql and none in guest.sql", vs)
+		}
+		for _, v := range vs {
+			if !strings.HasSuffix(v.File, "lists.sql") {
+				t.Errorf("violation %s, want lists.sql only", v)
+			}
 		}
 	})
 
@@ -191,14 +196,14 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		}
 	})
 
-	t.Run("a Go string of the owner names the table", func(t *testing.T) {
+	t.Run("a Go string of the owner names a table", func(t *testing.T) {
 		t.Parallel()
 		vs, err := blindness.GoStrings(fixtures, "go_bad")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(vs) != 1 {
-			t.Errorf("violations = %v, want exactly the one string, not the comment", vs)
+		if len(vs) != 2 {
+			t.Errorf("violations = %v, want exactly the two strings, one for each table, not the comment", vs)
 		}
 	})
 
@@ -226,7 +231,7 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var imports, calls, keys int
+		var imports, calls, pledgeCalls, keys int
 		for _, v := range vs {
 			switch {
 			case strings.Contains(v.Message, "GuestKeyHash"):
@@ -235,10 +240,12 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 				imports++
 			case strings.Contains(v.Message, "UpsertReservation"):
 				calls++
+			case strings.Contains(v.Message, "UpsertPledge"):
+				pledgeCalls++
 			}
 		}
-		if imports != 1 || calls == 0 || keys == 0 {
-			t.Errorf("violations = %v, want the import, the call and the read of the key of a guest", vs)
+		if imports != 1 || calls == 0 || pledgeCalls == 0 || keys == 0 {
+			t.Errorf("violations = %v, want the import, both calls and the read of the key of a guest", vs)
 		}
 	})
 

@@ -15,6 +15,8 @@ const emit = defineEmits<{
   reserve: [quantity: number, name: string]
   release: []
   removeComment: [commentId: string]
+  pledge: [amountCents: number, name: string]
+  withdraw: []
 }>()
 const { t, locale } = useI18n()
 
@@ -41,7 +43,48 @@ function submit() {
   emit('reserve', value, name.value.trim())
   editing.value = false
 }
-const canTake = computed(() => props.open && maxQuantity.value > 0)
+const hasPledges = computed(() => props.wish.pledges.length > 0)
+// A wish with pledges is not taken alone, so the reserve button stays away.
+const canTake = computed(() => props.open && maxQuantity.value > 0 && !hasPledges.value)
+
+const pledging = ref(false)
+const amount = ref('')
+const pledgeName = ref('')
+const amountError = ref<string | undefined>()
+const pledge = computed(() => pledgeState(props.wish))
+const priceText = computed(() =>
+  props.wish.price_cents === null
+    ? ''
+    : formatPrice(props.wish.price_cents, props.wish.currency, locale.value),
+)
+const money = (cents: number) => formatPrice(cents, props.wish.currency, locale.value)
+const ownPledge = computed(() => props.wish.pledges.find((p) => p.mine))
+const canChipIn = computed(
+  () =>
+    props.open &&
+    pledge.value.max > 0 &&
+    (pledge.value.own !== null || (pledge.value.pledgeable && !pledge.value.funded)),
+)
+
+function startPledging() {
+  amount.value = pledge.value.own === null ? '' : centsToInput(pledge.value.own)
+  pledgeName.value = ownPledge.value?.name ?? ''
+  amountError.value = undefined
+  pledging.value = true
+}
+function submitPledge() {
+  const cents = inputToCents(amount.value)
+  if (cents === null || cents === undefined) {
+    amountError.value = cents === null ? 'errors.field.required' : 'errors.field.invalid_format'
+    return
+  }
+  if (cents < 1 || cents > pledge.value.max) {
+    amountError.value = 'errors.field.out_of_range'
+    return
+  }
+  emit('pledge', cents, pledgeName.value.trim())
+  pledging.value = false
+}
 const label = (action: string) => t('wish.forWish', { action, title: props.wish.title })
 </script>
 
@@ -59,7 +102,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         <span v-if="wish.shop" class="text-muted-foreground">{{ wish.shop }}</span>
         <UiBadge v-if="priorityLabel" variant="secondary">{{ priorityLabel }}</UiBadge>
         <UiBadge v-if="wish.available === 0" variant="outline">{{ t('guest.taken') }}</UiBadge>
-        <span v-else>{{ t('guest.open', { n: wish.available }) }}</span>
+        <span v-else-if="!hasPledges">{{ t('guest.open', { n: wish.available }) }}</span>
       </div>
       <a
         v-if="wish.url"
@@ -73,7 +116,55 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
       </a>
       <p v-if="mine" class="text-sm font-medium" role="status">{{ t('guest.mine', { n: mine.quantity }) }}</p>
 
-      <form v-if="editing" class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+      <div v-if="hasPledges" class="flex flex-col gap-2 text-sm">
+        <p class="flex flex-wrap items-center gap-2 font-medium" role="status">
+          <UiBadge v-if="pledge.funded" variant="secondary">{{ t('guest.funded') }}</UiBadge>
+          <span>{{
+            t('guest.pledgeSummary', { pledged: money(wish.pledged_cents), price: priceText })
+          }}</span>
+        </p>
+        <ul :aria-label="t('guest.pledgesHeading')" class="flex flex-col gap-1">
+          <li v-for="(p, i) in wish.pledges" :key="i" class="flex flex-wrap justify-between gap-2">
+            <span>
+              {{ p.name || t('guest.anonymous') }}
+              <UiBadge v-if="p.mine" variant="outline">{{ t('guest.pledgeMine') }}</UiBadge>
+            </span>
+            <span class="font-medium">{{ money(p.amount_cents) }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <form v-if="pledging" class="flex flex-col gap-4" novalidate @submit.prevent="submitPledge">
+        <TextField
+          v-model="amount"
+          :label="t('guest.pledgeAmount')"
+          :hint="t('guest.pledgeAmountHint', { max: money(pledge.max) })"
+          :error="amountError"
+          autocomplete="off"
+        />
+        <TextField
+          v-model="pledgeName"
+          :label="t('guest.name')"
+          :hint="t('guest.pledgeNameHint')"
+          :maxlength="60"
+          autocomplete="nickname"
+        />
+        <div class="flex flex-wrap gap-2">
+          <UiButton type="submit" size="sm" class="min-h-11 md:min-h-8" :disabled="busy">
+            {{ t('guest.pledgeSave') }}
+          </UiButton>
+          <UiButton
+            type="button"
+            variant="outline"
+            size="sm"
+            class="min-h-11 md:min-h-8"
+            @click="pledging = false"
+          >
+            {{ t('common.cancel') }}
+          </UiButton>
+        </div>
+      </form>
+      <form v-else-if="editing" class="flex flex-col gap-4" novalidate @submit.prevent="submit">
         <TextField
           v-if="maxQuantity > 1"
           v-model="quantity"
@@ -105,6 +196,28 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         </div>
       </form>
       <div v-else class="flex flex-wrap gap-2">
+        <UiButton
+          v-if="canChipIn"
+          :variant="pledge.own === null ? 'default' : 'outline'"
+          size="sm"
+          class="min-h-11 md:min-h-8"
+          :disabled="busy"
+          :aria-label="label(pledge.own === null ? t('guest.chipIn') : t('guest.changePledge'))"
+          @click="startPledging"
+        >
+          {{ pledge.own === null ? t('guest.chipIn') : t('guest.changePledge') }}
+        </UiButton>
+        <UiButton
+          v-if="pledge.own !== null"
+          variant="outline"
+          size="sm"
+          class="min-h-11 md:min-h-8"
+          :disabled="busy"
+          :aria-label="label(t('guest.withdrawPledge'))"
+          @click="emit('withdraw')"
+        >
+          {{ t('guest.withdrawPledge') }}
+        </UiButton>
         <UiButton
           v-if="!mine && canTake"
           size="sm"

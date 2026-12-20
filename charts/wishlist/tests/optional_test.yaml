@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: optional resources
+templates:
+  - templates/pdb-api.yaml
+  - templates/pdb-app.yaml
+  - templates/servicemonitor-api.yaml
+  - templates/servicemonitor-app.yaml
+  - templates/deployment-api.yaml
+  - templates/deployment-app.yaml
+  - templates/serviceaccount-api.yaml
+values:
+  - ../ci/all-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates a PodDisruptionBudget per component
+    asserts:
+      - equal: { path: spec.maxUnavailable, value: 1 }
+        template: templates/pdb-api.yaml
+      - equal: { path: 'spec.selector.matchLabels["app.kubernetes.io/component"]', value: api }
+        template: templates/pdb-api.yaml
+      - equal: { path: 'spec.selector.matchLabels["app.kubernetes.io/component"]', value: app }
+        template: templates/pdb-app.yaml
+
+  - it: creates no PodDisruptionBudget when it is off
+    set:
+      api.pdb.enabled: false
+      app.pdb.enabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/pdb-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/pdb-app.yaml
+
+  - it: creates a ServiceMonitor per component that scrapes its metrics Service
+    asserts:
+      - equal: { path: 'spec.endpoints[0].port', value: metrics }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: 'spec.endpoints[0].interval', value: 15s }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: 'metadata.labels.release', value: prometheus }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: 'spec.selector.matchLabels["wishlist.dev/role"]', value: metrics }
+        template: templates/servicemonitor-api.yaml
+      - equal: { path: 'spec.selector.matchLabels["app.kubernetes.io/component"]', value: app }
+        template: templates/servicemonitor-app.yaml
+
+  - it: creates no ServiceMonitor when it is off
+    set:
+      serviceMonitorEnabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-app.yaml
+
+  - it: passes the scheduling, the metadata and the digests of every component
+    asserts:
+      - equal: { path: spec.replicas, value: 2 }
+        template: templates/deployment-api.yaml
+      - equal: { path: 'spec.template.metadata.annotations["example.com/note"]', value: api }
+        template: templates/deployment-api.yaml
+      - equal: { path: spec.template.metadata.labels.example, value: api }
+        template: templates/deployment-api.yaml
+      - equal: { path: 'spec.template.spec.nodeSelector["kubernetes.io/os"]', value: linux }
+        template: templates/deployment-api.yaml
+      - isNotNull: { path: spec.template.spec.affinity.podAntiAffinity }
+        template: templates/deployment-api.yaml
+      - equal: { path: 'spec.template.spec.imagePullSecrets[0].name', value: registry-pull }
+        template: templates/deployment-app.yaml
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-app@sha256:1111111111111111111111111111111111111111111111111111111111111111" }
+        template: templates/deployment-app.yaml
+      - equal: { path: 'metadata.annotations["example.com/role"]', value: api }
+        template: templates/serviceaccount-api.yaml
