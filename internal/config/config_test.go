@@ -3,6 +3,10 @@
 package config_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,5 +165,137 @@ func TestLoadMetricsAddr(t *testing.T) {
 	}
 	if _, err := config.LoadMetricsAddr(lookup(map[string]string{"WISHLIST_METRICS_ADDR": "nope"})); err == nil {
 		t.Error("accepted an address without a port")
+	}
+}
+
+func objectStoreEnv(extra map[string]string) map[string]string {
+	env := map[string]string{"WISHLIST_DATABASE_URL": dsn}
+	for k, v := range extra {
+		env[k] = v
+	}
+	return env
+}
+
+func TestLoad_ObjectStoreIsOffByDefault(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(lookup(objectStoreEnv(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ObjectStore.Enabled() {
+		t.Error("the object store is on without an endpoint")
+	}
+	// Without an endpoint the rest is not read: a half set store stays off.
+	cfg, err = config.Load(lookup(objectStoreEnv(map[string]string{"WISHLIST_OBJECT_STORE_BUCKET": "wishlist"})))
+	if err != nil || cfg.ObjectStore.Enabled() {
+		t.Errorf("Load = %v, enabled %v", err, cfg.ObjectStore.Enabled())
+	}
+}
+
+func TestLoad_ObjectStore(t *testing.T) {
+	t.Parallel()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(keyFile, []byte("file-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	full := map[string]string{
+		"WISHLIST_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
+		"WISHLIST_OBJECT_STORE_BUCKET":     "wishlist",
+		"WISHLIST_OBJECT_STORE_ACCESS_KEY": "access",
+		"WISHLIST_OBJECT_STORE_SECRET_KEY": "secret",
+	}
+	cfg, err := config.Load(lookup(objectStoreEnv(full)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := cfg.ObjectStore
+	if !o.Enabled() || o.Region != "us-east-1" || o.Bucket != "wishlist" || o.AccessKey.Reveal() != "access" || o.SecretKey.Reveal() != "secret" {
+		t.Errorf("object store = %+v", o)
+	}
+
+	t.Run("keys from files", func(t *testing.T) {
+		t.Parallel()
+		env := objectStoreEnv(map[string]string{
+			"WISHLIST_OBJECT_STORE_ENDPOINT":        "https://s3.example.org",
+			"WISHLIST_OBJECT_STORE_REGION":          "eu-1",
+			"WISHLIST_OBJECT_STORE_BUCKET":          "wishlist",
+			"WISHLIST_OBJECT_STORE_ACCESS_KEY_FILE": keyFile,
+			"WISHLIST_OBJECT_STORE_SECRET_KEY_FILE": keyFile,
+		})
+		cfg, err := config.Load(lookup(env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ObjectStore.Region != "eu-1" || cfg.ObjectStore.SecretKey.Reveal() != "file-secret" {
+			t.Errorf("object store = %+v", cfg.ObjectStore)
+		}
+	})
+	t.Run("both key and file", func(t *testing.T) {
+		t.Parallel()
+		env := objectStoreEnv(full)
+		env["WISHLIST_OBJECT_STORE_SECRET_KEY_FILE"] = keyFile
+		if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "not both") {
+			t.Errorf("error = %v", err)
+		}
+	})
+	t.Run("only the endpoint names every missing setting", func(t *testing.T) {
+		t.Parallel()
+		_, err := config.Load(lookup(objectStoreEnv(map[string]string{"WISHLIST_OBJECT_STORE_ENDPOINT": "http://seaweedfs:8333"})))
+		if err == nil {
+			t.Fatal("Load accepted an endpoint without bucket and keys")
+		}
+		for _, name := range []string{"OBJECT_STORE_BUCKET", "OBJECT_STORE_ACCESS_KEY", "OBJECT_STORE_SECRET_KEY"} {
+			if !strings.Contains(err.Error(), "WISHLIST_"+name) {
+				t.Errorf("error does not name %s: %v", name, err)
+			}
+		}
+	})
+	t.Run("bad endpoint", func(t *testing.T) {
+		t.Parallel()
+		for _, endpoint := range []string{"seaweedfs:8333", "ftp://seaweedfs", "http://user:pw@seaweedfs:8333", "http://seaweedfs?x=1"} {
+			env := objectStoreEnv(full)
+			env["WISHLIST_OBJECT_STORE_ENDPOINT"] = endpoint
+			_, err := config.Load(lookup(env))
+			if err == nil || !strings.Contains(err.Error(), "OBJECT_STORE_ENDPOINT") {
+				t.Errorf("endpoint %q: error = %v", endpoint, err)
+			}
+			if err != nil && strings.Contains(err.Error(), "pw@") {
+				t.Errorf("error leaks the credentials of the endpoint: %v", err)
+			}
+		}
+	})
+}
+
+func TestObjectStoreKeysNeverAppear(t *testing.T) {
+	t.Parallel()
+	env := objectStoreEnv(map[string]string{
+		"WISHLIST_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
+		"WISHLIST_OBJECT_STORE_BUCKET":     "wishlist",
+		"WISHLIST_OBJECT_STORE_ACCESS_KEY": "access-key-value",
+		"WISHLIST_OBJECT_STORE_SECRET_KEY": "secret-key-value",
+	})
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("config", "object_store", cfg.ObjectStore)
+	encoded, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{
+		"%v":   fmt.Sprintf("%v", cfg),
+		"%+v":  fmt.Sprintf("%+v", cfg),
+		"%#v":  fmt.Sprintf("%#v", cfg),
+		"slog": logged.String(),
+		"json": string(encoded),
+	}
+	for name, out := range outputs {
+		for _, secret := range []string{"access-key-value", "secret-key-value"} {
+			if strings.Contains(out, secret) {
+				t.Errorf("%s output shows %q", name, secret)
+			}
+		}
 	}
 }
