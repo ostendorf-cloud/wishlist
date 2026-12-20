@@ -706,7 +706,7 @@ components:
       type: object
       required: [amount_cents]
       properties:
-        amount_cents: { type: integer, format: int64, minimum: 1 }
+        amount_cents: { type: integer, format: int64, minimum: 1, maximum: 1000000000000 }
         name: { type: string, maxLength: 60 }
     ReservationInput:
       type: object

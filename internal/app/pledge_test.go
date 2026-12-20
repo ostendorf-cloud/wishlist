@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"bytes"
+	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -177,6 +178,29 @@ func TestPledgeAndReservationExcludeEachOther(t *testing.T) {
 	}
 	if res := a.put(f.path(f.priced), map[string]any{}); res.Status != http.StatusOK {
 		t.Errorf("reserve after the withdrawal = %d %s", res.Status, res.Body)
+	}
+}
+
+func TestAHugePledgeCannotBreakTheCap(t *testing.T) {
+	t.Parallel()
+	f := newPledges(t)
+	a, b, c := f.guest(t), f.guest(t), f.guest(t)
+	f.pledge(t, a, f.priced, 1, "A")
+	for _, amount := range []int64{math.MaxInt64, math.MaxInt64 - 1, 1_000_000_000_001} {
+		res := b.put(f.pledgePath(f.priced), map[string]any{"amount_cents": amount})
+		if res.Status != http.StatusBadRequest && res.Status != http.StatusConflict {
+			t.Errorf("a pledge of %d = %d %s, want 400 or 409", amount, res.Status, res.Body)
+		}
+	}
+	// The price may be huge too: the cap still holds and the sum stays intact.
+	big := f.owner.createWish(f.list, map[string]any{"title": "Villa", "price_cents": int64(math.MaxInt64)})
+	f.pledge(t, a, big, 1_000_000_000_000, "A")
+	wantCode(t, b.put(f.pledgePath(big), map[string]any{"amount_cents": math.MaxInt64}), http.StatusBadRequest, gen.ValidationFailed)
+	if w := f.pledge(t, c, f.priced, 999, "C"); w.PledgedCents != 1000 {
+		t.Errorf("the sum = %d, want 1000", w.PledgedCents)
+	}
+	if seen := find(t, f.view(t, c), f.priced); seen.PledgedCents != 1000 || len(seen.Pledges) != 2 {
+		t.Errorf("the wish shows %+v", seen)
 	}
 }
 

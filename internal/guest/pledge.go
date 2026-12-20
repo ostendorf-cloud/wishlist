@@ -79,7 +79,8 @@ func (s *Service) PledgeWish(ctx context.Context, req gen.PledgeWishRequestObjec
 			if err != nil {
 				return internal("sum the pledges", err)
 			}
-			if others+amount > *wish.PriceCents {
+			// Compare without adding: the sum of two large numbers could wrap around.
+			if amount > *wish.PriceCents-others {
 				return problem.ErrNotAvailable
 			}
 		}
@@ -126,12 +127,15 @@ func (s *Service) WithdrawPledge(ctx context.Context, req gen.WithdrawPledgeRequ
 	return gen.WithdrawPledge200JSONResponse(view), nil
 }
 
+// maxPledgeCents is the highest amount of one pledge, 10 billion in the main unit of a currency.
+const maxPledgeCents = 1_000_000_000_000
+
 func validatePledge(body *gen.PledgeWishJSONRequestBody) (amount int64, name string, err error) {
 	if body == nil {
 		return 0, "", problem.Invalid(problem.Field("amount_cents", gen.Required))
 	}
 	var fields []gen.FieldError
-	if body.AmountCents < 1 {
+	if body.AmountCents < 1 || body.AmountCents > maxPledgeCents {
 		fields = append(fields, problem.Field("amount_cents", gen.OutOfRange))
 	}
 	if body.Name != nil {
