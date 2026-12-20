@@ -12,5 +12,8 @@ minimumReleaseAgeExclude:
   - pinia@4.1.1
   - vue-tsc@3.4.3
   - '@ostendorf-cloud/ui@0.2.0'
+overrides:
+  tar: '>=8.0.0'
+  readdir-glob>minimatch: '>=11.0.8'
 allowBuilds:
   esbuild: true
