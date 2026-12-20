@@ -72,7 +72,7 @@ func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation"} {
+	for _, want := range []string{"UpsertReservation", "DeleteReservation", "ListSharedWishes", "Reservation", "UpsertPledge", "DeletePledge", "Pledge"} {
 		if !names[want] {
 			t.Errorf("the guest names miss %s: %v", want, names)
 		}
@@ -150,25 +150,30 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 	t.Parallel()
 	fixtures := os.DirFS("testdata")
 
-	t.Run("a query file of the owner names the table", func(t *testing.T) {
+	t.Run("a query file of the owner names a table", func(t *testing.T) {
 		t.Parallel()
 		vs, err := blindness.QueryFiles(fixtures, "queries_bad", blindness.GuestQueryFile)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(vs) != 1 || !strings.HasSuffix(vs[0].File, "lists.sql") {
-			t.Errorf("violations = %v, want one in lists.sql and none in guest.sql", vs)
+		if len(vs) != 2 {
+			t.Fatalf("violations = %v, want one for each table in lists.sql and none in guest.sql", vs)
+		}
+		for _, v := range vs {
+			if !strings.HasSuffix(v.File, "lists.sql") {
+				t.Errorf("violation %s, want lists.sql only", v)
+			}
 		}
 	})
 
-	t.Run("a Go string of the owner names the table", func(t *testing.T) {
+	t.Run("a Go string of the owner names a table", func(t *testing.T) {
 		t.Parallel()
 		vs, err := blindness.GoStrings(fixtures, "go_bad")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(vs) != 1 {
-			t.Errorf("violations = %v, want exactly the one string, not the comment", vs)
+		if len(vs) != 2 {
+			t.Errorf("violations = %v, want exactly the two strings, one for each table, not the comment", vs)
 		}
 	})
 
@@ -185,17 +190,19 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var imports, calls int
+		var imports, calls, pledgeCalls int
 		for _, v := range vs {
 			switch {
 			case strings.Contains(v.Message, "imports package guest"):
 				imports++
 			case strings.Contains(v.Message, "UpsertReservation"):
 				calls++
+			case strings.Contains(v.Message, "UpsertPledge"):
+				pledgeCalls++
 			}
 		}
-		if imports != 1 || calls == 0 {
-			t.Errorf("violations = %v, want the import and the call", vs)
+		if imports != 1 || calls == 0 || pledgeCalls == 0 {
+			t.Errorf("violations = %v, want the import and both calls", vs)
 		}
 	})
 
