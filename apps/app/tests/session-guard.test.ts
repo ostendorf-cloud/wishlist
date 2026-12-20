@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  bareSharePath,
   guardSession,
-  legacyLocalePath,
   pathBelowLocale,
   pickLocale,
   safeReturnPath,
@@ -147,30 +147,23 @@ describe('safeReturnPath', () => {
   })
 })
 
-describe('legacyLocalePath', () => {
+describe('bareSharePath', () => {
   it.each([
-    ['/de', '/de-DE'],
-    ['/en/', '/en-US/'],
-    ['/en/lists/1?x=1#w', '/en-US/lists/1?x=1#w'],
-    ['/de/login?return_to=%2Fde%2Flists', '/de-DE/login?return_to=%2Fde%2Flists'],
-    ['/login', '/de-DE/login'],
-    ['/settings?x=1', '/de-DE/settings?x=1'],
-    ['/lists/1#top', '/de-DE/lists/1#top'],
-    ['/s/abc', '/de-DE/s/abc'],
-    ['/english', '/de-DE/english'],
-    ['/en-US/login', null],
-    ['/de-DE', null],
-    ['/', null],
-    ['/?x=1', null],
+    ['/s/abc123', 'abc123'],
+    ['/s/abc123/', 'abc123'],
+    ['/en-US/s/abc123', null],
+    ['/s/a/b', null],
+    ['/lists', null],
+    ['/en/s/abc123', null],
   ])('%s gives %s', (path, want) => {
-    expect(legacyLocalePath(path, locales, 'de-DE')).toBe(want)
+    expect(bareSharePath(path, locales)).toBe(want)
   })
 })
 
 describe('pickLocale', () => {
   it.each([
     ['a stored new code', 'de-DE', ['en-US'], 'de-DE'],
-    ['a stored old code', 'de', ['en-US'], 'de-DE'],
+    ['a stored old code is ignored', 'de', ['en-GB'], 'en-US'],
     ['a stored value that is none', 'fr', ['de-AT'], 'de-DE'],
     ['the full browser tag', undefined, ['EN-us'], 'en-US'],
     ['the language of the browser tag', undefined, ['de-AT'], 'de-DE'],

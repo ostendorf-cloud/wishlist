@@ -24,35 +24,6 @@ test('without a session every page goes to the login page and back after the sig
   await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible()
 })
 
-test.describe('old addresses', () => {
-  test('/de/login lands on /de-DE/login', async ({ page }) => {
-    await page.goto('/de/login')
-    await expect(page).toHaveURL(/\/de-DE\/login$/)
-  })
-
-  test('/en/lists/new lands on the login page of /en-US and keeps the way back', async ({ page }) => {
-    await page.goto('/en/lists/new')
-    await expect(page).toHaveURL(/\/en-US\/login\?return_to=(%2F|\/)en-US(%2F|\/)lists(%2F|\/)new/)
-  })
-
-  test('the back button does not return to the old address', async ({ page }) => {
-    await page.goto('/en-US/login')
-    await page.goto('/de/login')
-    await expect(page).toHaveURL(/\/de-DE\/login$/)
-    await page.goBack()
-    await expect(page).toHaveURL(/\/en-US\/login$/)
-  })
-
-  test.describe('in a German browser', () => {
-    test.use({ locale: 'de-DE' })
-
-    test('/login lands on /de-DE/login', async ({ page }) => {
-      await page.goto('/login')
-      await expect(page).toHaveURL(/\/de-DE\/login$/)
-    })
-  })
-})
-
 test('an owner signs up, makes a list and a wish and shares it', async ({ page }) => {
   await signUp(page)
   await expect(page.getByText('No lists yet')).toBeVisible()

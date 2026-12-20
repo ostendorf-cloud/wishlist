@@ -248,9 +248,6 @@ test.describe('an unknown link', () => {
     await expect(page.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
     await expectAccessible(page)
 
-    await page.goto('/en/s/0000000000000000')
-    await expect(page).toHaveURL(/\/en-US\/s\/0000000000000000$/)
-
     await page.goto('/s/0000000000000000')
     await expect(page).toHaveURL(/\/en-US\/s\/0000000000000000$/)
   })

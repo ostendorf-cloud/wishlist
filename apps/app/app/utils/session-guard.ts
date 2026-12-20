@@ -100,14 +100,8 @@ function languagePart(code: string): string {
   return code.toLowerCase().split('-')[0] ?? ''
 }
 
-/** The code for an old stored value (`en`, `de`), or null when the value is not one. */
-export function migrateStoredLocale(stored: unknown, locales: readonly string[]): string | null {
-  if (typeof stored !== 'string' || locales.includes(stored)) return null
-  return locales.find((code) => languagePart(code) === stored) ?? null
-}
-
 /**
- * The locale a visitor gets: the stored choice (an old `en` or `de` counts as `en-US` or `de-DE`),
+ * The locale a visitor gets: the stored choice,
  * then the browser languages (the full tag first, then the language part), then the fallback.
  */
 export function pickLocale(
@@ -117,8 +111,6 @@ export function pickLocale(
   fallback: string,
 ): string {
   if (typeof stored === 'string' && locales.includes(stored)) return stored
-  const migrated = migrateStoredLocale(stored, locales)
-  if (migrated) return migrated
   for (const language of browserLanguages) {
     const tag = language.toLowerCase()
     const full = locales.find((code) => code.toLowerCase() === tag)
@@ -129,22 +121,9 @@ export function pickLocale(
   return fallback
 }
 
-/**
- * The new address for an old one, or null when the address is fine. `/en/...` and `/de/...` get
- * the new code (`/en-US/...`), `/s/<token>` and every other path without a locale get the wanted
- * locale in front. The query and the hash stay. The old prefix matches only as a whole segment.
- */
-export function legacyLocalePath(
-  fullPath: string,
-  locales: readonly string[],
-  wanted: string,
-): string | null {
-  const cut = fullPath.search(/[?#]/)
-  const path = cut === -1 ? fullPath : fullPath.slice(0, cut)
-  const rest = cut === -1 ? '' : fullPath.slice(cut)
-  if (path === '/' || path === '' || pathBelowLocale(path, locales) !== null) return null
-  const segment = path.split('/')[1] ?? ''
-  const code = locales.find((candidate) => languagePart(candidate) === segment)
-  if (code) return `/${code}${path.slice(segment.length + 1)}${rest}`
-  return `/${wanted}${path}${rest}`
+/** The token of a bare share path `/s/<token>`, the link format of the share panel, or null. */
+export function bareSharePath(path: string, locales: readonly string[]): string | null {
+  if (pathBelowLocale(path, locales) !== null) return null
+  const match = /^\/s\/([^/]+)\/?$/.exec(path)
+  return match?.[1] ?? null
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Without a session every page except the login, the signup and a guest page goes to the login page.
-// An address without a locale (a bare /s/<token> link) or with an old one (/en, /de) goes to the same
-// page under the locale of the visitor, for example /en-US.
+// A bare /s/<token> link goes to the same page with the locale of the visitor in front.
 // When the API cannot be reached, an error page replaces the page.
 export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp()
@@ -11,18 +10,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { $i18n } = nuxtApp
   const locales = $i18n.locales.value.map((l) => l.code)
 
-  // An address without a locale or with an old one (/en, /de) goes to the new address in the
-  // browser: the static server has no redirect. `replace` keeps the old address out of the history.
-  const stored = useCookie('wishlist_locale', {
-    path: '/',
-    sameSite: 'lax',
-    secure: !import.meta.dev,
-    maxAge: 31536000,
-  })
-  const wanted = pickLocale(stored.value, navigator.languages, locales, $i18n.defaultLocale)
-  if (migrateStoredLocale(stored.value, locales)) stored.value = wanted
-  const forward = legacyLocalePath(to.fullPath, locales, wanted)
-  if (forward !== null) return navigateTo(forward, { replace: true })
+  const token = bareSharePath(to.path, locales)
+  if (token !== null) {
+    const wanted = pickLocale(
+      useCookie('wishlist_locale').value,
+      navigator.languages,
+      locales,
+      $i18n.defaultLocale,
+    )
+    return navigateTo(`/${wanted}/s/${encodeURIComponent(token)}`, { replace: true })
+  }
 
   const session = useSessionStore()
   const returnTo = typeof to.query.return_to === 'string' ? to.query.return_to : null
