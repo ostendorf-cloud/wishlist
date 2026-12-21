@@ -48,7 +48,6 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - Every commit is signed and has a `Signed-off-by` line: `git commit -s`.
 - Three checks guard this: `commit-subjects`, `commit-signoff` and `commit-signatures`.
 - One feature per pull request, with its tests and its documentation.
-- A change to cookies, `localStorage`, logs, forms, stored personal data or the CSP updates `privacy.yaml` in the same pull request.
 - Pull requests are squash merged.
 
 ## Releases

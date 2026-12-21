@@ -57,7 +57,7 @@ type Config struct {
 	DatabaseURL Secret
 	// DatabaseWait is how long a command waits for the database at start.
 	DatabaseWait time.Duration
-	// AllowedOrigins are the origins of the app, for example https://my-wishes.de.
+	// AllowedOrigins are the origins of the app, for example https://app.my-wishes.de.
 	AllowedOrigins []string
 	// AllowedHosts are the host names the API answers to, with an optional port.
 	AllowedHosts []string
@@ -350,7 +350,7 @@ func parseOrigins(list []string) ([]string, error) {
 		u, err := url.Parse(item)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-			return nil, fmt.Errorf("%q is not an origin like https://my-wishes.de", item)
+			return nil, fmt.Errorf("%q is not an origin like https://app.my-wishes.de", item)
 		}
 		if strings.HasSuffix(u.Hostname(), ".") {
 			return nil, fmt.Errorf("%q has a trailing dot: browsers send the origin without it", item)

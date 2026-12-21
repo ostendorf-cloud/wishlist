@@ -28,7 +28,7 @@ test('a guest takes a wish and gives it back, and the owner sees nothing of it',
 
   // The bare link goes to the page in the language of the visitor.
   await guest.goto(link)
-  await expect(guest).toHaveURL(/\/en\/s\/[0-9a-f]{32}$/)
+  await expect(guest).toHaveURL(/\/en-US\/s\/[0-9a-f]{32}$/)
   await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
   await expect(guest.getByText('2 still open')).toBeVisible()
   await expect(guest.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
@@ -244,12 +244,12 @@ test.describe('an unknown link', () => {
   test.use({ allowStatuses: [404] })
 
   test('shows that the list is not available', async ({ page }) => {
-    await page.goto('/en/s/0000000000000000')
+    await page.goto('/en-US/s/0000000000000000')
     await expect(page.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
     await expectAccessible(page)
 
     await page.goto('/s/0000000000000000')
-    await expect(page).toHaveURL(/\/en\/s\/0000000000000000$/)
+    await expect(page).toHaveURL(/\/en-US\/s\/0000000000000000$/)
   })
 })
 
@@ -263,7 +263,7 @@ test('the guest page is German in a browser that asks for German, accessible, an
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 360, height: 740 } })
   const guest = await context.newPage()
   await guest.goto(link)
-  await expect(guest).toHaveURL(/\/de\/s\//)
+  await expect(guest).toHaveURL(/\/de-DE\/s\//)
   await expect(guest.getByText('Noch 1 offen')).toBeVisible()
   await expect(guest.getByText('149,90')).toBeVisible()
   await expectAccessible(guest)

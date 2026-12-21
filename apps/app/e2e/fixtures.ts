@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Browser, type Page } from '@playwright/test'
 
-export const apiOrigin = 'http://127.0.0.1:8787'
+export const apiOrigin = `http://127.0.0.1:${process.env.E2E_API_PORT ?? 8787}`
 
 // Every test starts from empty data, and fails on a console error or an error of the page.
 export const test = base.extend<{ allowStatuses: number[] }>({
@@ -53,7 +53,7 @@ export async function expectNoSidewaysScroll(page: Page) {
 
 /** Signs a new owner up and returns the page on their lists. */
 export async function signUp(page: Page, email = 'ada@example.com', password = 'correct horse battery') {
-  await page.goto('/en/signup')
+  await page.goto('/en-US/signup')
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()

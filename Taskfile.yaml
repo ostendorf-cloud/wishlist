@@ -197,7 +197,7 @@ tasks:
     desc: Browser tests of the static build against a mock API, with axe and a phone width
     deps: [build:web, install:web-browsers]
     cmds:
-      - pnpm --filter @wishlist/app exec playwright test
+      - python scripts/web_e2e.py {{.CLI_ARGS}}
 
   check:web-format:
     desc: Prettier check of the web workspace
