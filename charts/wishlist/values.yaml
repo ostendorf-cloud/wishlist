@@ -26,6 +26,18 @@ legal:
   # -- Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link.
   privacyUrl: ""
 
+oidc:
+  # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider as well as with email and password. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.
+  issuer: ""
+  # -- Client ID the provider gave to the API (`WISHLIST_OIDC_CLIENT_ID`).
+  clientId: ""
+  # -- Name on the sign-in button (`WISHLIST_OIDC_NAME`). Empty uses the host of the issuer.
+  name: ""
+  # -- Name of an existing Secret that holds the client secret (`WISHLIST_OIDC_CLIENT_SECRET`). The chart does not create it.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "client-secret"
+
 database:
   # -- Name of an existing Secret that holds the PostgreSQL connection string (`WISHLIST_DATABASE_URL`). Required. The chart does not create it.
   existingSecret: ""
@@ -343,6 +355,9 @@ networkPolicyObjectStoreTo:
 networkPolicyPreviewTo:
   - ipBlock: { cidr: 0.0.0.0/0 }
   - ipBlock: { cidr: "::/0" }
+
+# -- Peers the API may reach on port 443 for the provider of `oidc`, in the form of `NetworkPolicy` `to` entries, for example an `ipBlock`. Used only with `oidc` set. The default is every destination, because the address of a provider is rarely stable.
+networkPolicyOidcTo: []
 
 # -- Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator.
 serviceMonitorEnabled: false

@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: sign-in through OpenID Connect
+templates:
+  - templates/deployment-api.yaml
+  - templates/networkpolicy-api.yaml
+  - templates/NOTES.txt
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+set:
+  host: wishes.example.com
+tests:
+  - it: sets no OIDC variable by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="WISHLIST_OIDC_ISSUER")]' }
+      - exists: { path: 'spec.template.spec.containers[0].env[?(@.name=="WISHLIST_DATABASE_URL")]' }
+
+  - it: sets the variables and reads the client secret from the Secret
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: https://id.example.com/realms/main
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.name: Example ID
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_ISSUER, value: "https://id.example.com/realms/main" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_CLIENT_ID, value: wishlist }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_NAME, value: Example ID }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OIDC_CLIENT_SECRET
+            valueFrom: { secretKeyRef: { name: wishlist-oidc, key: client-secret } }
+
+  - it: builds the redirect URL from the host and the path of the API
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      apiPath: /api
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_REDIRECT_URL, value: "https://wishes.example.com/api/auth/oidc/callback" }
+
+  - it: takes another key of the Secret
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.secretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OIDC_CLIENT_SECRET
+            valueFrom: { secretKeyRef: { name: wishlist-oidc, key: secret } }
+
+  - it: fails with the issuer alone
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.issuer: https://id.example.com
+    asserts:
+      - failedTemplate: { errorPattern: "oidc.issuer, oidc.clientId and oidc.existingSecret together" }
+
+  - it: fails without the Secret
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+    asserts:
+      - failedTemplate: { errorPattern: "together" }
+
+  - it: fails with a name alone
+    template: templates/networkpolicy-api.yaml
+    set:
+      oidc.name: Example ID
+    asserts:
+      - failedTemplate: { errorPattern: "together" }
+
+  - it: refuses an issuer without https
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: http://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+    asserts:
+      - failedTemplate: {}
+
+  - it: adds no rule for a provider by default
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+
+  - it: allows egress on port 443 to every destination with a provider
+    template: templates/networkpolicy-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 4 }
+      - equal: { path: 'spec.egress[2].ports[0].port', value: 443 }
+      - notExists: { path: 'spec.egress[2].to' }
+
+  - it: limits the egress to the named peers
+    template: templates/networkpolicy-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      networkPolicyOidcTo:
+        - ipBlock: { cidr: 192.0.2.0/24 }
+    asserts:
+      - equal: { path: 'spec.egress[2].to[0].ipBlock.cidr', value: 192.0.2.0/24 }
+
+  - it: names the redirect URL to register
+    template: templates/NOTES.txt
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.name: Example ID
+    asserts:
+      - matchRegexRaw: { pattern: "https://wishes.example.com/api/auth/oidc/callback" }
+      - matchRegexRaw: { pattern: "Example ID" }

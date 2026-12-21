@@ -16,6 +16,12 @@ Check the Services from inside the cluster:
 
 The session cookies are `__Host-` cookies. They need HTTPS and one host, so the route of
 the host must send {{ include "wishlist.apiPath" . }} to the API and every other path to the app.
+{{- if include "wishlist.oidcEnabled" . }}
+
+Sign-in through {{ .Values.oidc.name | default .Values.oidc.issuer }} is on. Register this redirect URL at the provider:
+  {{ include "wishlist.oidcRedirectUrl" . }}
+The scopes are `openid email`. Name the provider and the cookie `__Host-wishlist_oidc` in your privacy policy.
+{{- end }}
 {{- if not .Values.ingress.enabled }}
 {{- if not .Values.httpRoute.enabled }}
 

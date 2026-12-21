@@ -265,6 +265,22 @@ func (q *Queries) RevokeApiToken(ctx context.Context, arg RevokeApiTokenParams) 
 	return result.RowsAffected(), nil
 }
 
+const revokeApiTokensOfOwner = `-- name: RevokeApiTokensOfOwner :exec
+UPDATE api_tokens
+SET revoked_at = $1, updated_at = $1
+WHERE owner_id = $2 AND revoked_at IS NULL
+`
+
+type RevokeApiTokensOfOwnerParams struct {
+	Now     *time.Time
+	OwnerID uuid.UUID
+}
+
+func (q *Queries) RevokeApiTokensOfOwner(ctx context.Context, arg RevokeApiTokensOfOwnerParams) error {
+	_, err := q.db.Exec(ctx, revokeApiTokensOfOwner, arg.Now, arg.OwnerID)
+	return err
+}
+
 const touchApiToken = `-- name: TouchApiToken :exec
 UPDATE api_tokens
 SET last_used_at = $1, updated_at = $1

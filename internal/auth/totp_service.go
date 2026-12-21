@@ -37,6 +37,10 @@ func (s *Service) StartTotpSetup(ctx context.Context, _ gen.StartTotpSetupReques
 	if !ok {
 		return nil, problem.ErrUnauthenticated
 	}
+	if !sess.HasPassword {
+		// The second factor guards the password login. An owner who has none could never turn it off again.
+		return nil, problem.ErrTOTPNeedsPassword
+	}
 	secret, err := GenerateSecret()
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
@@ -160,7 +164,12 @@ func (s *Service) DisableTotp(ctx context.Context, req gen.DisableTotpRequestObj
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(fmt.Errorf("get owner: %w", err))
 	}
-	ok, err = VerifyPassword(owner.PasswordHash, req.Body.Password)
+	if owner.PasswordHash == nil {
+		// An owner who signed in through a provider has no password to confirm with.
+		_, _ = VerifyPassword(s.dummyHash, req.Body.Password)
+		return nil, problem.ErrBadLogin
+	}
+	ok, err = VerifyPassword(*owner.PasswordHash, req.Body.Password)
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
 	}

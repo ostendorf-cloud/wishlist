@@ -13,7 +13,10 @@
       "title": "Sign in",
       "lead": "Use your email address and your password.",
       "submit": "Sign in",
-      "toSignup": "Create an account"
+      "toSignup": "Create an account",
+      "oidc": "Sign in with {name}",
+      "oidcFailed": "The sign-in with the provider did not work. An existing account needs an email address that the provider has confirmed.",
+      "or": "or"
     },
     "signup": {
       "title": "Create an account",
@@ -364,7 +367,8 @@
       "turnOffText": "Enter your password and a code from the app or a recovery code. Your recovery codes stop working.",
       "turnOffConfirm": "Turn off second factor",
       "disabledToast": "Second factor turned off",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "noPassword": "You sign in through the provider, which asks for its own second factor if you set one there. A second factor here would guard a password login that your account does not have."
     }
   }
 }

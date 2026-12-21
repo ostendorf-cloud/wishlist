@@ -7,6 +7,12 @@ apiPath: "/api"
 legal:
   imprintUrl: "https://legal.example.com/imprint"
   privacyUrl: "https://legal.example.com/privacy"
+oidc:
+  issuer: "https://id.example.com/realms/main"
+  clientId: "wishlist"
+  name: "Example ID"
+  existingSecret: "wishlist-oidc"
+  secretKey: "secret"
 database:
   existingSecret: "wishlist-database"
   secretKey: "url"
@@ -43,6 +49,9 @@ networkPolicyDatabaseTo:
   - namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: database
+networkPolicyOidcTo:
+  - ipBlock:
+      cidr: 192.0.2.0/24
 serviceMonitorEnabled: true
 serviceMonitorInterval: "15s"
 serviceMonitorLabels:

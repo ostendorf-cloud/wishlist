@@ -62,6 +62,16 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     {{- end }}
+    {{- if include "wishlist.oidcEnabled" . }}
+    # The provider of the sign-in, over HTTPS.
+    - ports:
+        - port: 443
+          protocol: TCP
+      {{- with .Values.networkPolicyOidcTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
     {{- with .Values.networkPolicyPreviewTo }}
     # The shop pages and pictures that the preview of a wish link fetches.
     - ports:

@@ -216,7 +216,7 @@ func (c *client) send(method, path string, reader io.Reader, contentType string,
 	if ck, ok := c.cookies["wishlist_csrf"]; ok && !c.noCSRF {
 		req.Header.Set("X-CSRF-Token", ck.Value)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := noRedirects.Do(req)
 	if err != nil {
 		c.env.t.Fatalf("%s %s: %v", method, path, err)
 	}
@@ -252,6 +252,9 @@ func (c *client) post(path string, b any) response  { return c.do(http.MethodPos
 func (c *client) put(path string, b any) response   { return c.do(http.MethodPut, path, b) }
 func (c *client) patch(path string, b any) response { return c.do(http.MethodPatch, path, b) }
 func (c *client) delete(path string) response       { return c.do(http.MethodDelete, path, nil) }
+
+// noRedirects hands a redirect of the API to the test instead of following it.
+var noRedirects = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 const password = "correct horse battery"
 

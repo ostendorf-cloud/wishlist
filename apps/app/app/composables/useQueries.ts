@@ -4,6 +4,22 @@ import { useQuery } from '@pinia/colada'
 
 // Reads of the owner. Each query throws an ApiError for a failed call, which the view shows.
 
+/** Whether the operator set up a provider for the sign-in, and its name. A failed call means off. */
+export function useOidcSettings() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['oidc'],
+    query: async () => {
+      try {
+        const { data } = await $api.GET('/auth/oidc')
+        return data ?? { enabled: false, name: '' }
+      } catch {
+        return { enabled: false, name: '' }
+      }
+    },
+  })
+}
+
 export function useLists() {
   const { $api } = useNuxtApp()
   return useQuery({

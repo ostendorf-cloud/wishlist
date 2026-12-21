@@ -13,7 +13,10 @@
       "title": "Anmelden",
       "lead": "Gib deine E-Mail-Adresse und dein Passwort ein.",
       "submit": "Anmelden",
-      "toSignup": "Konto anlegen"
+      "toSignup": "Konto anlegen",
+      "oidc": "Mit {name} anmelden",
+      "oidcFailed": "Die Anmeldung beim Anbieter hat nicht geklappt. Für ein bestehendes Konto muss der Anbieter deine E-Mail-Adresse bestätigt haben.",
+      "or": "oder"
     },
     "signup": {
       "title": "Konto anlegen",
@@ -364,7 +367,8 @@
       "turnOffText": "Gib dein Passwort und einen Code aus der App oder einen Wiederherstellungscode ein. Deine Wiederherstellungscodes verlieren ihre Gültigkeit.",
       "turnOffConfirm": "Zweiten Faktor ausschalten",
       "disabledToast": "Zweiter Faktor ausgeschaltet",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "noPassword": "Du meldest dich über den Anbieter an. Einen zweiten Faktor stellst du dort ein. Hier würde er eine Passwort-Anmeldung schützen, die dein Konto nicht hat."
     }
   }
 }

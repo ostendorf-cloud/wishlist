@@ -95,6 +95,11 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_OBJECT_STORE_BUCKET` | required with an endpoint | The bucket of the pictures. It must exist. |
 | `WISHLIST_OBJECT_STORE_ACCESS_KEY` | required with an endpoint | Access key. `WISHLIST_OBJECT_STORE_ACCESS_KEY_FILE` reads it from a file. |
 | `WISHLIST_OBJECT_STORE_SECRET_KEY` | required with an endpoint | Secret key. `WISHLIST_OBJECT_STORE_SECRET_KEY_FILE` reads it from a file. |
+| `WISHLIST_OIDC_ISSUER` | none | URL of the OpenID Connect issuer. Sign-in through a provider is on when this, the client ID, the secret and the redirect URL are set. A partial setting stops the start. The URL is `https`, or `http` for localhost. |
+| `WISHLIST_OIDC_CLIENT_ID` | none | Client ID the provider gave to the API. |
+| `WISHLIST_OIDC_CLIENT_SECRET` | none | Client secret. `WISHLIST_OIDC_CLIENT_SECRET_FILE` reads it from a file. |
+| `WISHLIST_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://<host>/api/auth/oidc/callback`. |
+| `WISHLIST_OIDC_NAME` | host of the issuer | Name on the button "Sign in with …". |
 
 The app image is [static-server](https://github.com/ostendorf-cloud/static-server) with the built app. It reads these variables:
 
@@ -104,6 +109,17 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_IMPRINT_URL` | Address of the imprint. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
+
+### 🔑 Sign in with OIDC
+
+An operator can set one OpenID Connect provider. Owners then sign in through it as well as with email and password. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`.
+
+- Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
+- An owner is identified by the issuer and the subject of the provider, not by the email address.
+- A first sign-in whose address matches an existing owner links to that owner only when the ID token says `email_verified: true`. Without a verified address the sign-in is refused. Sign-up does not prove that a person owns the address, so a link ends the password, the sessions and the API tokens of that owner and makes the provider the only way in. An owner with a second factor is not linked and cannot sign in through the provider.
+- A first sign-in with no matching owner creates one without a password, also only with a verified address.
+- Signing out ends only the session of the wishlist, not the one at the provider.
+- The privacy policy is an external page, set with `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart). The operator must name the provider there, and the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
 
 The landing page of the product, `apps/landing`, is a prerendered Nuxt site in English and German with its own image on static-server. It links to the app and describes what the product does. Old guest links of the form `/s/<token>` are not redirected there: the landing page answers them with its 404 page. Its image reads these variables:
 

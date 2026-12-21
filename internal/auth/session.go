@@ -16,6 +16,8 @@ type Session struct {
 	Email   string
 	// TOTPEnabled tells whether the owner has a confirmed second factor.
 	TOTPEnabled bool
+	// HasPassword is false for an owner who only signs in through a provider.
+	HasPassword bool
 	CSRFHash    []byte
 }
 
@@ -56,6 +58,12 @@ func (c Cookies) CSRFName() string { return c.name("wishlist_csrf") }
 // GuestName is the name of the cookie that holds the key of a guest.
 func (c Cookies) GuestName() string { return c.name("wishlist_guest") }
 
+// OIDCName is the name of the cookie that holds the state of a sign-in through a provider.
+func (c Cookies) OIDCName() string { return c.name("wishlist_oidc") }
+
+// oidcMaxAge is how long a sign-in at the provider may take.
+const oidcMaxAge = 10 * time.Minute
+
 // guestMaxAge is how long a guest keeps their key: a year, so a reservation can be released later.
 const guestMaxAge = 365 * 24 * time.Hour
 
@@ -74,6 +82,16 @@ func (c Cookies) ClearOwner(w http.ResponseWriter) {
 // SetGuest sets the cookie with the key of a guest.
 func (c Cookies) SetGuest(w http.ResponseWriter, key string) {
 	http.SetCookie(w, c.cookie(c.GuestName(), key, guestMaxAge, true))
+}
+
+// SetOIDC sets the cookie with the state of a sign-in through a provider.
+func (c Cookies) SetOIDC(w http.ResponseWriter, value string) {
+	http.SetCookie(w, c.cookie(c.OIDCName(), value, oidcMaxAge, true))
+}
+
+// ClearOIDC removes the cookie of the sign-in through a provider.
+func (c Cookies) ClearOIDC(w http.ResponseWriter) {
+	http.SetCookie(w, c.cookie(c.OIDCName(), "", -1, true))
 }
 
 func (c Cookies) cookie(name, value string, ttl time.Duration, httpOnly bool) *http.Cookie {

@@ -386,3 +386,136 @@ func TestObjectStoreKeysNeverAppear(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadOIDC(t *testing.T) {
+	t.Parallel()
+	secretFile := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secretFile, []byte("s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	full := func(extra map[string]string) map[string]string {
+		env := map[string]string{
+			"WISHLIST_DATABASE_URL":       dsn,
+			"WISHLIST_OIDC_ISSUER":        "https://id.example.com/realm",
+			"WISHLIST_OIDC_CLIENT_ID":     "wishlist",
+			"WISHLIST_OIDC_CLIENT_SECRET": "s3cret",
+			"WISHLIST_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
+		}
+		for k, v := range extra {
+			if v == "" {
+				delete(env, k)
+			} else {
+				env[k] = v
+			}
+		}
+		return env
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		wantErr string
+		check   func(*testing.T, config.OIDC)
+	}{
+		{
+			name: "off by default",
+			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn},
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.Enabled() {
+					t.Error("OIDC is on without settings")
+				}
+			},
+		},
+		{
+			name: "the name defaults to the host of the issuer",
+			env:  full(nil),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if !o.Enabled() || o.Name != "id.example.com" {
+					t.Errorf("oidc = %+v", o)
+				}
+			},
+		},
+		{
+			name: "a name is kept",
+			env:  full(map[string]string{"WISHLIST_OIDC_NAME": "Authentik"}),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.Name != "Authentik" {
+					t.Errorf("name = %q", o.Name)
+				}
+			},
+		},
+		{
+			name: "the secret from a file",
+			env:  full(map[string]string{"WISHLIST_OIDC_CLIENT_SECRET": "", "WISHLIST_OIDC_CLIENT_SECRET_FILE": secretFile}),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.ClientSecret.Reveal() != "s3cret" {
+					t.Error("the secret file was not read")
+				}
+			},
+		},
+		{
+			name: "http for localhost",
+			env: full(map[string]string{
+				"WISHLIST_OIDC_ISSUER":       "http://localhost:8081/realm",
+				"WISHLIST_OIDC_REDIRECT_URL": "http://localhost:3000/api/auth/oidc/callback",
+			}),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if !o.Enabled() {
+					t.Error("OIDC is off")
+				}
+			},
+		},
+		{name: "no secret", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_SECRET": ""}), wantErr: "must be set together"},
+		{name: "no issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": ""}), wantErr: "must be set together"},
+		{name: "no client id", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_ID": ""}), wantErr: "must be set together"},
+		{name: "no redirect url", env: full(map[string]string{"WISHLIST_OIDC_REDIRECT_URL": ""}), wantErr: "must be set together"},
+		{
+			name:    "a name alone",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_NAME": "Authentik"},
+			wantErr: "OIDC_NAME",
+		},
+		{name: "http issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": "http://id.example.com"}), wantErr: "OIDC_ISSUER: must use https"},
+		{name: "http redirect", env: full(map[string]string{"WISHLIST_OIDC_REDIRECT_URL": "http://my-wishes.de/cb"}), wantErr: "OIDC_REDIRECT_URL: must use https"},
+		{name: "relative issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": "id.example.com"}), wantErr: "OIDC_ISSUER"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := config.Load(lookup(tt.env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				if strings.Contains(err.Error(), "s3cret") {
+					t.Error("the error shows the secret")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			tt.check(t, got.OIDC)
+		})
+	}
+}
+
+func TestOIDCSecretIsRedacted(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(lookup(map[string]string{
+		"WISHLIST_DATABASE_URL":       dsn,
+		"WISHLIST_OIDC_ISSUER":        "https://id.example.com",
+		"WISHLIST_OIDC_CLIENT_ID":     "wishlist",
+		"WISHLIST_OIDC_CLIENT_SECRET": "s3cret",
+		"WISHLIST_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%v %+v %#v", cfg.OIDC, cfg.OIDC, cfg.OIDC); strings.Contains(got, "s3cret") {
+		t.Errorf("the secret leaked: %s", got)
+	}
+}

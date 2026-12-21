@@ -91,8 +91,11 @@ let comments: Comment[] = []
 let pledges: Pledge[] = []
 let apiTokens: ApiToken[] = []
 let refusals: Refusal[] = []
+// The sign-in through a provider: off, on, or on with a provider that always fails.
+let oidc: 'off' | 'on' | 'fail' = 'off'
 
 function reset() {
+  oidc = 'off'
   owners = []
   sessions = new Map()
   lists = []
@@ -109,7 +112,12 @@ function reset() {
 const mockCode = '123456'
 const mockSecret = 'JBSWY3DPEHPK3PXP'
 const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
-const ownerBody = (o: Owner) => ({ id: o.id, email: o.email, totp_enabled: o.totp?.confirmed ?? false })
+const ownerBody = (o: Owner) => ({
+  id: o.id,
+  email: o.email,
+  totp_enabled: o.totp?.confirmed ?? false,
+  has_password: o.password !== '',
+})
 
 const now = () => new Date().toISOString()
 const problem = (status: number, code: string, errors?: { field: string; code: string }[]) => ({
@@ -124,6 +132,8 @@ type Answer = {
   /** The bytes of a picture, sent as they are. */
   raw?: Buffer
   headers?: Record<string, string>
+  /** The address of a redirect. The status is 303. */
+  location?: string
   /** The bytes of a preview picture, sent as a PNG. */
   image?: Buffer
 }
@@ -260,6 +270,32 @@ function handle(
     }
   }
 
+  if (path === '/api/auth/oidc') {
+    return { status: 200, body: { enabled: oidc !== 'off', name: oidc === 'off' ? '' : 'Example ID' } }
+  }
+  if (path === '/api/auth/oidc/login') {
+    if (oidc === 'off') return problem(404, 'not_found')
+    // The real flow goes through the provider and the callback. The mock answers as the callback does at the end.
+    const locale =
+      new URL(request.url ?? '/', 'http://mock').searchParams.get('locale') === 'de-DE' ? 'de-DE' : 'en-US'
+    if (oidc === 'fail') return { status: 303, location: `${appOrigin}/${locale}/login?error=oidc` }
+    let owner = owners.find((o) => o.email === 'oidc@example.com')
+    if (!owner) {
+      owner = { id: randomUUID(), email: 'oidc@example.com', password: '', totp: null }
+      owners.push(owner)
+    }
+    const token = randomUUID()
+    sessions.set(token, owner.id)
+    return {
+      status: 303,
+      location: `${appOrigin}/${locale}/`,
+      cookies: [
+        `wishlist_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
+        `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
+      ],
+    }
+  }
+
   // The picture of a shared wish. It sets no cookie and does not look at reservations.
   const sharedPicture = /^\/api\/shared\/([^/]+)\/wishes\/([^/]+)\/picture$/.exec(path)
   if (sharedPicture) {
@@ -383,6 +419,7 @@ function handle(
   }
   if (path === '/api/me/totp/setup') {
     const owner = owners.find((o) => o.id === ownerId)!
+    if (owner.password === '') return problem(409, 'conflict')
     if (owner.totp?.confirmed) return problem(409, 'totp_enabled')
     owner.totp = { secret: mockSecret, confirmed: false, usedCodes: [], recovery: [] }
     return {
@@ -661,6 +698,7 @@ function send(response: ServerResponse, answer: Answer) {
   }
   if (answer.cookies?.length) headers['Set-Cookie'] = answer.cookies
   Object.assign(headers, answer.headers)
+  if (answer.location) headers.Location = answer.location
   if (answer.raw) {
     response.writeHead(answer.status, headers).end(answer.raw)
   } else if (answer.image) {
@@ -703,6 +741,10 @@ createServer(async (request, response) => {
         created_at: now(),
       })
     }
+    return void response.writeHead(204).end()
+  }
+  if (url.pathname === '/__mock/oidc') {
+    oidc = url.searchParams.get('mode') === 'fail' ? 'fail' : 'on'
     return void response.writeHead(204).end()
   }
   if (method === 'OPTIONS') {

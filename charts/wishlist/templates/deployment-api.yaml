@@ -91,6 +91,7 @@ spec:
             - name: WISHLIST_DATABASE_WAIT
               value: {{ . | quote }}
             {{- end }}
+            {{- include "wishlist.oidcEnv" . | nindent 12 }}
             - name: WISHLIST_SHUTDOWN_DRAIN_DELAY
               value: {{ printf "%ds" (int .Values.api.shutdownDrainDelay) | quote }}
             {{- with .Values.api.extraEnv }}

@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearOwnerPassword = `-- name: ClearOwnerPassword :exec
+UPDATE owners SET password_hash = NULL, updated_at = $1 WHERE id = $2
+`
+
+type ClearOwnerPasswordParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) ClearOwnerPassword(ctx context.Context, arg ClearOwnerPasswordParams) error {
+	_, err := q.db.Exec(ctx, clearOwnerPassword, arg.Now, arg.ID)
+	return err
+}
+
 const createOwner = `-- name: CreateOwner :one
 
 INSERT INTO owners (id, email, email_key, password_hash, created_at, updated_at)
@@ -23,7 +37,7 @@ type CreateOwnerParams struct {
 	ID           uuid.UUID
 	Email        string
 	EmailKey     string
-	PasswordHash string
+	PasswordHash *string
 	Now          time.Time
 }
 
@@ -45,6 +59,30 @@ func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) (Creat
 	var i CreateOwnerRow
 	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
 	return i, err
+}
+
+const createOwnerIdentity = `-- name: CreateOwnerIdentity :exec
+INSERT INTO owner_identities (id, issuer, subject, owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+`
+
+type CreateOwnerIdentityParams struct {
+	ID      uuid.UUID
+	Issuer  string
+	Subject string
+	OwnerID uuid.UUID
+	Now     time.Time
+}
+
+func (q *Queries) CreateOwnerIdentity(ctx context.Context, arg CreateOwnerIdentityParams) error {
+	_, err := q.db.Exec(ctx, createOwnerIdentity,
+		arg.ID,
+		arg.Issuer,
+		arg.Subject,
+		arg.OwnerID,
+		arg.Now,
+	)
+	return err
 }
 
 const createSession = `-- name: CreateSession :exec
@@ -108,6 +146,15 @@ func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte
 	return err
 }
 
+const deleteSessionsOfOwner = `-- name: DeleteSessionsOfOwner :exec
+DELETE FROM sessions WHERE owner_id = $1
+`
+
+func (q *Queries) DeleteSessionsOfOwner(ctx context.Context, ownerID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionsOfOwner, ownerID)
+	return err
+}
+
 const getOwnerByEmailKey = `-- name: GetOwnerByEmailKey :one
 SELECT o.id, o.email, o.email_key, o.password_hash, o.created_at,
        (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
@@ -120,7 +167,7 @@ type GetOwnerByEmailKeyRow struct {
 	ID           uuid.UUID
 	Email        string
 	EmailKey     string
-	PasswordHash string
+	PasswordHash *string
 	CreatedAt    time.Time
 	TotpEnabled  bool
 }
@@ -139,8 +186,33 @@ func (q *Queries) GetOwnerByEmailKey(ctx context.Context, emailKey string) (GetO
 	return i, err
 }
 
+const getOwnerByIdentity = `-- name: GetOwnerByIdentity :one
+SELECT i.owner_id, (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
+FROM owner_identities i
+LEFT JOIN owner_totp t ON t.owner_id = i.owner_id
+WHERE i.issuer = $1 AND i.subject = $2
+`
+
+type GetOwnerByIdentityParams struct {
+	Issuer  string
+	Subject string
+}
+
+type GetOwnerByIdentityRow struct {
+	OwnerID     uuid.UUID
+	TotpEnabled bool
+}
+
+func (q *Queries) GetOwnerByIdentity(ctx context.Context, arg GetOwnerByIdentityParams) (GetOwnerByIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getOwnerByIdentity, arg.Issuer, arg.Subject)
+	var i GetOwnerByIdentityRow
+	err := row.Scan(&i.OwnerID, &i.TotpEnabled)
+	return i, err
+}
+
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
+       (o.password_hash IS NOT NULL)::boolean AS has_password,
        (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN owners o ON o.id = s.owner_id
@@ -160,6 +232,7 @@ type GetSessionByTokenHashRow struct {
 	ExpiresAt   time.Time
 	OwnerID     uuid.UUID
 	Email       string
+	HasPassword bool
 	TotpEnabled bool
 }
 
@@ -172,6 +245,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, arg GetSessionByTok
 		&i.ExpiresAt,
 		&i.OwnerID,
 		&i.Email,
+		&i.HasPassword,
 		&i.TotpEnabled,
 	)
 	return i, err

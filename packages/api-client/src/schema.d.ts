@@ -41,6 +41,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the OpenID Connect settings
+         * @description Tells the login page whether the operator set up a provider, and how to name it.
+         */
+        get: operations["getOidcSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the sign-in at the provider
+         * @description Starts the authorization code flow with PKCE and answers with a redirect to the provider. The
+         *     login page links here, the browser navigates, and no script calls it. The state of the flow
+         *     lives in a short-lived cookie.
+         */
+        get: operations["startOidcLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the sign-in at the provider
+         * @description The provider returns the browser here. The answer is always a redirect into the app: to the
+         *     start page with the cookies of a session, or to the login page with `?error=oidc`. One
+         *     owner is found, linked or created by the issuer and the subject. An address links to an
+         *     existing owner, or creates one, only when the provider says it is verified.
+         */
+        get: operations["finishOidcLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -675,6 +740,14 @@ export interface components {
          * @enum {string}
          */
         ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        OidcSettings: {
+            enabled: boolean;
+            /**
+             * @description The name of the provider for the button. Empty when off.
+             * @example Authentik
+             */
+            name: string;
+        };
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range" | "unsupported_type";
         FieldError: {
@@ -708,6 +781,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            /** @description False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor. */
+            has_password: boolean;
             /** @description Whether the owner has a second factor. */
             totp_enabled: boolean;
         };
@@ -1140,6 +1215,80 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    getOidcSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. The name is empty when OpenID Connect is off. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcSettings"];
+                };
+            };
+        };
+    };
+    startOidcLogin: {
+        parameters: {
+            query?: {
+                /** @description The language the browser returns to. Any other value means `en-US`. */
+                locale?: "de-DE" | "en-US";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the authorization URL of the provider. */
+            303: {
+                headers: {
+                    /** @description The authorization URL. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    finishOidcLogin: {
+        parameters: {
+            query?: {
+                /** @description The authorization code. */
+                code?: string;
+                /** @description The state of the flow. */
+                state?: string;
+                /** @description The error of the provider, when the sign-in did not work there. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect into the app. */
+            303: {
+                headers: {
+                    /** @description The page of the app. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
         };
     };
