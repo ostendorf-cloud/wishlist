@@ -92,14 +92,14 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 			return internal("count comments", err)
 		}
 		if n >= maxMyComments {
-			return problem.ErrConflict
+			return problem.ErrCommentLimit
 		}
 		total, err := q.CountWishComments(ctx, req.WishId)
 		if err != nil {
 			return internal("count wish comments", err)
 		}
 		if total >= maxWishComments {
-			return problem.ErrConflict
+			return problem.ErrCommentLimit
 		}
 		if _, err := q.CreateComment(ctx, sqlcgen.CreateCommentParams{
 			ID: id, WishID: req.WishId, GuestKeyHash: guestKey, Name: name, Body: body, Now: s.now(),

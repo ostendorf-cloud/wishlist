@@ -64,6 +64,7 @@
       "has_reservation": "Jemand hat diesen Wunsch übernommen, deshalb nimmt er keine Zusagen an.",
       "has_pledge": "Gäste legen für diesen Wunsch zusammen, deshalb lässt er sich nicht allein übernehmen.",
       "not_pledgeable": "Für diesen Wunsch lassen sich keine Zusagen machen.",
+      "comment_limit": "Zu diesem Wunsch kannst du keine weiteren Kommentare schreiben.",
       "payload_too_large": "Diese Anfrage war zu groß.",
       "rate_limited": "Zu viele Versuche. Warte einen Moment und versuche es noch einmal.",
       "internal": "Auf dem Server ist etwas schiefgegangen. Bitte versuche es noch einmal.",
