@@ -48,6 +48,19 @@ func (q *Queries) CountTakenByOthers(ctx context.Context, arg CountTakenByOthers
 	return column_1, err
 }
 
+const countWishComments = `-- name: CountWishComments :one
+SELECT count(*)::int
+FROM comments
+WHERE wish_id = $1
+`
+
+func (q *Queries) CountWishComments(ctx context.Context, wishID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countWishComments, wishID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createComment = `-- name: CreateComment :one
 INSERT INTO comments (id, wish_id, guest_key_hash, name, body, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)

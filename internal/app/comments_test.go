@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -42,6 +43,9 @@ func (f sharedFixture) listComments(t *testing.T) []gen.Comment {
 	}
 	var page gen.CommentPage
 	res.decode(t, &page)
+	if page.Truncated {
+		t.Fatal("the list is truncated")
+	}
 	return page.Items
 }
 
@@ -500,5 +504,79 @@ func TestTheOwnerNeverSeesWhoReserved(t *testing.T) {
 	}
 	if keys(raw.Items[0]) != keys(raw.Items[1]) {
 		t.Errorf("the comments have different keys: %s and %s", keys(raw.Items[0]), keys(raw.Items[1]))
+	}
+}
+
+// seedComments inserts n comments on a wish through the pool, which skips the caps of the API. Every
+// comment has its own guest key hash. The comments are created from start on, one second apart.
+func (f sharedFixture) seedComments(t *testing.T, w gen.Wish, n int, start time.Time) {
+	t.Helper()
+	_, err := f.env.pool.Exec(t.Context(), `
+INSERT INTO comments (id, wish_id, guest_key_hash, name, body, created_at, updated_at)
+SELECT gen_random_uuid(), $1, sha256((gen_random_uuid())::text::bytea), '', 'seed ' || i,
+       $2::timestamptz + i * interval '1 second', $2::timestamptz + i * interval '1 second'
+FROM generate_series(1, $3::int) AS i`, w.Id, start, n)
+	if err != nil {
+		t.Fatalf("seed comments: %v", err)
+	}
+}
+
+func TestCommentCapPerWish(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	f.seedComments(t, f.single, 199, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+
+	first := f.env.client()
+	last := f.comment(t, first, f.single, "the 200th", "")
+	if len(last.Comments) != 1 {
+		t.Fatalf("the guest sees %d comments, want their own", len(last.Comments))
+	}
+
+	second := f.env.client()
+	res := second.post(f.commentsPath(f.single), map[string]any{"body": "the 201st"})
+	if res.Status != http.StatusConflict || res.code(t) != gen.Conflict {
+		t.Fatalf("201st comment = %d %s, want 409 conflict", res.Status, res.Body)
+	}
+
+	// Another wish has its own count.
+	f.comment(t, second, f.triple, "on the other wish", "")
+
+	// A delete frees a slot for a third guest.
+	if res := first.delete(f.commentsPath(f.single) + "/" + last.Comments[0].Id.String()); res.Status != http.StatusOK {
+		t.Fatalf("delete = %d %s", res.Status, res.Body)
+	}
+	f.comment(t, f.env.client(), f.single, "after the delete", "")
+}
+
+func TestListCommentsTruncated(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	f.seedComments(t, f.single, 500, start)
+	f.seedComments(t, f.triple, 500, start)
+
+	list := func() gen.CommentPage {
+		res := f.owner.get("/lists/" + f.list.Id.String() + "/comments")
+		if res.Status != http.StatusOK {
+			t.Fatalf("list comments = %d %s", res.Status, res.Body)
+		}
+		var page gen.CommentPage
+		res.decode(t, &page)
+		return page
+	}
+	if page := list(); len(page.Items) != 1000 || page.Truncated {
+		t.Fatalf("at the limit: %d items, truncated %v, want 1000 and false", len(page.Items), page.Truncated)
+	}
+
+	// The newest comment is the one that drops out. It is seeded, since the API caps one wish at 200.
+	f.seedComments(t, f.single, 1, time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC))
+	page := list()
+	if len(page.Items) != 1000 || !page.Truncated {
+		t.Fatalf("over the limit: %d items, truncated %v, want 1000 and true", len(page.Items), page.Truncated)
+	}
+	for _, c := range page.Items {
+		if c.Body == "seed 1" && c.CreatedAt.Year() == 2028 {
+			t.Fatal("the newest comment is among the items")
+		}
 	}
 }

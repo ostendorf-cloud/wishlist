@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { Plus } from '@lucide/vue'
+import { MessageSquareWarning, Plus } from '@lucide/vue'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -14,7 +14,7 @@ useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 const { data: comments } = useListComments(() => id.value)
 const commentsByWish = computed(() => {
   const byWish = new Map<string, Schemas['Comment'][]>()
-  for (const comment of comments.value ?? []) {
+  for (const comment of comments.value?.items ?? []) {
     byWish.set(comment.wish_id, [...(byWish.get(comment.wish_id) ?? []), comment])
   }
   return byWish
@@ -127,6 +127,11 @@ async function removeComment(commentId: string) {
       </div>
 
       <SharePanel :list="data.list" />
+
+      <UiAlert v-if="comments?.truncated" role="status">
+        <MessageSquareWarning aria-hidden="true" />
+        <UiAlertDescription>{{ t('comments.truncated') }}</UiAlertDescription>
+      </UiAlert>
 
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
