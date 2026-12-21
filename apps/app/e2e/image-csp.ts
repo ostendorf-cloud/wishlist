@@ -133,7 +133,7 @@ async function signedIn(page: Page, apiOrigin: string) {
     return answer({ type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' }, 404)
   })
 
-  await page.goto(at('/en'), { waitUntil: 'networkidle' })
+  await page.goto(at('/en-US'), { waitUntil: 'networkidle' })
   const check = async (label: string, probe: () => Promise<unknown>) => {
     try {
       await probe()
@@ -200,8 +200,8 @@ try {
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
 
-  const response = await page.goto(at('/en/login'), { waitUntil: 'networkidle' })
-  if (response?.status() !== 200) problems.push(`/en/login answered ${response?.status()}`)
+  const response = await page.goto(at('/en-US/login'), { waitUntil: 'networkidle' })
+  if (response?.status() !== 200) problems.push(`/en-US/login answered ${response?.status()}`)
   // No search engine may index the app: a header and a meta tag say noindex. robots.txt lets crawlers
   // in, because a crawler that obeys Disallow never reads noindex.
   if (response?.headers()['x-robots-tag'] !== 'noindex, nofollow')
@@ -245,7 +245,7 @@ try {
 
   // A bare guest link goes to the page with a language in front of it, from the image.
   await page.goto(at('/s/not-a-token'), { waitUntil: 'networkidle' })
-  if (!new URL(page.url()).pathname.endsWith('/s/not-a-token') || !/\/(en|de)\/s\//.test(page.url())) {
+  if (!new URL(page.url()).pathname.endsWith('/s/not-a-token') || !/\/(en-US|de-DE)\/s\//.test(page.url())) {
     problems.push(`the bare guest link went to ${page.url()}`)
   }
 

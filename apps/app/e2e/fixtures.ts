@@ -53,7 +53,7 @@ export async function expectNoSidewaysScroll(page: Page) {
 
 /** Signs a new owner up and returns the page on their lists. */
 export async function signUp(page: Page, email = 'ada@example.com', password = 'correct horse battery') {
-  await page.goto('/en/signup')
+  await page.goto('/en-US/signup')
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()

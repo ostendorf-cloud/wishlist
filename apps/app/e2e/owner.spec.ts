@@ -13,8 +13,8 @@ import {
 } from './fixtures'
 
 test('without a session every page goes to the login page and back after the sign-in', async ({ page }) => {
-  await page.goto('/en/lists/new')
-  await expect(page).toHaveURL(/\/en\/login\?return_to=(%2F|\/)en(%2F|\/)lists(%2F|\/)new/)
+  await page.goto('/en-US/lists/new')
+  await expect(page).toHaveURL(/\/en-US\/login\?return_to=(%2F|\/)en-US(%2F|\/)lists(%2F|\/)new/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
@@ -226,7 +226,7 @@ test.describe('refused sign-ins', () => {
 
 test('the owner views are accessible and fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.goto('/en/login')
+  await page.goto('/en-US/login')
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
   await signUp(page)
@@ -243,10 +243,10 @@ test('the owner views are accessible and fit a phone', async ({ page }) => {
 })
 
 test('the language switch keeps the page and the theme switch sets the theme', async ({ page }) => {
-  await page.goto('/en/signup')
+  await page.goto('/en-US/signup')
   await page.getByRole('button', { name: /^Language: English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/\/de\/signup$/)
+  await expect(page).toHaveURL(/\/de-DE\/signup$/)
   await expect(page.getByRole('heading', { name: 'Konto anlegen' })).toBeVisible()
 
   await page.getByRole('button', { name: /^Darstellung: System/ }).click()
@@ -257,7 +257,7 @@ test('the language switch keeps the page and the theme switch sets the theme', a
 })
 
 test('the footer links to the imprint and the privacy page of the operator', async ({ page }) => {
-  await page.goto('/en/login')
+  await page.goto('/en-US/login')
   const imprint = page.getByRole('link', { name: 'Imprint' })
   await expect(imprint).toHaveAttribute('href', 'https://simon-ostendorf.de/imprint')
   await expect(imprint).toHaveAttribute('target', '_blank')

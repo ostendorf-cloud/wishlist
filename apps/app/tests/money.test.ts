@@ -36,15 +36,15 @@ describe('inputToCents', () => {
 
 describe('format', () => {
   it('formats a price in the locale', () => {
-    expect(formatPrice(14990, 'EUR', 'de')).toBe('149,90 €')
-    expect(formatPrice(14990, 'EUR', 'en')).toBe('€149.90')
+    expect(formatPrice(14990, 'EUR', 'de-DE')).toBe('149,90 €')
+    expect(formatPrice(14990, 'EUR', 'en-US')).toBe('€149.90')
   })
   it('falls back for a currency code that does not exist', () => {
-    expect(formatPrice(14990, '??', 'en')).toBe('149.90 ??')
+    expect(formatPrice(14990, '??', 'en-US')).toBe('149.90 ??')
   })
   it('formats a date without moving the day', () => {
-    expect(formatDate('2030-05-01', 'en')).toBe('May 1, 2030')
-    expect(formatDate('2030-05-01', 'de')).toBe('1. Mai 2030')
-    expect(formatDate('nonsense', 'en')).toBe('nonsense')
+    expect(formatDate('2030-05-01', 'en-US')).toBe('May 1, 2030')
+    expect(formatDate('2030-05-01', 'de-DE')).toBe('1. Mai 2030')
+    expect(formatDate('nonsense', 'en-US')).toBe('nonsense')
   })
 })

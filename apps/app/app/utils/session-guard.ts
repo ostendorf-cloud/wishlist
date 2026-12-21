@@ -5,7 +5,7 @@ import type { Schemas } from '@wishlist/api-client'
 export type Owner = Schemas['Owner']
 
 export interface GuardDeps {
-  /** The active locale code, for example `en`. */
+  /** The active locale code, for example `en-US`. */
   locale: string
   /** All locale codes the app serves. */
   locales: readonly string[]
@@ -25,7 +25,7 @@ export function loginPath(locale: string): string {
   return `/${locale}/login`
 }
 
-/** The path below the locale: `/en/login` gives `/login`, `/en` gives `/`. */
+/** The path below the locale: `/en-US/login` gives `/login`, `/en-US` gives `/`. */
 export function pathBelowLocale(path: string, locales: readonly string[]): string | null {
   const clean = path.replace(/\/+$/, '')
   for (const code of locales) {
@@ -75,7 +75,7 @@ export async function guardSession(
   deps: GuardDeps,
 ): Promise<GuardResult> {
   const below = pathBelowLocale(to.path, deps.locales)
-  // A path outside the locales is the share redirect or a missing page. Neither needs a session.
+  // A path outside the locales is the bare share link or a missing page. Neither needs a session.
   if (below === null) return null
   // A guest page never asks the API who the visitor is.
   if (below.startsWith('/s/')) return null
@@ -95,7 +95,33 @@ export async function guardSession(
   return { redirect: `${loginPath(deps.locale)}${query}` }
 }
 
-/** The locale and the token of a bare share path `/s/<token>`, or null. */
+/** The language part of a locale code: `en-US` gives `en`. A browser language like `de-AT` is matched on it. */
+function languagePart(code: string): string {
+  return code.toLowerCase().split('-')[0] ?? ''
+}
+
+/**
+ * The locale a visitor gets: the stored choice,
+ * then the browser languages (the full tag first, then the language part), then the fallback.
+ */
+export function pickLocale(
+  stored: unknown,
+  browserLanguages: readonly string[],
+  locales: readonly string[],
+  fallback: string,
+): string {
+  if (typeof stored === 'string' && locales.includes(stored)) return stored
+  for (const language of browserLanguages) {
+    const tag = language.toLowerCase()
+    const full = locales.find((code) => code.toLowerCase() === tag)
+    if (full) return full
+    const part = locales.find((code) => languagePart(code) === languagePart(tag))
+    if (part) return part
+  }
+  return fallback
+}
+
+/** The token of a bare share path `/s/<token>`, the link format of the share panel, or null. */
 export function bareSharePath(path: string, locales: readonly string[]): string | null {
   if (pathBelowLocale(path, locales) !== null) return null
   const match = /^\/s\/([^/]+)\/?$/.exec(path)

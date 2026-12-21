@@ -85,7 +85,7 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "insecure cookies on a public origin",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_INSECURE_COOKIES": "true", "WISHLIST_ALLOWED_ORIGINS": "https://my-wishes.de"},
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_INSECURE_COOKIES": "true", "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de"},
 			wantErr: "only allowed for localhost",
 		},
 		{
@@ -100,12 +100,12 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "origin with a path",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://my-wishes.de/app"},
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de/app"},
 			wantErr: "is not an origin",
 		},
 		{
 			name:    "origin with the default port",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://my-wishes.de:443"},
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de:443"},
 			wantErr: "default port",
 		},
 		{
@@ -204,7 +204,7 @@ func TestValidateServe(t *testing.T) {
 func TestValidateServeNeedsTheTOTPKey(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{
-		"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://my-wishes.de", "WISHLIST_ALLOWED_HOSTS": "my-wishes.de",
+		"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de", "WISHLIST_ALLOWED_HOSTS": "app.my-wishes.de",
 	}
 	cfg, err := config.Load(lookup(env))
 	if err != nil {
