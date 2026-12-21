@@ -568,16 +568,14 @@ func TestListCommentsTruncated(t *testing.T) {
 		t.Fatalf("at the limit: %d items, truncated %v, want 1000 and false", len(page.Items), page.Truncated)
 	}
 
-	// The newest comment is the one that drops out.
-	f.comment(t, f.env.client(), f.single, "the newest", "")
-	f.env.clock.Advance(24 * 365 * 10 * time.Hour)
-	f.comment(t, f.env.client(), f.single, "newer still", "")
+	// The newest comment is the one that drops out. It is seeded, since the API caps one wish at 200.
+	f.seedComments(t, f.single, 1, time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC))
 	page := list()
 	if len(page.Items) != 1000 || !page.Truncated {
 		t.Fatalf("over the limit: %d items, truncated %v, want 1000 and true", len(page.Items), page.Truncated)
 	}
 	for _, c := range page.Items {
-		if c.Body == "newer still" {
+		if c.Body == "seed 1" && c.CreatedAt.Year() == 2028 {
 			t.Fatal("the newest comment is among the items")
 		}
 	}

@@ -59,7 +59,8 @@ info:
     answers. The name is typed for the comment and is never taken from a reservation. A guest
     deletes their own comments and cannot edit them. At most 50 comments of one guest on one wish
     and at most 50 answers to one comment are kept: past that the answer is `conflict`. One wish
-    holds at most 200 comments of all guests, with the same answer. Comments also work on a list that is closed for reservations.
+    holds at most 200 comments of all guests, with the same answer. Comments also work on a list
+    that is closed for reservations.
 
     ## What the owner never sees
 
