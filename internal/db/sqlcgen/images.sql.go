@@ -40,6 +40,47 @@ func (q *Queries) CreateImage(ctx context.Context, arg CreateImageParams) error 
 	return err
 }
 
+const deleteAllStaleImages = `-- name: DeleteAllStaleImages :execrows
+DELETE FROM wish_images i
+WHERE i.created_at < $1
+  AND NOT EXISTS (SELECT 1 FROM wishes w WHERE w.image_id = i.id)
+`
+
+// Removes the pictures of every owner that no wish uses and that are older than the cutoff. It
+// serves the timer, so the clean-up does not wait for the next preview of an owner.
+func (q *Queries) DeleteAllStaleImages(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAllStaleImages, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteExcessImages = `-- name: DeleteExcessImages :execrows
+DELETE FROM wish_images
+WHERE id IN (
+    SELECT i.id FROM wish_images i
+    WHERE i.owner_id = $1
+      AND NOT EXISTS (SELECT 1 FROM wishes w WHERE w.image_id = i.id)
+    ORDER BY i.created_at DESC, i.id DESC
+    OFFSET $2::bigint
+)
+`
+
+type DeleteExcessImagesParams struct {
+	OwnerID uuid.UUID
+	Keep    int64
+}
+
+// Removes the pictures of the owner that no wish uses beyond the newest keep.
+func (q *Queries) DeleteExcessImages(ctx context.Context, arg DeleteExcessImagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExcessImages, arg.OwnerID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStaleImages = `-- name: DeleteStaleImages :execrows
 DELETE FROM wish_images i
 WHERE i.owner_id = $1

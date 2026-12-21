@@ -60,6 +60,8 @@ type App struct {
 	Handler http.Handler
 	// Auth is kept for the clean-up of expired sessions.
 	Auth *auth.Service
+	// Owner is kept for the clean-up of unused pictures.
+	Owner *owner.Service
 }
 
 // New builds the handler of the API.
@@ -82,16 +84,17 @@ func New(opts Options) (*App, error) {
 	if previewer == nil {
 		previewer = preview.New(preview.Options{})
 	}
+	ownerService := owner.New(owner.Options{
+		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
+	})
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         opts.Logger,
 		Metrics:        opts.Metrics,
 		AllowedOrigins: cfg.AllowedOrigins,
 		AllowedHosts:   cfg.AllowedHosts,
 		API: Handlers{
-			authHandlers: authService,
-			ownerHandlers: owner.New(owner.Options{
-				DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
-			}),
+			authHandlers:  authService,
+			ownerHandlers: ownerService,
 			guestHandlers: guest.New(guest.Options{
 				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger, Now: opts.Now,
 			}),
@@ -102,5 +105,5 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{Handler: handler, Auth: authService}, nil
+	return &App{Handler: handler, Auth: authService, Owner: ownerService}, nil
 }
