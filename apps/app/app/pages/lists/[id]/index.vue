@@ -11,8 +11,18 @@ const id = computed(() => String(route.params.id))
 const { data, status, error, refetch } = useList(() => id.value)
 useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 
+const { data: comments } = useListComments(() => id.value)
+const commentsByWish = computed(() => {
+  const byWish = new Map<string, Schemas['Comment'][]>()
+  for (const comment of comments.value ?? []) {
+    byWish.set(comment.wish_id, [...(byWish.get(comment.wish_id) ?? []), comment])
+  }
+  return byWish
+})
+
 const lists = useListMutations()
 const wishes = useWishMutations()
+const commentMutations = useCommentMutations()
 const showArchived = ref(false)
 const deleteOpen = ref(false)
 
@@ -50,6 +60,24 @@ async function removeWish(wishId: string) {
   try {
     await wishes.remove.mutateAsync(wishId)
     notify.success(t('wish.deleted'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function answer(commentId: string, body: string): Promise<boolean> {
+  try {
+    await commentMutations.answerComment.mutateAsync({ commentId, body })
+    notify.success(t('comments.answeredToast'))
+    return true
+  } catch (e) {
+    notify.failure(e)
+    return false
+  }
+}
+async function removeComment(commentId: string) {
+  try {
+    await commentMutations.deleteComment.mutateAsync(commentId)
+    notify.success(t('comments.deletedToast'))
   } catch (e) {
     notify.failure(e)
   }
@@ -121,7 +149,15 @@ async function removeWish(wishId: string) {
           <li v-for="wish in visible" :key="wish.id">
             <WishItem
               :wish="wish"
-              :busy="wishes.update.isLoading.value || wishes.remove.isLoading.value"
+              :busy="
+                wishes.update.isLoading.value ||
+                wishes.remove.isLoading.value ||
+                commentMutations.answerComment.isLoading.value ||
+                commentMutations.deleteComment.isLoading.value
+              "
+              :comments="commentsByWish.get(wish.id) ?? []"
+              :send-answer="answer"
+              @remove-comment="removeComment"
               @archive="setWishArchived(wish.id, true)"
               @unarchive="setWishArchived(wish.id, false)"
               @remove="removeWish(wish.id)"

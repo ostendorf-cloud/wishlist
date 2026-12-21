@@ -55,6 +55,7 @@ spec:
             - name: WISHLIST_METRICS_ADDR
               value: ":9090"
             {{- include "wishlist.databaseEnv" . | nindent 12 }}
+            {{- include "wishlist.totpEnv" . | nindent 12 }}
             - name: WISHLIST_ALLOWED_ORIGINS
               value: {{ printf "https://%s" (include "wishlist.host" .) | quote }}
             - name: WISHLIST_ALLOWED_HOSTS

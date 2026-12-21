@@ -2,10 +2,15 @@
 <script setup lang="ts">
 import { ExternalLink } from '@lucide/vue'
 
-// A wish in the view of the owner. It shows what the owner wrote and nothing a guest did: the API does
-// not send it, and this component has no place to show it.
-const props = defineProps<{ wish: Schemas['Wish']; busy: boolean }>()
-const emit = defineEmits<{ archive: []; unarchive: []; remove: [] }>()
+// A wish in the view of the owner. It shows what the owner wrote and the comments on it. It shows nothing
+// else that a guest did: the API does not send it, and this component has no place to show it.
+const props = defineProps<{
+  wish: Schemas['Wish']
+  busy: boolean
+  comments: Schemas['Comment'][]
+  sendAnswer: (commentId: string, body: string) => Promise<boolean>
+}>()
+const emit = defineEmits<{ archive: []; unarchive: []; remove: []; removeComment: [commentId: string] }>()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { $settings } = useNuxtApp()
@@ -93,6 +98,13 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           {{ t('common.delete') }}
         </UiButton>
       </div>
+      <WishComments
+        :comments="comments"
+        :wish-title="wish.title"
+        :busy="busy"
+        :send-answer="sendAnswer"
+        @remove="(id: string) => emit('removeComment', id)"
+      />
     </UiCardContent>
     <ConfirmDialog
       v-model:open="confirmOpen"

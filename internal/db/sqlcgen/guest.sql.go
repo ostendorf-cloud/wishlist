@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const countMyComments = `-- name: CountMyComments :one
+SELECT count(*)::int
+FROM comments
+WHERE wish_id = $1 AND guest_key_hash = $2
+`
+
+type CountMyCommentsParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+}
+
+func (q *Queries) CountMyComments(ctx context.Context, arg CountMyCommentsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countMyComments, arg.WishID, arg.GuestKeyHash)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countTakenByOthers = `-- name: CountTakenByOthers :one
 SELECT COALESCE(sum(quantity), 0)::int
 FROM reservations
@@ -28,6 +46,55 @@ func (q *Queries) CountTakenByOthers(ctx context.Context, arg CountTakenByOthers
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const createComment = `-- name: CreateComment :one
+INSERT INTO comments (id, wish_id, guest_key_hash, name, body, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
+RETURNING id
+`
+
+type CreateCommentParams struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	Name         string
+	Body         string
+	Now          time.Time
+}
+
+func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createComment,
+		arg.ID,
+		arg.WishID,
+		arg.GuestKeyHash,
+		arg.Name,
+		arg.Body,
+		arg.Now,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deleteMyComment = `-- name: DeleteMyComment :execrows
+DELETE FROM comments
+WHERE id = $1 AND wish_id = $2 AND guest_key_hash = $3
+`
+
+type DeleteMyCommentParams struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+}
+
+// Deletes the comment of this guest on this wish, with its answers. Another guest's comment is not found.
+func (q *Queries) DeleteMyComment(ctx context.Context, arg DeleteMyCommentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMyComment, arg.ID, arg.WishID, arg.GuestKeyHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePledge = `-- name: DeletePledge :execrows
@@ -239,6 +306,202 @@ func (q *Queries) HasReservation(ctx context.Context, arg HasReservationParams) 
 	var has_reservation bool
 	err := row.Scan(&has_reservation)
 	return has_reservation, err
+}
+
+const listMyAnswers = `-- name: ListMyAnswers :many
+SELECT a.id, a.comment_id, a.body, a.created_at
+FROM comment_answers a
+JOIN comments c ON c.id = a.comment_id
+JOIN wishes w ON w.id = c.wish_id
+WHERE w.list_id = $1 AND NOT w.archived AND c.guest_key_hash = $2
+ORDER BY a.created_at, a.id
+LIMIT $3
+`
+
+type ListMyAnswersParams struct {
+	ListID       uuid.UUID
+	GuestKeyHash []byte
+	MaxRows      int32
+}
+
+type ListMyAnswersRow struct {
+	ID        uuid.UUID
+	CommentID uuid.UUID
+	Body      string
+	CreatedAt time.Time
+}
+
+// The answers to the comments of one guest on a list, oldest first.
+func (q *Queries) ListMyAnswers(ctx context.Context, arg ListMyAnswersParams) ([]ListMyAnswersRow, error) {
+	rows, err := q.db.Query(ctx, listMyAnswers, arg.ListID, arg.GuestKeyHash, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyAnswersRow{}
+	for rows.Next() {
+		var i ListMyAnswersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CommentID,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyComments = `-- name: ListMyComments :many
+SELECT c.id, c.wish_id, c.name, c.body, c.created_at
+FROM comments c
+JOIN wishes w ON w.id = c.wish_id
+WHERE w.list_id = $1 AND NOT w.archived AND c.guest_key_hash = $2
+ORDER BY c.created_at, c.id
+LIMIT $3
+`
+
+type ListMyCommentsParams struct {
+	ListID       uuid.UUID
+	GuestKeyHash []byte
+	MaxRows      int32
+}
+
+type ListMyCommentsRow struct {
+	ID        uuid.UUID
+	WishID    uuid.UUID
+	Name      string
+	Body      string
+	CreatedAt time.Time
+}
+
+// The comments of one guest on the wishes of a list, oldest first. No other guest's row is read.
+func (q *Queries) ListMyComments(ctx context.Context, arg ListMyCommentsParams) ([]ListMyCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listMyComments, arg.ListID, arg.GuestKeyHash, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyCommentsRow{}
+	for rows.Next() {
+		var i ListMyCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WishID,
+			&i.Name,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyWishAnswers = `-- name: ListMyWishAnswers :many
+SELECT a.id, a.comment_id, a.body, a.created_at
+FROM comment_answers a
+JOIN comments c ON c.id = a.comment_id
+WHERE c.wish_id = $1 AND c.guest_key_hash = $2
+ORDER BY a.created_at, a.id
+LIMIT $3
+`
+
+type ListMyWishAnswersParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	MaxRows      int32
+}
+
+type ListMyWishAnswersRow struct {
+	ID        uuid.UUID
+	CommentID uuid.UUID
+	Body      string
+	CreatedAt time.Time
+}
+
+// The same as ListMyAnswers for one wish.
+func (q *Queries) ListMyWishAnswers(ctx context.Context, arg ListMyWishAnswersParams) ([]ListMyWishAnswersRow, error) {
+	rows, err := q.db.Query(ctx, listMyWishAnswers, arg.WishID, arg.GuestKeyHash, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyWishAnswersRow{}
+	for rows.Next() {
+		var i ListMyWishAnswersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CommentID,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyWishComments = `-- name: ListMyWishComments :many
+SELECT id, wish_id, name, body, created_at
+FROM comments
+WHERE wish_id = $1 AND guest_key_hash = $2
+ORDER BY created_at, id
+LIMIT $3
+`
+
+type ListMyWishCommentsParams struct {
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	MaxRows      int32
+}
+
+type ListMyWishCommentsRow struct {
+	ID        uuid.UUID
+	WishID    uuid.UUID
+	Name      string
+	Body      string
+	CreatedAt time.Time
+}
+
+// The same as ListMyComments for one wish.
+func (q *Queries) ListMyWishComments(ctx context.Context, arg ListMyWishCommentsParams) ([]ListMyWishCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listMyWishComments, arg.WishID, arg.GuestKeyHash, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyWishCommentsRow{}
+	for rows.Next() {
+		var i ListMyWishCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WishID,
+			&i.Name,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPledgesOfWish = `-- name: ListPledgesOfWish :many

@@ -92,6 +92,15 @@ and both follow the host, so the chart needs it always.
       key: {{ .Values.database.secretKey }}
 {{- end }}
 
+{{/* The key of the second factor secrets. Only the server needs it. */}}
+{{- define "wishlist.totpEnv" -}}
+- name: WISHLIST_TOTP_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set totp.existingSecret" .Values.totp.existingSecret }}
+      key: {{ .Values.totp.secretKey }}
+{{- end }}
+
 {{/*
 The listen addresses of static-server. The metrics endpoint binds all addresses of the pod, because its Service
 reaches it through the pod address. It has its own Service and the chart never puts it on the HTTP Service.

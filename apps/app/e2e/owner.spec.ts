@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  commentAsGuest,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
@@ -62,6 +63,61 @@ test('a wish can be edited, archived and deleted, and a list closed', async ({ p
   await page.getByLabel('Guests can take wishes from this list').click()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Guests cannot take wishes from this list.')).toBeVisible()
+})
+
+test('the owner reads a comment, answers it and deletes it, and sees no reservation word', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page)
+  await expect(page.getByText('No lists yet')).toBeVisible()
+  const link = await listWithWish(page)
+  await expect(page.getByText('No comments yet')).toBeVisible()
+
+  // A guest takes the wish and comments with another name: the owner sees only the name of the comment.
+  const guest = await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
+  await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
+  await guest.getByLabel('Your name').fill('Zebediah')
+  await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await commentAsGuest(browser, link, 'Is the price final?')
+
+  await page.reload()
+  await expect(page.getByText('Does it come in red?')).toBeVisible()
+  await expect(page.getByText('Ottilie ·', { exact: false })).toBeVisible()
+  await expect(page.getByText('Without a name ·', { exact: false })).toBeVisible()
+  const text = (await page.locator('body').innerText()).toLowerCase()
+  for (const word of ['zebediah', 'took 1', 'still open', 'taken', 'reserved', 'reservation']) {
+    expect(text, word).not.toContain(word)
+  }
+  await expectAccessible(page)
+
+  await page.getByLabel('Your answer to Ottilie').fill('Yes, in red and in black.')
+  await page.getByRole('button', { name: 'Send answer' }).first().click()
+  await expect(page.getByText('Yes, in red and in black.')).toBeVisible()
+  await expect(page.getByLabel('Your answer to Ottilie')).toHaveValue('')
+
+  // The guest reads it.
+  await guest.reload()
+  await expect(guest.getByText('Yes, in red and in black.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete comment: Espresso machine' }).first().click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Does it come in red?')).toHaveCount(0)
+  await expect(page.getByText('Is the price final?')).toBeVisible()
+  await guest.reload()
+  await expect(guest.getByText('Does it come in red?')).toHaveCount(0)
+})
+
+test('the comments of the owner view are accessible and fit a phone', async ({ browser, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await signUp(page)
+  const link = await listWithWish(page)
+  await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
+  await page.reload()
+  await expect(page.getByText('Does it come in red?')).toBeVisible()
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
 })
 
 test.describe('refused sign-ins', () => {

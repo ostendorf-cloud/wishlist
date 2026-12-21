@@ -7,6 +7,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 - The owner API, the owner queries and the owner views must not read or send what a guest took. Only `internal/db/queries/guest.sql` may name the tables `reservations` and `pledges`, and only `internal/guest` may use its queries.
 - `internal/blindness` holds three guards and their broken fixtures. A change that breaks the rule fails `task check:go-test`. Do not loosen a guard to make a change pass. A new operation is an owner operation unless its tag in `api/openapi.yaml` is `guest`.
 - Guest wishes carry `available`, `mine`, `pledges` and `pledged_cents`. Owner wishes never do.
+- Owner queries never read `guest_key_hash`, and comments never join `reservations` or `pledges`. The owner sees the name a guest typed for a comment, nothing else about the author. The guard checks both.
 
 ## Layout
 
@@ -14,6 +15,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 - `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
 - `internal/objectstore` is the S3 client for the wish pictures, `internal/picture` checks an upload from its bytes and decides the answer for a picture request. Neither may reach the database or name a reservation. The picture of a shared wish comes from the wish and its list alone.
 - `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/httpserver` the middleware and the routing.
+- TOTP secrets are encrypted with `WISHLIST_TOTP_KEY` (AES-256-GCM) and recovery codes are stored only as hashes.
 - `charts/wishlist` is the Helm chart of the API and the app. Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
 - Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf` and `__Host-wishlist_guest`. Only hashes of tokens are stored.
 - Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.

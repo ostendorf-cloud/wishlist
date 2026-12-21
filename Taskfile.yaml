@@ -326,6 +326,8 @@ tasks:
       WISHLIST_OBJECT_STORE_BUCKET: wishlist
       WISHLIST_OBJECT_STORE_ACCESS_KEY: wishlist
       WISHLIST_OBJECT_STORE_SECRET_KEY: wishlist-local-secret
+      # A fixed development key for the TOTP secrets, never use it in production.
+      WISHLIST_TOTP_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     cmds:
       - "{{.COMPOSE}} up --detach --build postgres seaweedfs"
       - "{{.COMPOSE}} run --rm --build migrate"

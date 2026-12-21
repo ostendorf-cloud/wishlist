@@ -36,6 +36,19 @@ export function useWishQuery(id: () => string) {
   })
 }
 
+export function useListComments(listId: () => string) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['comments', listId()],
+    query: async () => {
+      const { data } = await $api.GET('/lists/{list_id}/comments', {
+        params: { path: { list_id: listId() } },
+      })
+      return data?.items ?? []
+    },
+  })
+}
+
 export function useSharedList(token: () => string) {
   const { $api } = useNuxtApp()
   return useQuery({

@@ -25,6 +25,10 @@ import (
 // use them.
 var Words = []string{"reservations", "pledges"}
 
+// GuestKeyColumn is the name of the column that holds the hash of a guest key, on reservations and on
+// comments. Only the guest queries may use it: the owner never learns which guest wrote what.
+const GuestKeyColumn = "guest_key_hash"
+
 // GuestQueryFile is the one query file that may name the table.
 const GuestQueryFile = "guest.sql"
 
@@ -46,7 +50,8 @@ func (v Violation) String() string {
 	return fmt.Sprintf("%s: %s", v.File, v.Message)
 }
 
-// QueryFiles fails for every .sql file in dir, except the allowed ones, that names one of the tables.
+// QueryFiles fails for every .sql file in dir, except the allowed ones, that names one of the tables or
+// the column of the key of a guest.
 func QueryFiles(fsys fs.FS, dir string, allowed ...string) ([]Violation, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
@@ -62,8 +67,12 @@ func QueryFiles(fsys fs.FS, dir string, allowed ...string) ([]Violation, error) 
 			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
 		}
 		for i, line := range strings.Split(string(data), "\n") {
+			lower := strings.ToLower(line)
 			if namesTable(line) {
 				out = append(out, Violation{path.Join(dir, e.Name()), i + 1, "the query file names the table of what guests took"})
+			}
+			if strings.Contains(lower, GuestKeyColumn) {
+				out = append(out, Violation{path.Join(dir, e.Name()), i + 1, "the query file names the key of a guest"})
 			}
 		}
 	}
@@ -71,7 +80,8 @@ func QueryFiles(fsys fs.FS, dir string, allowed ...string) ([]Violation, error) 
 }
 
 // GoStrings fails for every string literal of a Go file below dir, except in the allowed files
-// (paths relative to dir), that names one of the tables. A SQL string is a string literal.
+// (paths relative to dir), that names one of the tables or the column of the key of a guest. A SQL
+// string is a string literal.
 func GoStrings(fsys fs.FS, dir string, allowed ...string) ([]Violation, error) {
 	var out []Violation
 	err := walkGo(fsys, dir, func(file string, fset *token.FileSet, f *ast.File) {
@@ -84,8 +94,16 @@ func GoStrings(fsys fs.FS, dir string, allowed ...string) ([]Violation, error) {
 			if !ok || lit.Kind != token.STRING {
 				return true
 			}
-			if value, err := strconv.Unquote(lit.Value); err == nil && namesTable(value) {
+			value, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			lower := strings.ToLower(value)
+			if namesTable(value) {
 				out = append(out, Violation{file, fset.Position(lit.Pos()).Line, "a string names the table of what guests took"})
+			}
+			if strings.Contains(lower, GuestKeyColumn) {
+				out = append(out, Violation{file, fset.Position(lit.Pos()).Line, "a string names the key of a guest"})
 			}
 			return true
 		})
@@ -104,7 +122,7 @@ func namesTable(text string) bool {
 }
 
 // GuestNames returns the exported names that the guest queries of sqlcgen declare: their methods and
-// their parameter and row types, and the model types of the tables.
+// their parameter and row types, the model types of the tables and the field that holds the key of a guest.
 func GuestNames(fsys fs.FS, sqlcgenDir string) (map[string]bool, error) {
 	names := map[string]bool{}
 	fset := token.NewFileSet()
@@ -132,6 +150,7 @@ func GuestNames(fsys fs.FS, sqlcgenDir string) (map[string]bool, error) {
 	}
 	names["Reservation"] = true
 	names["Pledge"] = true
+	names["GuestKeyHash"] = true
 	return names, nil
 }
 

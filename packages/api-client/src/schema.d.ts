@@ -32,7 +32,7 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Checks the password and starts a session.
+         * @description Checks the password and starts a session. An account with a second factor also needs a `code` or a `recovery_code`, see Owners.
          */
         post: operations["login"];
         delete?: never;
@@ -75,6 +75,66 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the second factor
+         * @description Makes a new secret and returns it with its `otpauth://` URI. A setup that was started before and not confirmed is replaced. The second factor is not on until `confirmTotp` accepts a code.
+         */
+        post: operations["startTotpSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the second factor
+         * @description Turns the second factor on when the code matches the secret of the pending setup. Ends every other session of the owner and returns the recovery codes, once.
+         */
+        post: operations["confirmTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the second factor off
+         * @description Needs the password and a code or a recovery code. Deletes the secret and the recovery codes.
+         */
+        post: operations["disableTotp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -243,6 +303,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lists/{list_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the comments on a list
+         * @description The comments on the wishes of the list with their answers, the oldest first.
+         */
+        get: operations["listComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Deletes the comment with its answers.
+         */
+        delete: operations["deleteComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a comment
+         * @description Adds an answer that only the author of the comment reads. A comment holds at most 50 answers, then the answer is `conflict`.
+         */
+        post: operations["answerComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}": {
         parameters: {
             query?: never;
@@ -346,6 +472,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shared/{token}/wishes/{wish_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Comment on a wish
+         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `conflict`.
+         */
+        post: operations["commentWish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/wishes/{wish_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Deletes a comment of this guest with its answers. The comment of another guest is `not_found`.
+         */
+        delete: operations["deleteMyComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -354,7 +529,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "pictures_off" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range" | "unsupported_type";
         FieldError: {
@@ -375,10 +550,41 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        LoginRequest: {
+            email: string;
+            /** Format: password */
+            password: string;
+            /** @description The code of the authenticator app. Not together with `recovery_code`. */
+            code?: string;
+            /** @description A recovery code. Not together with `code`. */
+            recovery_code?: string;
+        };
         Owner: {
             /** Format: uuid */
             id: string;
             email: string;
+            /** @description Whether the owner has a second factor. */
+            totp_enabled: boolean;
+        };
+        TotpSetup: {
+            /** @description The secret in base32 without padding. */
+            secret: string;
+            /** @description The `otpauth://` URI of the secret, for a QR code. */
+            uri: string;
+        };
+        TotpConfirm: {
+            code: string;
+        };
+        TotpDisable: {
+            /** Format: password */
+            password: string;
+            /** @description Not together with `recovery_code`. */
+            code?: string;
+            /** @description Not together with `code`. */
+            recovery_code?: string;
+        };
+        RecoveryCodes: {
+            codes: string[];
         };
         ListCreate: {
             title: string;
@@ -505,6 +711,8 @@ export interface components {
             pledged_cents: number;
             /** @description The pledges of all guests, oldest first. Empty when there are none. */
             pledges: components["schemas"]["SharedPledge"][];
+            /** @description The comments of the viewer on this wish with the answers to them, the oldest first. Nobody else's comment is here. */
+            comments: components["schemas"]["SharedComment"][];
         };
         SharedPledge: {
             /** @description The name the guest gave, or an empty text. */
@@ -531,6 +739,45 @@ export interface components {
             quantity: number;
             state?: components["schemas"]["ReservationState"];
             name?: string;
+        };
+        CommentInput: {
+            body: string;
+            /** @description A name for this comment. The owner of the list reads it. */
+            name?: string;
+        };
+        AnswerInput: {
+            body: string;
+        };
+        Answer: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Comment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            wish_id: string;
+            /** @description The name typed for this comment. Empty when none was typed. */
+            name: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            answers: components["schemas"]["Answer"][];
+        };
+        CommentPage: {
+            items: components["schemas"]["Comment"][];
+        };
+        SharedComment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            answers: components["schemas"]["Answer"][];
         };
     };
     responses: {
@@ -577,6 +824,7 @@ export interface components {
     parameters: {
         ListId: string;
         WishId: string;
+        CommentId: string;
         /** @description The share token of a list. */
         ShareToken: string;
         /** @description The `ETag` of a picture the client holds. */
@@ -629,7 +877,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The email address and the password of the account. */
+        /** @description The email address and the password of the account, and the code of the second factor. */
         requestBody: {
             content: {
                 /**
@@ -638,7 +886,7 @@ export interface operations {
                  *       "password": "correct horse battery"
                  *     }
                  */
-                "application/json": components["schemas"]["Credentials"];
+                "application/json": components["schemas"]["LoginRequest"];
             };
         };
         responses: {
@@ -695,6 +943,98 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    startTotpSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secret, shown only now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetup"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    confirmTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A code from the authenticator app. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "123456"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TotpConfirm"];
+            };
+        };
+        responses: {
+            /** @description The recovery codes, shown only now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    disableTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The password and a code or a recovery code. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "password": "correct horse battery",
+                 *       "code": "123456"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TotpDisable"];
+            };
+        };
+        responses: {
+            /** @description The second factor is off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     listLists: {
@@ -1095,6 +1435,90 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    listComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deleteComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    answerComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The text of the answer. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Blue, please."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AnswerInput"];
+            };
+        };
+        responses: {
+            /** @description The new answer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     getSharedList: {
         parameters: {
             query?: never;
@@ -1253,6 +1677,70 @@ export interface operations {
                 /** @description The share token of a list. */
                 token: components["parameters"]["ShareToken"];
                 wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    commentWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /** @description The text of the comment, with an optional name that the owner reads. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Does it come in blue?",
+                 *       "name": "Grandma"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CommentInput"];
+            };
+        };
+        responses: {
+            /** @description The wish as the guest sees it now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deleteMyComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+                comment_id: components["parameters"]["CommentId"];
             };
             cookie?: never;
         };

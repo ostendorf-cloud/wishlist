@@ -27,6 +27,10 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
 	gen.PicturesOff:      http.StatusServiceUnavailable,
+	gen.TotpRequired:     http.StatusUnauthorized,
+	gen.TotpInvalid:      http.StatusUnauthorized,
+	gen.TotpNotPending:   http.StatusConflict,
+	gen.TotpEnabled:      http.StatusConflict,
 	gen.Internal:         http.StatusInternalServerError,
 }
 
@@ -82,11 +86,17 @@ var (
 	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrConflict         = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
 	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
 	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
 	ErrPicturesOff      = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
+	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
+	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
+	ErrTOTPNotPending   = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
+	ErrTOTPNotEnabled   = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
+	ErrTOTPEnabled      = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
 )
 
 // Invalid builds a validation error that names fields.

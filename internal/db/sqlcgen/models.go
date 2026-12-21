@@ -10,6 +10,24 @@ import (
 	"github.com/google/uuid"
 )
 
+type Comment struct {
+	ID           uuid.UUID
+	WishID       uuid.UUID
+	GuestKeyHash []byte
+	Name         string
+	Body         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type CommentAnswer struct {
+	ID        uuid.UUID
+	CommentID uuid.UUID
+	Body      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type List struct {
 	ID          uuid.UUID
 	OwnerID     uuid.UUID
@@ -31,6 +49,27 @@ type Owner struct {
 	PasswordHash string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type OwnerRecoveryCode struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	CodeHash  []byte
+	UsedAt    *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type OwnerTotp struct {
+	ID               uuid.UUID
+	OwnerID          uuid.UUID
+	SecretCiphertext []byte
+	ConfirmedAt      *time.Time
+	LastUsedStep     int64
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type Pledge struct {

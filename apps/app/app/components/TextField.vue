@@ -14,6 +14,7 @@ const props = withDefaults(
     min?: number
     max?: number
     autocomplete?: string
+    inputmode?: 'numeric' | 'text'
   }>(),
   {
     error: undefined,
@@ -26,6 +27,7 @@ const props = withDefaults(
     min: undefined,
     max: undefined,
     autocomplete: 'off',
+    inputmode: undefined,
   },
 )
 
@@ -51,6 +53,7 @@ const describedBy = computed(
       :disabled="disabled"
       :class="mono ? 'font-mono' : undefined"
       :autocomplete="autocomplete"
+      :inputmode="inputmode"
       :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"

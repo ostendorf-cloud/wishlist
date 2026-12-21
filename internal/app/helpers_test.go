@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/app"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
@@ -30,6 +32,11 @@ func TestMain(m *testing.M) {
 }
 
 const origin = "http://localhost:3000"
+
+// testTOTPKey is the base64 of 32 bytes. A made-up key for tests.
+//
+//nolint:gosec // Not a credential.
+const testTOTPKey config.Secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 
 // clock is a clock a test can move.
 type clock struct {
@@ -55,6 +62,9 @@ type env struct {
 	server  *httptest.Server
 	clock   *clock
 	metrics *httpserver.Metrics
+	// dbURL is the database of the API, for a test that looks at rows no operation shows.
+	dbURL string
+	pool  *pgxpool.Pool
 }
 
 type option func(*config.Config)
@@ -79,6 +89,7 @@ func newEnvWithPictures(t *testing.T, pictures picture.Store, opts ...option) *e
 		SessionTTL:      time.Hour,
 		AuthAttempts:    100,
 		AuthWindow:      time.Minute,
+		TOTPKey:         testTOTPKey,
 	}
 	for _, o := range opts {
 		o(&cfg)
@@ -93,7 +104,7 @@ func newEnvWithPictures(t *testing.T, pictures picture.Store, opts ...option) *e
 	}
 	srv := httptest.NewServer(a.Handler)
 	t.Cleanup(srv.Close)
-	return &env{t: t, server: srv, clock: clk, metrics: metrics}
+	return &env{t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url}
 }
 
 // client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.

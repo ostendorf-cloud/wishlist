@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package guest implements the operations of a guest who opened a share link: look at the list,
-// reserve or release wishes, and pledge money for them or withdraw a pledge. A guest has no
-// account. Their identity is a random key in a cookie of their own, and the database only ever sees
-// its SHA-256 hash.
+// reserve or release wishes, pledge money for them or withdraw a pledge, and comment on them. A guest
+// has no account. Their identity is a random key in a cookie of their own, and the database only ever
+// sees its SHA-256 hash.
 //
 // This is the one package that reads or writes what guests took or pledged. Package owner must not
 // import it.
@@ -127,7 +127,7 @@ func (s *Service) toSharedWish(r wishRow, pledges []gen.SharedPledge) gen.Shared
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
 		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
 		Available: max(int(r.Quantity)-int(r.Taken), 0), HasPicture: r.ImageKey != "" && s.pictures != nil,
-		Pledges: pledges,
+		Pledges: pledges, Comments: []gen.SharedComment{},
 	}
 	for _, p := range pledges {
 		w.PledgedCents += p.AmountCents
@@ -165,9 +165,15 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	for _, p := range pledgeRows {
 		pledges[p.WishID] = append(pledges[p.WishID], toSharedPledge(p.GuestName, p.AmountCents, p.Mine))
 	}
+	comments, err := s.listThread(ctx, list.ID, guestKey)
+	if err != nil {
+		return nil, err
+	}
 	wishes := make([]gen.SharedWish, 0, len(rows))
 	for _, r := range rows {
-		wishes = append(wishes, s.toSharedWish(wishRow(r), pledgesOrEmpty(pledges[r.ID])))
+		w := s.toSharedWish(wishRow(r), pledgesOrEmpty(pledges[r.ID]))
+		w.Comments = comments.forWish(r.ID)
+		wishes = append(wishes, w)
 	}
 	out := gen.SharedList{
 		Title: list.Title, Occasion: list.Occasion, Greeting: list.Greeting, ReserveOpen: list.ReserveOpen, Wishes: wishes,
@@ -287,7 +293,11 @@ func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID,
 	for _, p := range pledges {
 		shared = append(shared, toSharedPledge(p.GuestName, p.AmountCents, p.Mine))
 	}
-	return s.toSharedWish(wishRow(row), shared), nil
+	out := s.toSharedWish(wishRow(row), shared)
+	if out.Comments, err = s.wishThread(ctx, wishID, guestKey); err != nil {
+		return gen.SharedWish{}, err
+	}
+	return out, nil
 }
 
 func validate(body *gen.ReserveWishJSONRequestBody) (quantity int, state, name string, err error) {

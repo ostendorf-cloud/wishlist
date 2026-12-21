@@ -23,6 +23,8 @@
 
 You sign up with an email address and a password, make a list for an occasion and add wishes to it. You turn on a guest link and send it to family and friends. A guest opens the link without an account, sees what is still open and takes a wish. A guest can give it back, change how many pieces they take and add a name of their choice.
 
+A guest can also leave a comment on a wish. Only you read it, and you answer only that guest. Other guests see neither the comment nor the answer. A guest can delete their own comments, and you can delete any comment on your lists.
+
 You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
 
 - A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took.
@@ -31,8 +33,9 @@ You never see what the guests took. The API does not send it to you, the databas
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
+- A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with a second factor or an identity provider, importing a wish from a link and comments are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with an identity provider and importing a wish from a link are not part of it yet.
 
 ## 🚧 Status
 
@@ -65,6 +68,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISHLIST_DATABASE_URL` | required | PostgreSQL connection string. `WISHLIST_DATABASE_URL_FILE` reads it from a file. |
+| `WISHLIST_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `WISHLIST_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. |
 | `WISHLIST_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `WISHLIST_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
 | `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://my-wishes.de`. A change from another origin is refused. |
@@ -96,18 +100,21 @@ The server exposes five counters on the metrics port, none with a label: `wishli
 
 ## ☸️ Install with Helm
 
-The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create.
+The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
 
 ```sh
 kubectl create namespace wishlist
 kubectl --namespace wishlist create secret generic wishlist-database \
   --from-literal=database-url='postgres://user:password@postgres.example.com:5432/wishlist?sslmode=require'
+kubectl --namespace wishlist create secret generic wishlist-totp \
+  --from-literal=totp-key="$(openssl rand -base64 32)"
 
 helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --namespace wishlist \
   --version <version> \
   --set host=wishlist.example.com \
   --set database.existingSecret=wishlist-database \
+  --set totp.existingSecret=wishlist-totp \
   --set ingress.enabled=true
 ```
 

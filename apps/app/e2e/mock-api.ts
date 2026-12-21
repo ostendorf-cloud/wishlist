@@ -13,6 +13,7 @@ interface Owner {
   id: string
   email: string
   password: string
+  totp: { secret: string; confirmed: boolean; usedCodes: string[]; recovery: string[] } | null
 }
 interface List {
   id: string
@@ -54,11 +55,22 @@ interface Pledge {
   amount_cents: number
 }
 
+interface Comment {
+  id: string
+  wishId: string
+  guest: string
+  name: string
+  body: string
+  created_at: string
+  answers: { id: string; body: string; created_at: string }[]
+}
+
 let owners: Owner[] = []
 let sessions = new Map<string, string>()
 let lists: List[] = []
 let wishes: Wish[] = []
 let reservations: Reservation[] = []
+let comments: Comment[] = []
 let pledges: Pledge[] = []
 
 function reset() {
@@ -67,8 +79,16 @@ function reset() {
   lists = []
   wishes = []
   reservations = []
+  comments = []
   pledges = []
 }
+
+// The code a mocked authenticator app shows. It is accepted once per account. Recovery codes come from
+// a counter, so a test can use a known one.
+const mockCode = '123456'
+const mockSecret = 'JBSWY3DPEHPK3PXP'
+const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
+const ownerBody = (o: Owner) => ({ id: o.id, email: o.email, totp_enabled: o.totp?.confirmed ?? false })
 
 const now = () => new Date().toISOString()
 const problem = (status: number, code: string, errors?: { field: string; code: string }[]) => ({
@@ -149,6 +169,10 @@ function sharedWish(wish: Wish, guest: string) {
     has_picture: wish.picture !== null,
     available: wish.quantity - taken,
     mine: own ? { quantity: own.quantity, state: 'reserved', name: own.name } : null,
+    // The thread is private: only the comments of this guest, with the answers to them.
+    comments: comments
+      .filter((c) => c.wishId === wish.id && c.guest === guest)
+      .map(({ id, name, body, created_at, answers }) => ({ id, name, body, created_at, answers })),
     pledged_cents: pledges.filter((p) => p.wishId === wish.id).reduce((sum, p) => sum + p.amount_cents, 0),
     pledges: pledges
       .filter((p) => p.wishId === wish.id)
@@ -177,16 +201,27 @@ function handle(
     let owner = owners.find((o) => o.email === email)
     if (path.endsWith('signup')) {
       if (owner) return problem(409, 'email_taken')
-      owner = { id: randomUUID(), email, password }
+      owner = { id: randomUUID(), email, password, totp: null }
       owners.push(owner)
     } else if (!owner || owner.password !== password) {
       return problem(401, 'unauthenticated')
+    } else if (owner.totp?.confirmed) {
+      const code = typeof body.code === 'string' ? body.code.replaceAll(' ', '') : ''
+      const recovery = typeof body.recovery_code === 'string' ? body.recovery_code : ''
+      if (!code && !recovery) return problem(401, 'totp_required')
+      if (code) {
+        if (code !== mockCode || owner.totp.usedCodes.includes(code)) return problem(401, 'totp_invalid')
+        owner.totp.usedCodes.push(code)
+      } else {
+        if (!owner.totp.recovery.includes(recovery)) return problem(401, 'totp_invalid')
+        owner.totp.recovery = owner.totp.recovery.filter((r) => r !== recovery)
+      }
     }
     const token = randomUUID()
     sessions.set(token, owner.id)
     return {
       status: path.endsWith('signup') ? 201 : 200,
-      body: { id: owner.id, email: owner.email },
+      body: ownerBody(owner),
       cookies: [
         `wishlist_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
         `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
@@ -202,7 +237,8 @@ function handle(
     return pictureAnswer(wish, request)
   }
 
-  const shared = /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge))?$/.exec(path)
+  const shared =
+    /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge|comments)(?:\/([^/]+))?)?$/.exec(path)
   if (shared) {
     const list = lists.find((l) => l.share_token === shared[1])
     if (!list) return problem(404, 'not_found')
@@ -225,6 +261,37 @@ function handle(
     }
     const wish = listWishes.find((w) => w.id === shared[2])
     if (!wish) return problem(404, 'not_found')
+    if (shared[3] === 'comments') {
+      if (method === 'POST') {
+        const text = String(body.body ?? '').trim()
+        const name = String(body.name ?? '').trim()
+        const errors: { field: string; code: string }[] = []
+        if (!text) errors.push({ field: 'body', code: 'required' })
+        else if (text.length > 1000) errors.push({ field: 'body', code: 'too_long' })
+        if (name.length > 60) errors.push({ field: 'name', code: 'too_long' })
+        if (errors.length > 0) return problem(400, 'validation_failed', errors)
+        if (comments.filter((c) => c.wishId === wish.id && c.guest === guest).length >= 50)
+          return problem(409, 'conflict')
+        comments.push({
+          id: randomUUID(),
+          wishId: wish.id,
+          guest,
+          name,
+          body: text,
+          created_at: now(),
+          answers: [],
+        })
+        return { status: 201, body: sharedWish(wish, guest), cookies }
+      }
+      if (method === 'DELETE') {
+        // A comment of another guest is not found, as if it did not exist.
+        const found = comments.find((c) => c.id === shared[4] && c.wishId === wish.id && c.guest === guest)
+        if (!found) return problem(404, 'not_found')
+        comments = comments.filter((c) => c !== found)
+        return { status: 200, body: sharedWish(wish, guest), cookies }
+      }
+      return problem(404, 'not_found')
+    }
     if (shared[3] === 'pledge') {
       if (method === 'PUT') {
         if (!list.reserve_open) return problem(403, 'list_closed')
@@ -275,8 +342,42 @@ function handle(
   if (writing && request.headers['x-csrf-token'] !== jar.wishlist_csrf) return problem(403, 'forbidden')
 
   if (path === '/api/me') {
+    return { status: 200, body: ownerBody(owners.find((o) => o.id === ownerId)!) }
+  }
+  if (path === '/api/me/totp/setup') {
     const owner = owners.find((o) => o.id === ownerId)!
-    return { status: 200, body: { id: owner.id, email: owner.email } }
+    if (owner.totp?.confirmed) return problem(409, 'totp_enabled')
+    owner.totp = { secret: mockSecret, confirmed: false, usedCodes: [], recovery: [] }
+    return {
+      status: 200,
+      body: {
+        secret: mockSecret,
+        uri: `otpauth://totp/wishlist:${owner.email}?secret=${mockSecret}&issuer=wishlist&algorithm=SHA1&digits=6&period=30`,
+      },
+    }
+  }
+  if (path === '/api/me/totp/confirm') {
+    const owner = owners.find((o) => o.id === ownerId)!
+    if (!owner.totp || owner.totp.confirmed) return problem(409, 'totp_not_pending')
+    if (String(body.code ?? '').replaceAll(' ', '') !== mockCode) return problem(401, 'totp_invalid')
+    owner.totp.confirmed = true
+    owner.totp.recovery = recoveryCodes()
+    for (const [token, id] of sessions)
+      if (id === ownerId && token !== jar.wishlist_session) sessions.delete(token)
+    return { status: 200, body: { codes: owner.totp.recovery } }
+  }
+  if (path === '/api/me/totp/disable') {
+    const owner = owners.find((o) => o.id === ownerId)!
+    if (owner.password !== body.password) return problem(401, 'unauthenticated')
+    if (!owner.totp?.confirmed) return problem(409, 'conflict')
+    const code = String(body.code ?? '').replaceAll(' ', '')
+    const recovery = String(body.recovery_code ?? '')
+    const good =
+      (code === mockCode && !owner.totp.usedCodes.includes(code)) ||
+      (recovery !== '' && owner.totp.recovery.includes(recovery))
+    if (!good) return problem(401, 'totp_invalid')
+    owner.totp = null
+    return { status: 204 }
   }
   const mine = (list: List | undefined) => (list && list.ownerId === ownerId ? list : undefined)
   if (path === '/api/lists') {
@@ -299,13 +400,48 @@ function handle(
     lists.push(list)
     return { status: 201, body: publicList(list) }
   }
-  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes)?$/.exec(path)
+  const commentRoute = /^\/api\/comments\/([^/]+)(\/answers)?$/.exec(path)
+  if (commentRoute) {
+    const comment = comments.find((c) => c.id === commentRoute[1])
+    const wish = wishes.find((w) => w.id === comment?.wishId)
+    if (!comment || !wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
+    if (commentRoute[2] && method === 'POST') {
+      const text = String(body.body ?? '').trim()
+      if (!text) return problem(400, 'validation_failed', [{ field: 'body', code: 'required' }])
+      if (text.length > 1000) return problem(400, 'validation_failed', [{ field: 'body', code: 'too_long' }])
+      if (comment.answers.length >= 50) return problem(409, 'conflict')
+      const answer = { id: randomUUID(), body: text, created_at: now() }
+      comment.answers.push(answer)
+      return { status: 201, body: answer }
+    }
+    if (!commentRoute[2] && method === 'DELETE') {
+      comments = comments.filter((c) => c !== comment)
+      return { status: 204 }
+    }
+    return problem(404, 'not_found')
+  }
+  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes|\/comments)?$/.exec(path)
   if (listRoute) {
     const list = mine(lists.find((l) => l.id === listRoute[1]))
     if (!list) return problem(404, 'not_found')
     if (listRoute[2] === '/share') {
       list.share_token = method === 'POST' ? randomUUID().replaceAll('-', '') : null
       return method === 'POST' ? { status: 200, body: publicList(list) } : { status: 204 }
+    }
+    if (listRoute[2] === '/comments') {
+      // What the owner reads: the text and the name typed for the comment, never who wrote it.
+      const ids = new Set(wishes.filter((w) => w.listId === list.id).map((w) => w.id))
+      const items = comments
+        .filter((c) => ids.has(c.wishId))
+        .map(({ id, wishId, name, body, created_at, answers }) => ({
+          id,
+          wish_id: wishId,
+          name,
+          body,
+          created_at,
+          answers,
+        }))
+      return { status: 200, body: { items } }
     }
     if (listRoute[2] === '/wishes') {
       if (!String(body.title ?? '').trim())
@@ -343,6 +479,8 @@ function handle(
     }
     if (method === 'DELETE') {
       lists = lists.filter((l) => l !== list)
+      const gone = new Set(wishes.filter((w) => w.listId === list.id).map((w) => w.id))
+      comments = comments.filter((c) => !gone.has(c.wishId))
       wishes = wishes.filter((w) => w.listId !== list.id)
       return { status: 204 }
     }
@@ -390,6 +528,7 @@ function handle(
     }
     if (method === 'DELETE') {
       wishes = wishes.filter((w) => w !== wish)
+      comments = comments.filter((c) => c.wishId !== wish.id)
       return { status: 204 }
     }
   }
@@ -432,6 +571,14 @@ createServer(async (request, response) => {
   if (url.pathname === '/health') return void response.writeHead(200).end('ok')
   if (url.pathname === '/__mock/reset') {
     reset()
+    return void response.writeHead(204).end()
+  }
+  if (url.pathname === '/__mock/answer') {
+    // A test seeds the answer of the owner to the newest comment, without the owner page.
+    const body = parseBody(await readRaw(request), url.pathname)
+    const target = comments.at(-1)
+    if (!target || typeof body.body !== 'string') return void response.writeHead(400).end()
+    target.answers.push({ id: randomUUID(), body: body.body, created_at: now() })
     return void response.writeHead(204).end()
   }
   if (method === 'OPTIONS') {

@@ -28,8 +28,17 @@ func lookup(env map[string]string) config.Lookup {
 //nolint:gosec // A made-up local address, not a credential.
 const dsn = "postgres://u:p@localhost:5432/db?sslmode=disable"
 
+// totpKey is the base64 of 32 bytes. A made-up key for tests.
+//
+//nolint:gosec // Not a credential.
+const totpKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+
 func TestLoad(t *testing.T) {
 	t.Parallel()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(keyFile, []byte(totpKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	secretFile := filepath.Join(t.TempDir(), "dsn")
 	if err := os.WriteFile(secretFile, []byte(dsn+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -110,6 +119,41 @@ func TestLoad(t *testing.T) {
 			wantErr: "SESSION_TTL",
 		},
 		{
+			name: "totp key",
+			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": totpKey},
+			check: func(t *testing.T, c config.Config) {
+				t.Helper()
+				if got := c.TOTPKeyValue(); len(got) != 32 || got[31] != 31 {
+					t.Errorf("key = %v", got)
+				}
+			},
+		},
+		{
+			name: "totp key from a file",
+			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY_FILE": keyFile},
+			check: func(t *testing.T, c config.Config) {
+				t.Helper()
+				if len(c.TOTPKeyValue()) != 32 {
+					t.Errorf("key = %v", c.TOTPKeyValue())
+				}
+			},
+		},
+		{
+			name:    "totp key of the wrong length",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "c2hvcnQ="},
+			wantErr: "TOTP_KEY: must be the standard base64 encoding of exactly 32 bytes",
+		},
+		{
+			name:    "totp key that is not base64",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "not base64 at all!"},
+			wantErr: "TOTP_KEY: must be",
+		},
+		{
+			name:    "totp key and file",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": totpKey, "WISHLIST_TOTP_KEY_FILE": keyFile},
+			wantErr: "set either WISHLIST_TOTP_KEY or WISHLIST_TOTP_KEY_FILE",
+		},
+		{
 			name:    "bad log level",
 			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_LOG_LEVEL": "loud"},
 			wantErr: "LOG_LEVEL",
@@ -154,6 +198,36 @@ func TestValidateServe(t *testing.T) {
 	}
 	if err := cfg.ValidateServe(); err == nil {
 		t.Error("ValidateServe accepted a config without origins and hosts")
+	}
+}
+
+func TestValidateServeNeedsTheTOTPKey(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{
+		"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://my-wishes.de", "WISHLIST_ALLOWED_HOSTS": "my-wishes.de",
+	}
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateServe(); err == nil || !strings.Contains(err.Error(), "WISHLIST_TOTP_KEY: is required") {
+		t.Errorf("ValidateServe without a key = %v", err)
+	}
+	env["WISHLIST_TOTP_KEY"] = totpKey
+	cfg, err = config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateServe(); err != nil {
+		t.Errorf("ValidateServe with a key = %v", err)
+	}
+}
+
+func TestLoadDoesNotQuoteTheKey(t *testing.T) {
+	t.Parallel()
+	_, err := config.Load(lookup(map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "c2hvcnQ="}))
+	if err == nil || strings.Contains(err.Error(), "c2hvcnQ=") {
+		t.Errorf("error = %v", err)
 	}
 }
 

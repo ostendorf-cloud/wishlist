@@ -10,6 +10,9 @@ legal:
 database:
   existingSecret: "wishlist-database"
   secretKey: "url"
+totp:
+  existingSecret: "wishlist-totp"
+  secretKey: "key"
 ingress:
   enabled: true
   className: nginx

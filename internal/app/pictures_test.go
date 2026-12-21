@@ -486,6 +486,36 @@ func TestGuestPictureIsTheSameForAReservedWish(t *testing.T) {
 		}
 	}
 
+	// A comment on the wish and the answer of the owner change nothing about the picture either.
+	commenter := g.env.client()
+	commenter.get("/shared/" + g.token)
+	res = commenter.post("/shared/"+g.token+"/wishes/"+g.wish.Id.String()+"/comments", map[string]any{"body": "Which color?"})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("comment = %d %s", res.Status, res.Body)
+	}
+	var commented gen.SharedWish
+	res.decode(t, &commented)
+	if len(commented.Comments) != 1 {
+		t.Fatalf("comments = %d, want 1", len(commented.Comments))
+	}
+	if res := g.owner.post("/comments/"+commented.Comments[0].Id.String()+"/answers", map[string]any{"body": "Blue."}); res.Status != http.StatusCreated {
+		t.Fatalf("answer = %d %s", res.Status, res.Body)
+	}
+	for name, c := range map[string]*client{"another guest": g.env.client(), "the commenter": commenter} {
+		after := ask(path, c, nil)
+		afterCond := ask(path, c, http.Header{"If-None-Match": {etag}})
+		for _, pair := range []struct {
+			label       string
+			before, now response
+		}{{"200", free, after}, {"304", freeCond, afterCond}} {
+			if pair.before.Status != pair.now.Status || !reflect.DeepEqual(normalize(pair.before.Header), normalize(pair.now.Header)) ||
+				!bytes.Equal(pair.before.Body, pair.now.Body) {
+				t.Errorf("%s, %s: a comment changed the picture answer:\nbefore %d %v\nafter  %d %v",
+					name, pair.label, pair.before.Status, pair.before.Header, pair.now.Status, pair.now.Header)
+			}
+		}
+	}
+
 	// The owner sees nothing different either, and the second wish (never taken) answers the same
 	// except for its own key.
 	untaken := ask(g.guestPath(other.Id.String()), g.env.client(), nil)
