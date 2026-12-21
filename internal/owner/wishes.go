@@ -32,6 +32,7 @@ type wishRow struct {
 	Quantity    int32
 	Position    int32
 	Archived    bool
+	ImageID     *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -40,7 +41,7 @@ func toWish(r wishRow) gen.Wish {
 	return gen.Wish{
 		Id: r.ID, ListId: r.ListID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop,
 		PriceCents: r.PriceCents, Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
-		Position: int(r.Position), Archived: r.Archived, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		Position: int(r.Position), Archived: r.Archived, ImageId: r.ImageID, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
 
@@ -51,6 +52,7 @@ type wishFields struct {
 	currency                      string
 	priority                      int16
 	quantity                      int32
+	imageID                       *uuid.UUID
 }
 
 func (f *wishFields) check(fields *[]gen.FieldError) {
@@ -72,6 +74,21 @@ func (f *wishFields) check(fields *[]gen.FieldError) {
 	}
 }
 
+// checkImage records a field error when the picture is not one of the owner.
+func (s *Service) checkImage(ctx context.Context, fields *[]gen.FieldError, owner uuid.UUID, id *uuid.UUID) error {
+	if id == nil {
+		return nil
+	}
+	ok, err := s.q.OwnerImageExists(ctx, sqlcgen.OwnerImageExistsParams{ID: *id, OwnerID: owner})
+	if err != nil {
+		return internal("check image", err)
+	}
+	if !ok {
+		*fields = append(*fields, problem.Field("image_id", gen.InvalidFormat))
+	}
+	return nil
+}
+
 // CreateWish adds a wish at the end of a list.
 func (s *Service) CreateWish(ctx context.Context, req gen.CreateWishRequestObject) (gen.CreateWishResponseObject, error) {
 	owner, err := ownerID(ctx)
@@ -84,7 +101,7 @@ func (s *Service) CreateWish(ctx context.Context, req gen.CreateWishRequestObjec
 	b := req.Body
 	f := wishFields{
 		title: b.Title, description: deref(b.Description), url: deref(b.Url), shop: deref(b.Shop),
-		priceCents: b.PriceCents, currency: "EUR", priority: 1, quantity: 1,
+		priceCents: b.PriceCents, currency: "EUR", priority: 1, quantity: 1, imageID: b.ImageId,
 	}
 	if b.Currency != nil {
 		f.currency = *b.Currency
@@ -97,6 +114,9 @@ func (s *Service) CreateWish(ctx context.Context, req gen.CreateWishRequestObjec
 	}
 	var fields []gen.FieldError
 	f.check(&fields)
+	if err := s.checkImage(ctx, &fields, owner, f.imageID); err != nil {
+		return nil, err
+	}
 	if len(fields) > 0 {
 		return nil, problem.Invalid(fields...)
 	}
@@ -106,7 +126,7 @@ func (s *Service) CreateWish(ctx context.Context, req gen.CreateWishRequestObjec
 	}
 	row, err := s.q.CreateWish(ctx, sqlcgen.CreateWishParams{
 		ID: id, Title: f.title, Description: f.description, Url: f.url, Shop: f.shop, PriceCents: f.priceCents,
-		Currency: f.currency, Priority: f.priority, Quantity: f.quantity, Now: s.now(),
+		Currency: f.currency, Priority: f.priority, Quantity: f.quantity, ImageID: f.imageID, Now: s.now(),
 		ListID: req.ListId, OwnerID: owner,
 	})
 	if db.IsNoRows(err) {
@@ -155,7 +175,7 @@ func (s *Service) UpdateWish(ctx context.Context, req gen.UpdateWishRequestObjec
 	b := req.Body
 	f := wishFields{
 		title: cur.Title, description: cur.Description, url: cur.Url, shop: cur.Shop, priceCents: cur.PriceCents,
-		currency: cur.Currency, priority: cur.Priority, quantity: cur.Quantity,
+		currency: cur.Currency, priority: cur.Priority, quantity: cur.Quantity, imageID: cur.ImageID,
 	}
 	archived := cur.Archived
 	if b.Title != nil {
@@ -189,6 +209,15 @@ func (s *Service) UpdateWish(ctx context.Context, req gen.UpdateWishRequestObjec
 		archived = *b.Archived
 	}
 	var fields []gen.FieldError
+	if b.ImageId != nil {
+		f.imageID = b.ImageId
+		if err := s.checkImage(ctx, &fields, owner, f.imageID); err != nil {
+			return nil, err
+		}
+	}
+	if b.ClearImage != nil && *b.ClearImage {
+		f.imageID = nil
+	}
 	f.check(&fields)
 	if len(fields) > 0 {
 		return nil, problem.Invalid(fields...)
@@ -196,7 +225,7 @@ func (s *Service) UpdateWish(ctx context.Context, req gen.UpdateWishRequestObjec
 	row, err := s.q.UpdateWish(ctx, sqlcgen.UpdateWishParams{
 		ID: req.WishId, OwnerID: owner, Title: f.title, Description: f.description, Url: f.url, Shop: f.shop,
 		PriceCents: f.priceCents, Currency: f.currency, Priority: f.priority, Quantity: f.quantity,
-		Archived: archived, Now: s.now(),
+		Archived: archived, ImageID: f.imageID, Now: s.now(),
 	})
 	if db.IsNoRows(err) {
 		return nil, problem.ErrNotFound

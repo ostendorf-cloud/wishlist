@@ -339,6 +339,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wish-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a product from a shop link
+         * @description Fetches the page at the link and returns the title, the shop, the price and the currency
+         *     that it publishes. The server also downloads the picture of the page and stores it for
+         *     the owner. `image_id` names it, and `createWish` or `updateWish` attach it to a wish. The
+         *     call creates no wish.
+         *
+         *     The server fetches public addresses on port 80 and 443 only, and it checks the address at
+         *     the moment of the connection. A blocked address and a shop that cannot be reached give the
+         *     same answer, `preview_failed`, so the call cannot probe the network of the server. A page
+         *     without a picture, or with a picture that fails a check, gives `image_id: null`. A price
+         *     that cannot be read gives `price_cents: null` and `currency: null`.
+         *
+         *     A picture that no wish uses is removed with the next preview of the owner, at the latest
+         *     24 hours after it was stored. Previews are limited per owner: past the limit the answer is
+         *     `rate_limited`.
+         */
+        post: operations["previewWish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: components["parameters"]["ImageId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a picture
+         * @description The picture that a preview of the owner stored. The bytes of an ID never change, so the answer may be cached for a year.
+         */
+        get: operations["getImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}": {
         parameters: {
             query?: never;
@@ -385,6 +440,30 @@ export interface paths {
          * @description Gives back the reservation of this guest. Works on a closed list too. Another guest's reservation is never touched.
          */
         delete: operations["releaseWish"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                image_id: components["parameters"]["ImageId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the picture of a wish
+         * @description The picture of a wish on the shared list. A picture that no active wish of the list shows gives `not_found`. The bytes of an ID never change, so the answer may be cached for a year.
+         */
+        get: operations["getSharedImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -475,7 +554,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "payload_too_large" | "rate_limited" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "preview_failed" | "payload_too_large" | "rate_limited" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range";
         FieldError: {
@@ -586,6 +665,11 @@ export interface components {
             priority: number;
             /** @default 1 */
             quantity: number;
+            /**
+             * Format: uuid
+             * @description A picture that `previewWish` stored for the owner.
+             */
+            image_id?: string;
         };
         WishUpdate: {
             title?: string;
@@ -599,6 +683,30 @@ export interface components {
             priority?: number;
             quantity?: number;
             archived?: boolean;
+            /**
+             * Format: uuid
+             * @description A picture that `previewWish` stored for the owner.
+             */
+            image_id?: string;
+            /** @description Removes the picture from the wish. */
+            clear_image?: boolean;
+        };
+        WishPreviewInput: {
+            url: string;
+        };
+        WishPreview: {
+            /** @description The address of the page after the redirects. */
+            url: string;
+            title: string;
+            shop: string;
+            /** Format: int64 */
+            price_cents: number | null;
+            currency: string | null;
+            /**
+             * Format: uuid
+             * @description The stored picture, or `null` when there is none.
+             */
+            image_id: string | null;
         };
         Wish: {
             /** Format: uuid */
@@ -616,6 +724,8 @@ export interface components {
             quantity: number;
             position: number;
             archived: boolean;
+            /** Format: uuid */
+            image_id: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -642,6 +752,8 @@ export interface components {
             currency: string;
             priority: number;
             quantity: number;
+            /** Format: uuid */
+            image_id: string | null;
             /** @description How many pieces nobody has taken. */
             available: number;
             /** @description The reservation of the viewer, or `null`. */
@@ -745,6 +857,7 @@ export interface components {
         ListId: string;
         WishId: string;
         CommentId: string;
+        ImageId: string;
         /** @description The share token of a list. */
         ShareToken: string;
     };
@@ -1349,6 +1462,65 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    previewWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The link of the product page. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "url": "https://shop.example/products/headphones"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WishPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description What the page publishes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    getImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: components["parameters"]["ImageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getSharedList: {
         parameters: {
             query?: never;
@@ -1433,6 +1605,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedWish"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    getSharedImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                image_id: components["parameters"]["ImageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
             404: components["responses"]["Problem"];
