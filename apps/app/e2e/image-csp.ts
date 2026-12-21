@@ -245,7 +245,7 @@ try {
 
   // A bare guest link goes to the page with a language in front of it, from the image.
   await page.goto(at('/s/not-a-token'), { waitUntil: 'networkidle' })
-  if (!new URL(page.url()).pathname.endsWith('/s/not-a-token') || !/\/(en|de)\/s\//.test(page.url())) {
+  if (!new URL(page.url()).pathname.endsWith('/s/not-a-token') || !/\/(en-US|de-DE)\/s\//.test(page.url())) {
     problems.push(`the bare guest link went to ${page.url()}`)
   }
 
