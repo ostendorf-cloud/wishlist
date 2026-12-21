@@ -16,7 +16,7 @@ info:
     - IDs are UUIDv7. Times are RFC 3339 in UTC. A date is `YYYY-MM-DD`.
     - JSON fields are snake_case.
     - An error is `application/problem+json` with a stable `code`.
-    - A request body is at most 1 MiB. A client tolerates unknown fields and unknown enum values.
+    - A request body is at most 1 MiB, a picture upload at most 5 MiB. A client tolerates unknown fields and unknown enum values.
     - The API is mounted below `/api` on the host of the app, so cookies stay on one origin.
     - A writing request must carry an `Origin` header the server allows, or the answer is
       `origin_not_allowed`.
@@ -73,6 +73,20 @@ info:
     owner never sees the key of a guest, and nothing links a comment to a reservation or a pledge:
     two comments carry the same fields whether or not their author took or pledged for a wish. The
     owner deletes any comment on their lists, with its answers.
+
+    ## Pictures
+
+    A wish has at most one picture: JPEG, PNG, GIF or WebP, up to 5 MiB, 6000 pixels on a side and
+    24,000,000 pixels in all. The server decides the type from the bytes and ignores the type the
+    client sends. The bytes live in an object store that only the server talks to, and the server
+    sends them itself, to the owner and to guests of a share link. Without an object store every
+    picture operation answers `503` with the code `pictures_off`, and `has_picture` is `false`.
+    A picture that `previewWish` imported from a shop link is a second source, kept in the database
+    and named by `image_id`. Setting a picture with the operations below clears `image_id`, so a wish has
+    one picture at a time. Removing the picture leaves `image_id`, which `updateWish` clears with
+    `clear_image`.
+    A picture answer says nothing about reservations: a wish that is taken and one that is free
+    give the same answer.
 
 servers:
   - url: /api
@@ -455,6 +469,82 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /wishes/{wish_id}/picture:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    put:
+      operationId: setWishPicture
+      tags: [owner]
+      summary: Set the picture of a wish
+      description: Stores the body as the picture of the wish and replaces the one it had. The body
+        is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type.
+        The server ignores the type of the request and decides from the bytes. Answers `503` with
+        `pictures_off` when the server runs without an object store.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The picture, at most 5 MiB.
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The wish with its new picture.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "400":
+          description: The file is no accepted picture. The field `picture` says why. `required` is an
+            empty body, `unsupported_type` a type that is not accepted, `invalid_format` a file that
+            cannot be read, `out_of_range` a side over 6000 pixels or more than 24,000,000 pixels in
+            all. A body over 5 MiB answers `413` instead.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteWishPicture
+      tags: [owner]
+      summary: Remove the picture of a wish
+      description: Removes the picture. A wish without a picture answers the same, so a repeated
+        call is safe.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "200":
+          description: The wish without a picture.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    get:
+      operationId: getWishPicture
+      tags: [owner]
+      summary: Get the picture of a wish
+      description: The bytes of the picture of a wish of the owner. The answer carries an `ETag`, and
+        a request with a matching `If-None-Match` gets `304`. A wish without a picture, a wish of
+        another owner and a missing object give the same `404`.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200": { $ref: "#/components/responses/Picture" }
+        "304": { $ref: "#/components/responses/PictureNotModified" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
   /lists/{list_id}/comments:
     parameters:
       - $ref: "#/components/parameters/ListId"
@@ -636,6 +726,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SharedWish" }
         "404": { $ref: "#/components/responses/Problem" }
+  /shared/{token}/wishes/{wish_id}/picture:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+      - $ref: "#/components/parameters/WishId"
+    get:
+      operationId: getSharedWishPicture
+      tags: [guest]
+      summary: Get the picture of a shared wish
+      description: The bytes of the picture of a wish on a shared list. It sets no cookie, reads no
+        guest key and does not look at reservations, so a taken wish and a free wish give the same
+        answer. A token that opens nothing, a wish of another list, an archived wish, a wish without
+        a picture and a missing object all give the same `404`.
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200": { $ref: "#/components/responses/Picture" }
+        "304": { $ref: "#/components/responses/PictureNotModified" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /shared/{token}/images/{image_id}:
     parameters:
       - $ref: "#/components/parameters/ShareToken"
@@ -785,8 +894,34 @@ components:
       required: true
       description: The share token of a list.
       schema: { type: string, minLength: 8, maxLength: 128 }
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: The `ETag` of a picture the client holds.
+      schema: { type: string, maxLength: 200 }
 
   responses:
+    Picture:
+      description: The picture. The type is one of `image/jpeg`, `image/png`, `image/gif` and
+        `image/webp`.
+      headers:
+        ETag:
+          description: A tag derived from the object key. It changes when the picture is replaced.
+          schema: { type: string }
+        Cache-Control:
+          description: Always `private, no-cache`, so a client asks again.
+          schema: { type: string }
+      content:
+        image/*:
+          schema: { type: string, format: binary }
+    PictureNotModified:
+      description: The picture is the one the client holds.
+      headers:
+        ETag:
+          schema: { type: string }
+        Cache-Control:
+          schema: { type: string }
     Problem:
       description: An error. The `code` is stable.
       content:
@@ -818,6 +953,7 @@ components:
         - preview_failed
         - payload_too_large
         - rate_limited
+        - pictures_off
         - totp_required
         - totp_invalid
         - totp_not_pending
@@ -825,7 +961,7 @@ components:
         - internal
     FieldErrorCode:
       type: string
-      enum: [required, invalid_format, too_long, too_short, out_of_range]
+      enum: [required, invalid_format, too_long, too_short, out_of_range, unsupported_type]
     FieldError:
       type: object
       required: [field, code]
@@ -1011,7 +1147,7 @@ components:
           description: The stored picture, or `null` when there is none.
     Wish:
       type: object
-      required: [id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position, archived, image_id, created_at, updated_at]
+      required: [id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position, archived, image_id, has_picture, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         list_id: { type: string, format: uuid }
@@ -1026,6 +1162,9 @@ components:
         position: { type: integer }
         archived: { type: boolean }
         image_id: { type: string, format: uuid, nullable: true }
+        has_picture:
+          type: boolean
+          description: Whether the wish has an uploaded picture, which the picture operations serve. The object key is never sent. The picture that `previewWish` stored is `image_id`. A wish shows the uploaded picture first.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1043,7 +1182,7 @@ components:
           items: { $ref: "#/components/schemas/SharedWish" }
     SharedWish:
       type: object
-      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, image_id, available, mine, pledged_cents, pledges, comments]
+      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, image_id, available, has_picture, mine, pledged_cents, pledges, comments]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
@@ -1058,6 +1197,9 @@ components:
         available:
           type: integer
           description: How many pieces nobody has taken.
+        has_picture:
+          type: boolean
+          description: Whether the wish has a picture. It is the same for a taken and a free wish.
         mine:
           nullable: true
           description: The reservation of the viewer, or `null`.

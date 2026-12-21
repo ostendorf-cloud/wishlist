@@ -112,9 +112,9 @@ async function takeBack(wishId: string) {
           <li v-for="wish in data.wishes" :key="wish.id">
             <SharedWishItem
               :wish="wish"
+              :token="token"
               :open="data.reserve_open"
               :busy="busy"
-              :token="token"
               :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
               :send-comment="(body, name) => sendComment(wish.id, body, name)"
               @reserve="(quantity, name) => take(wish.id, quantity, name)"

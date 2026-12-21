@@ -50,6 +50,7 @@ const wish = {
   position: 1,
   archived: false,
   image_id: id(30),
+  has_picture: false,
   created_at: '2026-12-17T08:00:00Z',
   updated_at: '2026-12-17T08:00:00Z',
 }
@@ -63,7 +64,28 @@ const list = {
   share_token: null,
   reserve_open: true,
   archived: false,
-  wish_count: 0,
+  wish_count: 2,
+  created_at: '2026-12-17T08:00:00Z',
+  updated_at: '2026-12-17T08:00:00Z',
+}
+
+// A wish with a picture: the app shows it with an <img> from the origin of the API, which the policy
+// of the image must allow (img-src).
+const uploaded = {
+  id: id(21),
+  list_id: list.id,
+  title: 'Headphones',
+  description: '',
+  url: '',
+  shop: '',
+  price_cents: null,
+  currency: 'EUR',
+  priority: 1,
+  quantity: 1,
+  position: 2,
+  archived: false,
+  image_id: null,
+  has_picture: true,
   created_at: '2026-12-17T08:00:00Z',
   updated_at: '2026-12-17T08:00:00Z',
 }
@@ -94,8 +116,16 @@ async function signedIn(page: Page, apiOrigin: string) {
     if (path === `/api/images/${wish.image_id}`) {
       return route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers })
     }
+    if (path === `/api/wishes/${uploaded.id}/picture`) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: picture,
+        headers: { ...headers, 'cache-control': 'private, no-cache' },
+      })
+    }
     if (path === `/api/lists/${list.id}` && request.method() === 'GET') {
-      return answer({ list: { ...list, wish_count: 1 }, wishes: [wish] })
+      return answer({ list, wishes: [wish, uploaded] })
     }
     if (path === `/api/lists/${list.id}` && request.method() === 'DELETE') {
       return route.fulfill({ status: 204, headers })
@@ -124,17 +154,19 @@ async function signedIn(page: Page, apiOrigin: string) {
     await page.keyboard.press('Escape')
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ state: 'hidden', timeout: 5000 })
   })
-  // A picture of the API. The policy of the image decides whether the browser loads it.
-  await check('the picture of a wish', async () => {
+  // The pictures of the API: one that a preview stored, and one that the owner uploaded. The policy
+  // of the image decides whether the browser loads them, and a violation is reported by the listener.
+  await check('the pictures of a wish', async () => {
     await page.getByRole('link', { name: 'Birthday' }).click()
-    const image = page.locator(`img[src$="/api/images/${wish.image_id}"]`)
-    await image.waitFor({ timeout: 5000 })
+    const sources = [`/api/images/${wish.image_id}`, `/api/wishes/${uploaded.id}/picture`]
+    for (const src of sources) await page.locator(`img[src*="${src}"]`).waitFor({ timeout: 5000 })
     await page.waitForFunction(
-      (src) => {
-        const img = document.querySelector<HTMLImageElement>(`img[src$="${src}"]`)
-        return !!img && img.complete && img.naturalWidth > 0
-      },
-      `/api/images/${wish.image_id}`,
+      (list) =>
+        list.every((src) => {
+          const img = document.querySelector<HTMLImageElement>(`img[src*="${src}"]`)
+          return !!img && img.complete && img.naturalWidth > 0
+        }),
+      sources,
       { timeout: 5000 },
     )
   })

@@ -18,6 +18,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
 	"github.com/ostendorf-cloud/wishlist/internal/owner"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
@@ -45,6 +46,8 @@ type Options struct {
 	Logger    *slog.Logger
 	Metrics   *httpserver.Metrics
 	Lifecycle *httpserver.Lifecycle
+	// Pictures is the object store of the wish pictures. Nil turns pictures off.
+	Pictures picture.Store
 	// Previewer fetches the page of a shop link. It is a preview.Client of the default options when nil.
 	Previewer owner.Previewer
 	// Now is the clock of the services. It is time.Now when nil.
@@ -87,9 +90,11 @@ func New(opts Options) (*App, error) {
 		API: Handlers{
 			authHandlers: authService,
 			ownerHandlers: owner.New(owner.Options{
-				DB: opts.Pool, Metrics: domain, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
+				DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
 			}),
-			guestHandlers: guest.New(guest.Options{DB: opts.Pool, Cookies: cookies, Metrics: domain, Now: opts.Now}),
+			guestHandlers: guest.New(guest.Options{
+				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger, Now: opts.Now,
+			}),
 		},
 		Sessions:  authService,
 		Lifecycle: opts.Lifecycle,
