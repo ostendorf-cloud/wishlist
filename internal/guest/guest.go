@@ -11,7 +11,10 @@ package guest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,11 +80,17 @@ func (s *Service) limit(ctx context.Context, shareToken string) error {
 	if s.limiter == nil {
 		return nil
 	}
-	r := reqctx.Request(ctx)
-	if ok, wait := s.limiter.Allow(auth.ClientKey(r, s.clientIPHeader) + "|" + shareToken); !ok {
+	if ok, wait := s.limiter.Allow(limitKey(reqctx.Request(ctx), s.clientIPHeader, shareToken)); !ok {
 		return problem.RateLimited(wait)
 	}
 	return nil
+}
+
+// limitKey is the key of the limiter: the client address and a digest of the share token. The token
+// comes from the path and may be any length, so only a digest of fixed size is kept in memory.
+func limitKey(r *http.Request, clientIPHeader, shareToken string) string {
+	sum := sha256.Sum256([]byte(shareToken))
+	return auth.ClientKey(r, clientIPHeader) + "|" + hex.EncodeToString(sum[:])
 }
 
 // identity returns the hash of the key of the guest. When the request has no valid key and mint is
