@@ -257,7 +257,7 @@ func (s *Service) failure(ctx context.Context, ownerID uuid.UUID) error {
 // lockedError is rate_limited with the time left when the account refuses codes, and nil otherwise.
 func lockedError(row sqlcgen.GetTOTPRow, now time.Time) error {
 	if row.LockedUntil != nil && row.LockedUntil.After(now) {
-		return rateLimited(row.LockedUntil.Sub(now))
+		return problem.RateLimited(row.LockedUntil.Sub(now))
 	}
 	return nil
 }

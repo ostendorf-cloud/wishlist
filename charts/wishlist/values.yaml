@@ -58,6 +58,10 @@ api:
   authAttempts: ""
   # -- Window of `authAttempts` (`WISHLIST_AUTH_WINDOW`), for example `15m`. Empty uses the default of the server.
   authWindow: ""
+  # -- Writes one guest address may make on one list in `guestWindow` (`WISHLIST_GUEST_WRITES`). Behind a proxy without `clientIpHeader`, all guests share the address of the proxy and so one budget per list. Empty uses the default of the server.
+  guestWrites: ""
+  # -- Window of `guestWrites` (`WISHLIST_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server.
+  guestWindow: ""
   # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection.
   clientIpHeader: ""
   # -- How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server.

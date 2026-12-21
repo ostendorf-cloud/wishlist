@@ -22,7 +22,13 @@ type sharedFixture struct {
 
 func newShared(t *testing.T) sharedFixture {
 	t.Helper()
-	e := newEnv(t)
+	return newSharedWith(t)
+}
+
+// newSharedWith is newShared with changes to the config of the server.
+func newSharedWith(t *testing.T, opts ...option) sharedFixture {
+	t.Helper()
+	e := newEnv(t, opts...)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	list := owner.createList("Birthday")

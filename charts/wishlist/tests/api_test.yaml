@@ -101,7 +101,7 @@ tests:
   - it: sets the optional settings only when they have a value
     template: templates/deployment-api.yaml
     asserts:
-      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: "SESSION_TTL|AUTH_ATTEMPTS|AUTH_WINDOW|CLIENT_IP_HEADER|DATABASE_WAIT" }
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: "SESSION_TTL|AUTH_ATTEMPTS|AUTH_WINDOW|GUEST_WRITES|GUEST_WINDOW|CLIENT_IP_HEADER|DATABASE_WAIT" }
 
   - it: passes the optional settings
     template: templates/deployment-api.yaml
@@ -109,6 +109,8 @@ tests:
       api.sessionTtl: 336h
       api.authAttempts: "5"
       api.authWindow: 10m
+      api.guestWrites: "20"
+      api.guestWindow: 5m
       api.clientIpHeader: CF-Connecting-IP
       api.databaseWait: 30s
       api.shutdownDrainDelay: 10
@@ -118,6 +120,8 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_SESSION_TTL, value: "336h" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_AUTH_ATTEMPTS, value: "5" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_AUTH_WINDOW, value: "10m" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_GUEST_WRITES, value: "20" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_GUEST_WINDOW, value: "5m" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_CLIENT_IP_HEADER, value: "CF-Connecting-IP" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_DATABASE_WAIT, value: "30s" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_SHUTDOWN_DRAIN_DELAY, value: "10s" } }

@@ -80,7 +80,12 @@ func New(opts Options) (*App, error) {
 		API: Handlers{
 			authHandlers:  authService,
 			ownerHandlers: owner.New(owner.Options{DB: opts.Pool, Metrics: domain, Now: opts.Now}),
-			guestHandlers: guest.New(guest.Options{DB: opts.Pool, Cookies: cookies, Metrics: domain, Now: opts.Now}),
+			guestHandlers: guest.New(guest.Options{
+				DB: opts.Pool, Cookies: cookies, Metrics: domain,
+				Limiter:        auth.NewLimiter(cfg.GuestWrites, cfg.GuestWindow, opts.Now),
+				ClientIPHeader: cfg.ClientIPHeader,
+				Now:            opts.Now,
+			}),
 		},
 		Sessions:  authService,
 		Lifecycle: opts.Lifecycle,

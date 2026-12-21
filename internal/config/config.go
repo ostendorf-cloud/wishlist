@@ -75,6 +75,11 @@ type Config struct {
 	AuthAttempts int
 	// AuthWindow is the window of AuthAttempts.
 	AuthWindow time.Duration
+	// GuestWrites is how many writes (comments, reservations, pledges and their removal) one client
+	// address may make on one shared list in GuestWindow.
+	GuestWrites int
+	// GuestWindow is the window of GuestWrites.
+	GuestWindow time.Duration
 	// TOTPKey is the 32 byte key that encrypts the TOTP secrets in the database. The server needs it
 	// to serve, see ValidateServe.
 	TOTPKey Secret
@@ -133,6 +138,8 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.SessionTTL = r.duration("SESSION_TTL", "720h", time.Hour, 365*24*time.Hour)
 	cfg.AuthWindow = r.duration("AUTH_WINDOW", "15m", time.Second, 24*time.Hour)
 	cfg.AuthAttempts = r.integer("AUTH_ATTEMPTS", 10, 1, 1000)
+	cfg.GuestWindow = r.duration("GUEST_WINDOW", "10m", time.Second, 24*time.Hour)
+	cfg.GuestWrites = r.integer("GUEST_WRITES", 30, 1, 1000)
 	cfg.TOTPKey = Secret(r.totpKey())
 	cfg.ShutdownDrainDelay = r.duration("SHUTDOWN_DRAIN_DELAY", "0s", 0, MaxDrainDelay)
 	cfg.DatabaseWait = r.duration("DATABASE_WAIT", "60s", 0, MaxDatabaseWait)

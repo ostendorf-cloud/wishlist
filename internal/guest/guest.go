@@ -40,6 +40,10 @@ type Options struct {
 	DB      *pgxpool.Pool
 	Cookies auth.Cookies
 	Metrics *metrics.Domain
+	// Limiter counts the writes of the guests. Nil means no limit.
+	Limiter *auth.Limiter
+	// ClientIPHeader names the header that holds the client address behind a proxy. See auth.ClientKey.
+	ClientIPHeader string
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -50,7 +54,10 @@ type Service struct {
 	q       *sqlcgen.Queries
 	cookies auth.Cookies
 	metrics *metrics.Domain
-	now     func() time.Time
+	limiter *auth.Limiter
+	// clientIPHeader is the header of the client address for the limiter.
+	clientIPHeader string
+	now            func() time.Time
 }
 
 // New returns a Service.
@@ -59,7 +66,22 @@ func New(opts Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics, now: now}
+	return &Service{
+		pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics,
+		limiter: opts.Limiter, clientIPHeader: opts.ClientIPHeader, now: now,
+	}
+}
+
+// limit counts a write of the guest against the budget of their address on this list.
+func (s *Service) limit(ctx context.Context, shareToken string) error {
+	if s.limiter == nil {
+		return nil
+	}
+	r := reqctx.Request(ctx)
+	if ok, wait := s.limiter.Allow(auth.ClientKey(r, s.clientIPHeader) + "|" + shareToken); !ok {
+		return problem.RateLimited(wait)
+	}
+	return nil
 }
 
 // identity returns the hash of the key of the guest. When the request has no valid key and mint is
@@ -167,6 +189,9 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 
 // ReserveWish takes pieces of a wish for the guest. A second call changes the first reservation.
 func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObject) (gen.ReserveWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	quantity, state, name, err := validate(req.Body)
 	if err != nil {
 		return nil, err
@@ -235,6 +260,9 @@ func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObj
 
 // ReleaseWish gives back the reservation of the guest. It never touches the reservation of another guest.
 func (s *Service) ReleaseWish(ctx context.Context, req gen.ReleaseWishRequestObject) (gen.ReleaseWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	guestKey, err := s.identity(ctx, false)
 	if err != nil {
 		return nil, err

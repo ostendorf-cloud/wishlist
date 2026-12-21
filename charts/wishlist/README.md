@@ -83,6 +83,8 @@ Kubernetes: `>=1.30.0-0`
 | api.clientIpHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection. |
 | api.databaseWait | string | `""` | How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server. |
 | api.extraEnv | list | `[]` | More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| api.guestWindow | string | `""` | Window of `guestWrites` (`WISHLIST_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server. |
+| api.guestWrites | string | `""` | Writes one guest address may make on one list in `guestWindow` (`WISHLIST_GUEST_WRITES`). Behind a proxy without `clientIpHeader`, all guests share the address of the proxy and so one budget per list. Empty uses the default of the server. |
 | api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it. |
 | api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |

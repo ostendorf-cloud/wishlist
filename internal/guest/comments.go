@@ -18,8 +18,8 @@ import (
 
 const (
 	maxBodyRune = 1000
-	// maxMyComments caps the comments of one guest on one wish. Guests have no rate limiter, so a
-	// cap on the count bounds what one key can write.
+	// maxMyComments caps the comments of one guest key on one wish. It bounds one key. The limiter
+	// of the guest writes bounds how fast new keys can write.
 	maxMyComments = 50
 	// maxAnswers is the cap on the answers to one comment, which the owner side enforces.
 	maxAnswers = 50
@@ -62,6 +62,9 @@ func (t thread) forWish(id uuid.UUID) []gen.SharedComment {
 // CommentWish adds a comment of the guest on a wish. It works on a list that is closed for
 // reservations.
 func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObject) (gen.CommentWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	body, name, err := validateComment(req.Body)
 	if err != nil {
 		return nil, err
@@ -108,6 +111,9 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 // DeleteMyComment deletes a comment of the guest with its answers. The comment of another guest is
 // not found.
 func (s *Service) DeleteMyComment(ctx context.Context, req gen.DeleteMyCommentRequestObject) (gen.DeleteMyCommentResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	guestKey, err := s.identity(ctx, false)
 	if err != nil {
 		return nil, err

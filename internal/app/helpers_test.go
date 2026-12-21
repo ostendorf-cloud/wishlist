@@ -84,6 +84,8 @@ func newEnv(t *testing.T, opts ...option) *env {
 		SessionTTL:      time.Hour,
 		AuthAttempts:    100,
 		AuthWindow:      time.Minute,
+		GuestWrites:     100,
+		GuestWindow:     time.Minute,
 		TOTPKey:         testTOTPKey,
 	}
 	for _, o := range opts {
