@@ -24,6 +24,8 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
 	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+	"github.com/ostendorf-cloud/wishlist/internal/owner"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
 func TestMain(m *testing.M) {
@@ -70,6 +72,29 @@ type option func(*config.Config)
 
 func newEnv(t *testing.T, opts ...option) *env {
 	t.Helper()
+	return newEnvWith(t, nil, opts...)
+}
+
+// fakePreviewer answers a preview with what a test sets, and counts the calls.
+type fakePreviewer struct {
+	mu      sync.Mutex
+	result  preview.Result
+	err     error
+	calls   int
+	lastURL string
+}
+
+func (f *fakePreviewer) Fetch(_ context.Context, rawURL string) (preview.Result, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.lastURL = rawURL
+	return f.result, f.err
+}
+
+// newEnvWith is newEnv with a previewer in place of the real client.
+func newEnvWith(t *testing.T, previewer owner.Previewer, opts ...option) *env {
+	t.Helper()
 	url := dbtest.NewMigrated(t)
 	pool, err := db.Connect(t.Context(), url)
 	if err != nil {
@@ -95,6 +120,7 @@ func newEnv(t *testing.T, opts ...option) *env {
 	metrics := httpserver.NewMetrics()
 	a, err := app.New(app.Options{
 		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Now: clk.Now,
+		Previewer: previewer,
 	})
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
@@ -255,6 +281,29 @@ func (e *env) counter(name string) float64 {
 		}
 	}
 	e.t.Fatalf("no metric %s", name)
+	return 0
+}
+
+// labeled reads the value of a counter with one label.
+func (e *env) labeled(name, label, value string) float64 {
+	e.t.Helper()
+	families, err := e.metrics.Registry().Gather()
+	if err != nil {
+		e.t.Fatalf("gather: %v", err)
+	}
+	for _, f := range families {
+		if f.GetName() != name {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == label && l.GetValue() == value {
+					return m.GetCounter().GetValue()
+				}
+			}
+		}
+	}
+	e.t.Fatalf("no metric %s{%s=%q}", name, label, value)
 	return 0
 }
 

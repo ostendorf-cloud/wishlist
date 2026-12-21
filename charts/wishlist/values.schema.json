@@ -421,6 +421,9 @@
     "networkPolicyDatabaseTo": {
       "type": "array"
     },
+    "networkPolicyPreviewTo": {
+      "type": "array"
+    },
     "serviceMonitorEnabled": {
       "type": "boolean"
     },

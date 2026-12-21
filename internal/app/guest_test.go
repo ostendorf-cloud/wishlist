@@ -3,9 +3,12 @@
 package app_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 )
@@ -265,5 +268,76 @@ func TestTheOwnerNeverSeesAReservation(t *testing.T) {
 	}
 	if after["quantity"] != before["quantity"] || len(after) != len(before) {
 		t.Errorf("the wish of the owner changed: %v -> %v", before, after)
+	}
+}
+
+func TestGuestSeesThePictureOfAWish(t *testing.T) {
+	t.Parallel()
+	p := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, p)
+	owner := e.client()
+	owner.signup("ada@example.com")
+	list := owner.createList("Birthday")
+	other := owner.createList("Name day")
+	image := previewImage(t, owner)
+	archivedImage := previewImage(t, owner)
+	unlistedImage := previewImage(t, owner)
+	otherImage := previewImage(t, owner)
+	owner.createWish(list, map[string]any{"title": "Headphones", "image_id": image})
+	archived := owner.createWish(list, map[string]any{"title": "Old", "image_id": archivedImage})
+	owner.createWish(list, map[string]any{"title": "No picture"})
+	owner.createWish(other, map[string]any{"title": "Elsewhere", "image_id": otherImage})
+	owner.patch("/wishes/"+archived.Id.String(), map[string]any{"archived": true})
+	shareToken := owner.share(list)
+	otherToken := owner.share(other)
+
+	g := e.client()
+	res := g.get("/shared/" + shareToken)
+	var shared gen.SharedList
+	res.decode(t, &shared)
+	if res.Status != http.StatusOK || len(shared.Wishes) != 2 {
+		t.Fatalf("shared list = %d %s", res.Status, res.Body)
+	}
+	var raw struct {
+		Wishes []map[string]any `json:"wishes"`
+	}
+	res.decode(t, &raw)
+	for _, w := range raw.Wishes {
+		if _, ok := w["image_id"]; !ok {
+			t.Errorf("a shared wish has no image_id key: %v", w)
+		}
+	}
+	if shared.Wishes[0].ImageId == nil || *shared.Wishes[0].ImageId != image || shared.Wishes[1].ImageId != nil {
+		t.Errorf("image ids = %v, %v", shared.Wishes[0].ImageId, shared.Wishes[1].ImageId)
+	}
+
+	got := g.get("/shared/" + shareToken + "/images/" + image.String())
+	if got.Status != http.StatusOK || got.Header.Get("Content-Type") != "image/png" || !bytes.Equal(got.Body, pngPicture) {
+		t.Errorf("shared image = %d %s", got.Status, got.Header.Get("Content-Type"))
+	}
+	if cc := got.Header.Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q", cc)
+	}
+	if got.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("the shared image lost nosniff: %v", got.Header)
+	}
+
+	for name, path := range map[string]string{
+		"an image of another list":    "/shared/" + shareToken + "/images/" + otherImage.String(),
+		"the list of that image":      "/shared/" + otherToken + "/images/" + image.String(),
+		"an archived wish":            "/shared/" + shareToken + "/images/" + archivedImage.String(),
+		"an image no wish references": "/shared/" + shareToken + "/images/" + unlistedImage.String(),
+		"an unknown image":            "/shared/" + shareToken + "/images/" + uuid.NewString(),
+		"an unknown token":            "/shared/nosuchtoken123/images/" + image.String(),
+	} {
+		if res := g.get(path); res.Status != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", name, res.Status)
+		}
+	}
+
+	// A list that is no longer shared hides its pictures.
+	owner.delete("/lists/" + list.Id.String() + "/share")
+	if res := g.get("/shared/" + shareToken + "/images/" + image.String()); res.Status != http.StatusNotFound {
+		t.Errorf("an unshared list = %d, want 404", res.Status)
 	}
 }

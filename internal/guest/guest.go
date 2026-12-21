@@ -129,6 +129,7 @@ type wishRow struct {
 	Currency     string
 	Priority     int16
 	Quantity     int32
+	ImageID      *uuid.UUID
 	Taken        int32
 	MineQuantity int32
 	MineState    string
@@ -138,7 +139,7 @@ type wishRow struct {
 func toSharedWish(r wishRow, pledges []gen.SharedPledge) gen.SharedWish {
 	w := gen.SharedWish{
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
-		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity),
+		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity), ImageId: r.ImageID,
 		Available: max(int(r.Quantity)-int(r.Taken), 0), Pledges: pledges, Comments: []gen.SharedComment{},
 	}
 	for _, p := range pledges {

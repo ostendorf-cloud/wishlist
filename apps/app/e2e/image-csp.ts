@@ -6,7 +6,8 @@
 //
 // Then it loads a signed-in page. The API is answered by the browser itself (the origin of the API is
 // routed, so the check needs no server of its own), because the policy of the image is what is tested.
-// The page opens a menu and a dialog and shows a toast. Each of these fails on a violation.
+// The page opens a menu and a dialog and shows a toast, and it shows a wish with a picture from the API.
+// Each of these fails on a violation, and the picture must load.
 //
 // Usage: node e2e/image-csp.ts <app url>
 import { chromium, type Page } from '@playwright/test'
@@ -29,6 +30,29 @@ const json = (body: unknown, status = 200) => ({
   contentType: status >= 400 ? 'application/problem+json' : 'application/json',
   body: JSON.stringify(body),
 })
+
+// A 1x1 PNG, the picture of the wish.
+const picture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+const wish = {
+  id: id(20),
+  list_id: id(10),
+  title: 'Espresso machine',
+  description: '',
+  url: '',
+  shop: '',
+  price_cents: null,
+  currency: 'EUR',
+  priority: 1,
+  quantity: 1,
+  position: 1,
+  archived: false,
+  image_id: id(30),
+  created_at: '2026-12-17T08:00:00Z',
+  updated_at: '2026-12-17T08:00:00Z',
+}
 
 const list = {
   id: id(10),
@@ -67,7 +91,12 @@ async function signedIn(page: Page, apiOrigin: string) {
     const answer = (body: unknown, status = 200) => route.fulfill({ ...json(body, status), headers })
     if (path === '/api/me') return answer({ id: id(1), email: 'ada@example.com' })
     if (path === '/api/lists') return answer({ items: [list] })
-    if (path === `/api/lists/${list.id}` && request.method() === 'GET') return answer({ list, wishes: [] })
+    if (path === `/api/images/${wish.image_id}`) {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers })
+    }
+    if (path === `/api/lists/${list.id}` && request.method() === 'GET') {
+      return answer({ list: { ...list, wish_count: 1 }, wishes: [wish] })
+    }
     if (path === `/api/lists/${list.id}` && request.method() === 'DELETE') {
       return route.fulfill({ status: 204, headers })
     }
@@ -95,9 +124,22 @@ async function signedIn(page: Page, apiOrigin: string) {
     await page.keyboard.press('Escape')
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ state: 'hidden', timeout: 5000 })
   })
+  // A picture of the API. The policy of the image decides whether the browser loads it.
+  await check('the picture of a wish', async () => {
+    await page.getByRole('link', { name: 'Birthday' }).click()
+    const image = page.locator(`img[src$="/api/images/${wish.image_id}"]`)
+    await image.waitFor({ timeout: 5000 })
+    await page.waitForFunction(
+      (src) => {
+        const img = document.querySelector<HTMLImageElement>(`img[src$="${src}"]`)
+        return !!img && img.complete && img.naturalWidth > 0
+      },
+      `/api/images/${wish.image_id}`,
+      { timeout: 5000 },
+    )
+  })
   // A dialog, and a toast from the answer of the API.
   await check('the dialog and the toast', async () => {
-    await page.getByRole('link', { name: 'Birthday' }).click()
     await page.getByRole('button', { name: 'Delete list' }).click()
     const dialog = page.getByRole('alertdialog')
     await dialog.waitFor({ timeout: 5000 })

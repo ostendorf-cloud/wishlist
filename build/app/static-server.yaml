@@ -16,6 +16,8 @@ runtime_config:
 csp:
   # The calls of the app to an API on another origin. An API on the same host needs no entry.
   connect: ["${api_url}"]
+  # The pictures of wishes, which the API serves.
+  img: ["${api_url}"]
 
 # No search engine may index the app.
 robots:

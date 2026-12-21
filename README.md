@@ -32,9 +32,10 @@ You never see what the guests took. The API does not send it to you, the databas
 - A guest is known by a cookie in their browser. The server stores only a hash of it.
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
+- Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
 - A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with an identity provider, pictures and importing a wish from a link are not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with an identity provider is not part of it yet.
 
 ## 🚧 Status
 
@@ -90,7 +91,9 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
-The server exposes five counters on the metrics port, none with a label: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total` and `wishlist_wishes_reserved_total`, next to the HTTP and Go metrics.
+The API fetches shop pages for the wish form, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed` and everything else works.
+
+The server exposes six counters on the metrics port: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total`, `wishlist_wishes_reserved_total` and `wishlist_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `invalid`, `failed` and `limited`.
 
 ## ☸️ Install with Helm
 
@@ -117,6 +120,8 @@ The app and the API share one host, because the session cookies are `__Host-` co
 ## 🔒 Security
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+The server fetches the link of a wish itself. It connects to public addresses only and checks the address at the moment of the connection, so a name that resolves to an internal host, a redirect to one and a changing DNS answer are all refused. It follows at most five redirects, uses the ports 80 and 443, reads at most 1 MiB of a page and 2 MiB of a picture, and gives up after 10 seconds. Each owner may make 20 previews in 10 minutes.
 
 ## 📄 License
 
