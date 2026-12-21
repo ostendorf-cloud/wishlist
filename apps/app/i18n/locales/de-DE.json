@@ -5,7 +5,8 @@
   },
   "nav": {
     "lists": "Deine Listen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "tokens": "API-Token"
   },
   "auth": {
     "login": {
@@ -226,6 +227,53 @@
     "quantity": "Wie viele",
     "picture": "Bild",
     "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es."
+  },
+  "tokens": {
+    "title": "API-Token",
+    "lead": "Ein API-Token verbindet einen KI-Assistenten oder ein Skript mit deinen Listen und Wünschen. Es zeigt nie, was Gäste übernommen haben.",
+    "createHeading": "Token anlegen",
+    "nameLabel": "Name",
+    "nameHint": "Wofür das Token gedacht ist, zum Beispiel der Name des Assistenten.",
+    "scopeLabel": "Zugriff",
+    "scopeHint": "Nur lesen sieht Listen und Wünsche an. Lesen und schreiben legt sie auch an und ändert sie. Kein Token löscht eine Liste oder gibt sie frei.",
+    "scope": {
+      "read": "Nur lesen",
+      "write": "Lesen und schreiben"
+    },
+    "create": "Token anlegen",
+    "newHeading": "Dein neues Token",
+    "newText": "Kopiere das Token {name} jetzt. Es wird nur einmal angezeigt.",
+    "tokenLabel": "Token",
+    "copyToken": "Token kopieren",
+    "tokenCopied": "Token kopiert",
+    "endpointLabel": "Endpunkt",
+    "copyEndpoint": "Endpunkt kopieren",
+    "endpointCopied": "Endpunkt kopiert",
+    "copyFailed": "Es wurde nichts kopiert. Markiere den Text und kopiere ihn von Hand.",
+    "headerHint": "Sende den Header Authorization: Bearer, gefolgt vom Token, an den Endpunkt.",
+    "done": "Fertig",
+    "listHeading": "Deine Token",
+    "emptyTitle": "Noch keine Token",
+    "emptyText": "Lege ein Token an, um einen Assistenten zu verbinden.",
+    "createdAt": "Angelegt am {date}",
+    "lastUsed": "Zuletzt genutzt am {date}",
+    "neverUsed": "Nie genutzt",
+    "revoke": "Widerrufen",
+    "revokeTitle": "Dieses Token widerrufen?",
+    "revokeText": "Alles, was {name} nutzt, funktioniert sofort nicht mehr. Das lässt sich nicht rückgängig machen.",
+    "revoked": "Token widerrufen",
+    "refusedHeading": "Abgelehnte Aufrufe",
+    "refusedText": "Aufrufe, die ein Token von dir gemacht hat und die der Server abgelehnt hat, 90 Tage lang gespeichert. Gespeichert werden nur das Werkzeug und der Grund.",
+    "refusedEmptyTitle": "Keine abgelehnten Aufrufe",
+    "refusedEmptyText": "Aufrufe, die ein Token nicht machen darf, erscheinen hier.",
+    "refusedWith": "mit {name}",
+    "reason": {
+      "scope": "Das Token darf nur lesen.",
+      "not_found": "Die Liste oder der Wunsch existiert nicht oder gehört dir nicht.",
+      "invalid_input": "Eine Eingabe war nicht gültig.",
+      "limit": "Ein Limit wurde erreicht.",
+      "unknown": "Der Aufruf wurde abgelehnt."
+    }
   },
   "guest": {
     "notFoundTitle": "Diese Liste ist nicht verfügbar",

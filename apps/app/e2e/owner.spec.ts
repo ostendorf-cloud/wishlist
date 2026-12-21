@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  apiOrigin,
   commentAsGuest,
   expect,
   expectAccessible,
@@ -238,6 +239,75 @@ test('the owner views are accessible and fit a phone', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
   await expect(page.getByRole('heading', { name: 'Edit wish' })).toBeVisible()
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+})
+
+test('an owner creates a token, sees it once and revokes it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signUp(page)
+  await page.getByRole('link', { name: 'API tokens' }).click()
+  await expect(page.getByRole('heading', { name: 'API tokens' })).toBeVisible()
+  await expect(page.getByText('No tokens yet')).toBeVisible()
+  await expect(page.getByText('No refused calls')).toBeVisible()
+  await expectAccessible(page)
+
+  await page.getByLabel('Name').fill('Notes assistant')
+  await page.getByLabel('Access').selectOption('write')
+  await page.getByRole('button', { name: 'Create token' }).click()
+
+  const panel = page.getByRole('region', { name: 'Your new token' })
+  await expect(panel).toBeVisible()
+  const secret = await panel.getByLabel('Token', { exact: true }).inputValue()
+  expect(secret).toMatch(/^wl_[0-9a-f]{32}$/)
+  await expect(panel.getByLabel('Endpoint')).toHaveValue(/\/api\/mcp$/)
+  await panel.getByRole('button', { name: 'Copy token' }).click()
+  await expect(page.getByText('Token copied')).toBeVisible()
+  await expect(page.getByText('Never used')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Notes assistant' })).toContainText(
+    'Read and write',
+  )
+  await expectAccessible(page)
+
+  // The token is shown once: when the panel is closed or the page is opened again, it is gone.
+  await panel.getByRole('button', { name: 'Done' }).click()
+  await expect(panel).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Notes assistant')).toBeVisible()
+  await expect(page.locator(`input[value="${secret}"]`)).toHaveCount(0)
+  await expect(page.getByText(secret)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Revoke: Notes assistant' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(page.getByText('Token revoked')).toBeVisible()
+  await expect(page.getByText('No tokens yet')).toBeVisible()
+})
+
+test.describe('refused token input', () => {
+  test.use({ allowStatuses: [400] })
+
+  test('a token needs a name', async ({ page }) => {
+    await signUp(page)
+    await page.getByRole('link', { name: 'API tokens' }).click()
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByText('This field is required.')).toBeVisible()
+  })
+})
+
+test('the refused calls of a token are listed', async ({ page, request }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await signUp(page)
+  await page.getByRole('link', { name: 'API tokens' }).click()
+  await expect(page.getByText('No refused calls')).toBeVisible()
+
+  await request.post(`${apiOrigin}/__mock/refusals`, {
+    data: { token_name: 'Notes assistant', tool: 'create_wish', reason: 'scope' },
+  })
+  await page.reload()
+  await expect(page.getByText('create_wish')).toBeVisible()
+  await expect(page.getByText('with Notes assistant')).toBeVisible()
+  await expect(page.getByText('The token is read only.')).toBeVisible()
+  await expect(page.getByText('No refused calls')).toHaveCount(0)
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
 })

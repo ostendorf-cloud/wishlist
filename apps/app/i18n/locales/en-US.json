@@ -5,7 +5,8 @@
   },
   "nav": {
     "lists": "Your lists",
-    "settings": "Settings"
+    "settings": "Settings",
+    "tokens": "API tokens"
   },
   "auth": {
     "login": {
@@ -226,6 +227,53 @@
     "quantity": "How many",
     "picture": "Picture",
     "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it."
+  },
+  "tokens": {
+    "title": "API tokens",
+    "lead": "An API token connects an AI assistant or a script to your lists and wishes. It never shows what guests took.",
+    "createHeading": "Create a token",
+    "nameLabel": "Name",
+    "nameHint": "What the token is for, for example the name of the assistant.",
+    "scopeLabel": "Access",
+    "scopeHint": "Read only looks at lists and wishes. Read and write also adds and changes them. No token deletes a list or shares it.",
+    "scope": {
+      "read": "Read only",
+      "write": "Read and write"
+    },
+    "create": "Create token",
+    "newHeading": "Your new token",
+    "newText": "Copy the token {name} now. It is shown only once.",
+    "tokenLabel": "Token",
+    "copyToken": "Copy token",
+    "tokenCopied": "Token copied",
+    "endpointLabel": "Endpoint",
+    "copyEndpoint": "Copy endpoint",
+    "endpointCopied": "Endpoint copied",
+    "copyFailed": "Nothing was copied. Select the text and copy it by hand.",
+    "headerHint": "Send the header Authorization: Bearer, followed by the token, to the endpoint.",
+    "done": "Done",
+    "listHeading": "Your tokens",
+    "emptyTitle": "No tokens yet",
+    "emptyText": "Create a token to connect an assistant.",
+    "createdAt": "Created {date}",
+    "lastUsed": "Last used {date}",
+    "neverUsed": "Never used",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke this token?",
+    "revokeText": "Anything that uses {name} stops working at once. This cannot be undone.",
+    "revoked": "Token revoked",
+    "refusedHeading": "Refused calls",
+    "refusedText": "Calls that a token of yours made and the server refused, kept for 90 days. Only the tool and the reason are kept.",
+    "refusedEmptyTitle": "No refused calls",
+    "refusedEmptyText": "Calls that a token is not allowed to make show up here.",
+    "refusedWith": "with {name}",
+    "reason": {
+      "scope": "The token is read only.",
+      "not_found": "The list or wish does not exist, or it is not yours.",
+      "invalid_input": "An input was not valid.",
+      "limit": "A limit was reached.",
+      "unknown": "The call was refused."
+    }
   },
   "guest": {
     "notFoundTitle": "This list is not available",

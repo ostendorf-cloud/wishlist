@@ -35,3 +35,10 @@ export function formatDate(value: string, locale: string): string {
     new Date(Date.UTC(year, month - 1, day)),
   )
 }
+
+/** A moment for display in the given locale, in the time zone of the browser. */
+export function formatDateTime(value: string, locale: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}

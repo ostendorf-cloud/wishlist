@@ -65,6 +65,22 @@ interface Comment {
   created_at: string
   answers: { id: string; body: string; created_at: string }[]
 }
+interface ApiToken {
+  id: string
+  ownerId: string
+  name: string
+  scope: string
+  created_at: string
+  last_used_at: string | null
+}
+interface Refusal {
+  id: string
+  ownerId: string
+  token_name: string
+  tool: string
+  reason: string
+  created_at: string
+}
 
 let owners: Owner[] = []
 let sessions = new Map<string, string>()
@@ -73,6 +89,8 @@ let wishes: Wish[] = []
 let reservations: Reservation[] = []
 let comments: Comment[] = []
 let pledges: Pledge[] = []
+let apiTokens: ApiToken[] = []
+let refusals: Refusal[] = []
 
 function reset() {
   owners = []
@@ -82,6 +100,8 @@ function reset() {
   reservations = []
   comments = []
   pledges = []
+  apiTokens = []
+  refusals = []
 }
 
 // The code a mocked authenticator app shows. It is accepted once per account. Recovery codes come from
@@ -414,6 +434,53 @@ function handle(
     }
   }
   if (path === `/api/images/${imageId}` && method === 'GET') return { status: 200, image: picture }
+  if (path === '/api/tokens') {
+    if (method === 'GET') {
+      return {
+        status: 200,
+        body: {
+          items: apiTokens.filter((t) => t.ownerId === ownerId).map(({ ownerId: _owner, ...rest }) => rest),
+        },
+      }
+    }
+    const name = String(body.name ?? '').trim()
+    const errors: { field: string; code: string }[] = []
+    if (!name) errors.push({ field: 'name', code: 'required' })
+    if (body.scope !== 'read' && body.scope !== 'write')
+      errors.push({ field: 'scope', code: 'invalid_format' })
+    if (errors.length > 0) return problem(400, 'validation_failed', errors)
+    const token: ApiToken = {
+      id: randomUUID(),
+      ownerId,
+      name,
+      scope: String(body.scope),
+      created_at: now(),
+      last_used_at: null,
+    }
+    apiTokens.push(token)
+    const { ownerId: _owner, ...rest } = token
+    return {
+      status: 201,
+      body: { ...rest, last_used_at: undefined, token: `wl_${randomUUID().replaceAll('-', '')}` },
+    }
+  }
+  const tokenRoute = /^\/api\/tokens\/([^/]+)$/.exec(path)
+  if (tokenRoute && method === 'DELETE') {
+    const token = apiTokens.find((t) => t.id === tokenRoute[1] && t.ownerId === ownerId)
+    if (!token) return problem(404, 'not_found')
+    apiTokens = apiTokens.filter((t) => t !== token)
+    return { status: 204 }
+  }
+  if (path === '/api/mcp/refusals') {
+    return {
+      status: 200,
+      body: {
+        items: refusals
+          .filter((r) => r.ownerId === ownerId)
+          .map(({ ownerId: _owner, ...rest }) => ({ ...rest, token_id: null })),
+      },
+    }
+  }
   const mine = (list: List | undefined) => (list && list.ownerId === ownerId ? list : undefined)
   if (path === '/api/lists') {
     if (method === 'GET')
@@ -621,6 +688,21 @@ createServer(async (request, response) => {
     const target = comments.at(-1)
     if (!target || typeof body.body !== 'string') return void response.writeHead(400).end()
     target.answers.push({ id: randomUUID(), body: body.body, created_at: now() })
+    return void response.writeHead(204).end()
+  }
+  // A test adds a refused call of the MCP endpoint, which the real server writes for a valid token.
+  if (url.pathname === '/__mock/refusals' && method === 'POST') {
+    const body = parseBody(await readRaw(request), url.pathname)
+    for (const owner of owners) {
+      refusals.unshift({
+        id: randomUUID(),
+        ownerId: owner.id,
+        token_name: String(body.token_name ?? ''),
+        tool: String(body.tool ?? ''),
+        reason: String(body.reason ?? ''),
+        created_at: now(),
+      })
+    }
     return void response.writeHead(204).end()
   }
   if (method === 'OPTIONS') {

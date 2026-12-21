@@ -6,6 +6,7 @@ type ListCreate = Schemas['ListCreate']
 type ListUpdate = Schemas['ListUpdate']
 type WishCreate = Schemas['WishCreate']
 type WishUpdate = Schemas['WishUpdate']
+type ApiTokenCreate = Schemas['ApiTokenCreate']
 
 // Writes of the owner. Each one refreshes the reads that it changes. The pages show the result and
 // the failure, so the mutations only carry the call.
@@ -220,4 +221,27 @@ export function useGuestMutations(token: () => string) {
     onSettled: refresh,
   })
   return { reserve, release, pledge, withdraw, comment, removeComment }
+}
+
+export function useTokenMutations() {
+  const { $api } = useNuxtApp()
+  const cache = useQueryCache()
+  // A revoked token keeps its refused calls in the audit, so only the list of tokens is read again.
+  const refresh = () => cache.invalidateQueries({ key: ['tokens'] })
+
+  const create = useMutation({
+    mutation: async (body: ApiTokenCreate) => {
+      const { data } = await $api.POST('/tokens', { body })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+    onSettled: refresh,
+  })
+  const revoke = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/tokens/{token_id}', { params: { path: { token_id: id } } })
+    },
+    onSettled: refresh,
+  })
+  return { create, revoke }
 }
