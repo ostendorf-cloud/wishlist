@@ -121,6 +121,17 @@ helm install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --set ingress.enabled=true
 ```
 
+Pictures of wishes need an S3 compatible object store with an existing bucket. The chart does not install one either. Without `objectStore.endpoint` pictures are off and every picture request answers 503. To turn them on, create a Secret with the two keys and add the three values:
+
+```sh
+kubectl --namespace wishlist create secret generic wishlist-object-store \
+  --from-literal=access-key='...' --from-literal=secret-key='...'
+
+  --set objectStore.endpoint=https://s3.example.com \
+  --set objectStore.bucket=wishlist-pictures \
+  --set objectStore.existingSecret=wishlist-object-store
+```
+
 The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. Values, network policies, the signature of the chart and `helm test` are in [charts/wishlist/README.md](charts/wishlist/README.md).
 
 ## 🔒 Security

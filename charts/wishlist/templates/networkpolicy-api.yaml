@@ -52,6 +52,16 @@ spec:
       to:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- if .Values.objectStore.endpoint }}
+    # The object store of the wish pictures.
+    - ports:
+        - port: {{ include "wishlist.objectStorePort" . }}
+          protocol: TCP
+      {{- with .Values.networkPolicyObjectStoreTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
     {{- with .Values.networkPolicyPreviewTo }}
     # The shop pages and pictures that the preview of a wish link fetches.
     - ports:
