@@ -62,6 +62,16 @@ info:
     guests, with the same answer. At most 50 answers to one comment are kept, past that the answer
     is `answer_limit`. Comments also work on a list that is closed for reservations.
 
+    ## API tokens and MCP
+
+    An owner creates API tokens in the app. A token opens the MCP endpoint `/api/mcp` and nothing
+    else: the REST operations stay cookie only, and a token cannot create, list or revoke tokens. An
+    MCP client sends `Authorization: Bearer <token>`. The token is shown once, in the answer of
+    `createApiToken`, and the server keeps only its SHA-256 hash. A token has one of two scopes:
+    `read` may read the lists and wishes of its owner, `write` may also create and change them.
+    There are no tools to delete a list or to share it. A call that the server refuses for a valid
+    token is kept for 90 days, without its arguments, and `listMcpRefusals` returns it.
+
     ## What the owner never sees
 
     A reservation is invisible to the owner of the list. No operation tagged `owner` returns a
@@ -673,6 +683,78 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /tokens:
+    get:
+      operationId: listApiTokens
+      tags: [owner]
+      summary: List the API tokens
+      description: The tokens of the owner that are not revoked, the newest first. Never the token itself.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The tokens.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiTokenPage" }
+        "401": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createApiToken
+      tags: [owner]
+      summary: Create an API token
+      description: Creates a token for the MCP endpoint. The answer holds the token, and no other call ever does. An owner has at most 20 tokens that are not revoked, past that the answer is `conflict`.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The name and the scope of the new token.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApiTokenCreate" }
+            example: { name: "Notes agent", scope: read }
+      responses:
+        "201":
+          description: The new token, with its secret.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiTokenCreated" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /tokens/{token_id}:
+    parameters:
+      - $ref: "#/components/parameters/TokenId"
+    delete:
+      operationId: revokeApiToken
+      tags: [owner]
+      summary: Revoke an API token
+      description: The token stops working at once.
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204": { description: The token is revoked. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /mcp/refusals:
+    get:
+      operationId: listMcpRefusals
+      tags: [owner]
+      summary: List the refused MCP calls
+      description: The newest 100 calls that the MCP endpoint refused for a valid token of the owner, the newest first. A call with a missing, unknown or revoked token has no owner and is not listed.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The refused calls.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpRefusalPage" }
+        "401": { $ref: "#/components/responses/Problem" }
+
   /shared/{token}:
     parameters:
       - $ref: "#/components/parameters/ShareToken"
@@ -895,6 +977,11 @@ components:
       schema: { type: string, format: uuid }
     ImageId:
       name: image_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TokenId:
+      name: token_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1178,6 +1265,72 @@ components:
           description: Whether the wish has an uploaded picture, which the picture operations serve. The object key is never sent. The picture that `previewWish` stored is `image_id`. A wish shows the uploaded picture first.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+
+    ApiTokenScope:
+      type: string
+      description: What a token may do. `read` reads lists and wishes, `write` also creates and changes them.
+      enum: [read, write]
+    ApiTokenCreate:
+      type: object
+      required: [name, scope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        scope: { $ref: "#/components/schemas/ApiTokenScope" }
+    ApiToken:
+      type: object
+      required: [id, name, scope, created_at, last_used_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scope: { $ref: "#/components/schemas/ApiTokenScope" }
+        created_at: { type: string, format: date-time }
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the token was last used, at the precision of a minute. `null` while it was never used.
+    ApiTokenCreated:
+      type: object
+      required: [id, name, scope, created_at, token]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scope: { $ref: "#/components/schemas/ApiTokenScope" }
+        created_at: { type: string, format: date-time }
+        token:
+          type: string
+          description: The token for the `Authorization` header. It is shown here once.
+    ApiTokenPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ApiToken" }
+    McpRefusal:
+      type: object
+      required: [id, token_id, token_name, tool, reason, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        token_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The token of the call, or `null` once it is deleted.
+        token_name: { type: string }
+        tool: { type: string, description: The name of the MCP tool. }
+        reason:
+          type: string
+          description: Why the call was refused. `scope` is a write tool with a read token, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
+          example: scope
+        created_at: { type: string, format: date-time }
+    McpRefusalPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/McpRefusal" }
 
     SharedList:
       type: object

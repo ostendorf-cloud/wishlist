@@ -3,6 +3,9 @@
 package blindness_test
 
 import (
+	"encoding/json"
+	"io/fs"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/blindness"
+	"github.com/ostendorf-cloud/wishlist/internal/mcp"
 )
 
 // root is the repository.
@@ -33,9 +37,9 @@ func TestOnlyTheGuestQueriesNameTheTable(t *testing.T) {
 	}
 	report(t, vs)
 
-	// The Go files that talk to the database: the owner, the sign-in and the database package. The
+	// The Go files that talk to the database: the owner, the sign-in, the MCP endpoint and the database package. The
 	// generated code of the guest queries is the one place that carries the table in a string.
-	for _, dir := range []string{"internal/owner", "internal/auth", "internal/db", "internal/picture", "internal/objectstore"} {
+	for _, dir := range []string{"internal/owner", "internal/auth", "internal/db", "internal/picture", "internal/objectstore", "internal/mcp"} {
 		vs, err := blindness.GoStrings(root, dir, "sqlcgen/guest.sql.go")
 		if err != nil {
 			t.Fatal(err)
@@ -96,7 +100,7 @@ func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
 			t.Errorf("the guest names miss %s: %v", want, names)
 		}
 	}
-	for _, dir := range []string{"internal/owner", "internal/auth", "internal/picture", "internal/objectstore"} {
+	for _, dir := range []string{"internal/owner", "internal/auth", "internal/picture", "internal/objectstore", "internal/mcp"} {
 		vs, err := blindness.Imports(root, dir, names)
 		if err != nil {
 			t.Fatal(err)
@@ -127,6 +131,20 @@ func TestNoOwnerResponseReachesAReservation(t *testing.T) {
 	if len(vs) < 3 {
 		t.Errorf("the guard found %d reachable names in the guest responses, want at least 3: %v", len(vs), vs)
 	}
+}
+
+// Guard 4: no tool of the MCP endpoint has a property that names what guests took. The schemas are
+// the ones a client reads from tools/list, so a result type that grew such a field fails here.
+func TestNoMCPToolSchemaNamesWhatGuestsTook(t *testing.T) {
+	t.Parallel()
+	schemas, err := mcp.ToolSchemas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(schemas) != 7 {
+		t.Errorf("the endpoint has %d tools, want 7: %v", len(schemas), slices.Sorted(maps.Keys(schemas)))
+	}
+	report(t, blindness.ToolSchemas(schemas))
 }
 
 // ownerOperations lists the operations of the contract that are not guest operations. Every
@@ -246,6 +264,34 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 		}
 		if imports != 1 || calls == 0 || pledgeCalls == 0 || keys == 0 {
 			t.Errorf("violations = %v, want the import, both calls and the read of the key of a guest", vs)
+		}
+	})
+
+	t.Run("a tool of the MCP endpoint has a property of the guest side", func(t *testing.T) {
+		t.Parallel()
+		data, err := fs.ReadFile(fixtures, "mcp_bad/tools.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(data, &raw); err != nil {
+			t.Fatal(err)
+		}
+		schemas := map[string][]byte{}
+		for name, doc := range raw {
+			schemas[name] = doc
+		}
+		vs := blindness.ToolSchemas(schemas)
+		if len(vs) != 2 {
+			t.Fatalf("violations = %v, want exactly the two properties", vs)
+		}
+		if vs[0].File != "list_things" || !strings.Contains(vs[0].Message, `"available"`) ||
+			vs[1].File != "read_thing" || !strings.Contains(vs[1].Message, `"pledged_cents"`) {
+			t.Errorf("violations = %v, want available in list_things and pledged_cents in read_thing", vs)
+		}
+		// The guard also fails when it is given no tool.
+		if vs := blindness.ToolSchemas(nil); len(vs) != 1 {
+			t.Errorf("violations for no tools = %v, want one", vs)
 		}
 	})
 

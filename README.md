@@ -62,6 +62,12 @@ To change the code, run `task dev` instead. It starts PostgreSQL and the object 
 
 Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090 and the app 3000.
 
+## 🔌 API tokens and MCP
+
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in the app, name a token and choose its access: read only, or read and write. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+
+A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/wishlist-mcp`](skills/wishlist-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0001-mcp-endpoint-behind-api-tokens.md) gives the reasons.
+
 ## ⚙️ Configuration
 
 The API reads its settings from environment variables. A value that is invalid stops the start and the log names every problem at once.

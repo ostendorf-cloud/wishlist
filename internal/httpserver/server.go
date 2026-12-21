@@ -20,7 +20,9 @@ import (
 
 const (
 	// APIBasePath is where the API is mounted. The host of the app routes this prefix to the server.
-	APIBasePath       = "/api"
+	APIBasePath = "/api"
+	// MCPPath is where the MCP endpoint is mounted. API tokens are valid here and nowhere else.
+	MCPPath           = APIBasePath + "/mcp"
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 2 * time.Minute
 	readyTimeout      = 2 * time.Second
@@ -47,6 +49,9 @@ type Options struct {
 	API gen.StrictServerInterface
 	// Sessions authenticates the operations that need a session.
 	Sessions Authenticator
+	// MCP serves the MCP endpoint at MCPPath. It checks the API token itself. Nil leaves the path to
+	// the contract, which answers not found.
+	MCP http.Handler
 	// NewID makes a request ID. The default is a UUIDv7.
 	NewID func() string
 	// Lifecycle tells the handlers about the shutdown. The default never ends.
@@ -86,6 +91,9 @@ func New(opts Options) (http.Handler, error) {
 	})
 	// A path or a method the contract does not know gets the problem answer, not the plain text of the mux.
 	root := http.NewServeMux()
+	if opts.MCP != nil {
+		root.Handle(MCPPath, opts.MCP)
+	}
 	root.HandleFunc(APIBasePath+"/", func(w http.ResponseWriter, r *http.Request) {
 		if _, pattern := mux.Handler(r); pattern == "" {
 			WriteProblem(w, r, ErrNotFound)
@@ -96,6 +104,9 @@ func New(opts Options) (http.Handler, error) {
 	root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { WriteProblem(w, r, ErrNotFound) })
 
 	route := func(r *http.Request) string {
+		if opts.MCP != nil && r.URL.Path == MCPPath {
+			return MCPPath
+		}
 		if _, pattern := mux.Handler(r); pattern != "" {
 			return pattern
 		}

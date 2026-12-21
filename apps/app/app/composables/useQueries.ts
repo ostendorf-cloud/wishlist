@@ -62,3 +62,21 @@ export function useSharedList(token: () => string) {
     },
   })
 }
+
+export function useApiTokens() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tokens'],
+    query: async () => (await $api.GET('/tokens')).data?.items ?? [],
+  })
+}
+
+export function useMcpRefusals() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['refusals'],
+    // A refused call can come in while the page is open.
+    staleTime: 0,
+    query: async () => (await $api.GET('/mcp/refusals')).data?.items ?? [],
+  })
+}

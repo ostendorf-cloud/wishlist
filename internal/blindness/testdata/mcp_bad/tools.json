@@ -1,0 +1,30 @@
+{
+  "list_things": {
+    "inputSchema": {
+      "type": "object",
+      "properties": { "list_id": { "type": "string" } }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "things": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "available": { "type": "integer" } }
+          }
+        }
+      }
+    }
+  },
+  "read_thing": {
+    "inputSchema": {
+      "type": "object",
+      "properties": { "thing_id": { "type": "string" } }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": { "title": { "type": "string" }, "pledged_cents": { "type": "integer" } }
+    }
+  }
+}

@@ -9,6 +9,7 @@
 package blindness
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -16,6 +17,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -254,6 +256,66 @@ func ResponseTypes(fsys fs.FS, genFile string, operations []string) ([]Violation
 		}
 	}
 	return out, nil
+}
+
+// ToolSchemas fails for every property name in the input and output schemas of the MCP tools that
+// holds a forbidden word. schemas maps the name of a tool to its definition as JSON, with the keys
+// inputSchema and outputSchema as a client reads them. The walk covers every level of a schema, so a
+// property in a nested object, an array item or a definition counts. A map without a tool fails
+// too, so a guard that is given nothing does not pass.
+func ToolSchemas(schemas map[string][]byte) []Violation {
+	if len(schemas) == 0 {
+		return []Violation{{File: "mcp tools", Message: "there is no tool to check"}}
+	}
+	names := make([]string, 0, len(schemas))
+	for name := range schemas {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var out []Violation
+	for _, name := range names {
+		var doc any
+		if err := json.Unmarshal(schemas[name], &doc); err != nil {
+			out = append(out, Violation{File: name, Message: "the schemas are not JSON: " + err.Error()})
+			continue
+		}
+		seen := map[string]bool{}
+		var walk func(v any)
+		walk = func(v any) {
+			switch x := v.(type) {
+			case map[string]any:
+				if props, ok := x["properties"].(map[string]any); ok {
+					for prop := range props {
+						if w := forbiddenWord(prop); w != "" && !seen[prop] {
+							seen[prop] = true
+							out = append(out, Violation{File: name, Message: fmt.Sprintf("the tool schemas have the property %q, which holds %q", prop, w)})
+						}
+					}
+				}
+				for _, child := range x {
+					walk(child)
+				}
+			case []any:
+				for _, child := range x {
+					walk(child)
+				}
+			}
+		}
+		walk(doc)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].File+out[i].Message < out[j].File+out[j].Message })
+	return out
+}
+
+func forbiddenWord(name string) string {
+	lower := strings.ToLower(name)
+	for _, w := range ForbiddenWords {
+		if strings.Contains(lower, w) {
+			return w
+		}
+	}
+	return ""
 }
 
 func jsonKey(tag string) string {

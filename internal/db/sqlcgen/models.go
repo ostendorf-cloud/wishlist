@@ -10,6 +10,18 @@ import (
 	"github.com/google/uuid"
 )
 
+type ApiToken struct {
+	ID         uuid.UUID
+	OwnerID    uuid.UUID
+	Name       string
+	TokenHash  []byte
+	Scope      string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
 type Comment struct {
 	ID           uuid.UUID
 	WishID       uuid.UUID
@@ -40,6 +52,17 @@ type List struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type McpRefusal struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	TokenID   *uuid.UUID
+	TokenName string
+	Tool      string
+	Reason    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Owner struct {

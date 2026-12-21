@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest'
-import { centsToInput, formatDate, formatPrice, inputToCents } from '../app/utils/money'
+import { centsToInput, formatDate, formatDateTime, formatPrice, inputToCents } from '../app/utils/money'
+import { mcpEndpoint } from '../app/utils/mcp'
 
 describe('centsToInput', () => {
   it.each([
@@ -46,5 +47,24 @@ describe('format', () => {
     expect(formatDate('2030-05-01', 'en-US')).toBe('May 1, 2030')
     expect(formatDate('2030-05-01', 'de-DE')).toBe('1. Mai 2030')
     expect(formatDate('nonsense', 'en-US')).toBe('nonsense')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('formats a moment in the given locale', () => {
+    expect(formatDateTime('2027-03-14T12:30:00Z', 'en')).toMatch(/Mar 14, 2027/)
+    expect(formatDateTime('2027-03-14T12:30:00Z', 'de')).toMatch(/14\.03\.2027/)
+  })
+  it('returns text that is no moment as it is', () => {
+    expect(formatDateTime('soon', 'en')).toBe('soon')
+  })
+})
+
+describe('mcpEndpoint', () => {
+  it.each([
+    ['', 'https://wishes.example', 'https://wishes.example/api/mcp'],
+    ['http://localhost:8080', 'http://localhost:3000', 'http://localhost:8080/api/mcp'],
+  ])('the API at %j on the page %s gives %s', (apiUrl, origin, want) => {
+    expect(mcpEndpoint(apiUrl, origin)).toBe(want)
   })
 })
