@@ -96,7 +96,10 @@ func New(opts Options) (*App, error) {
 			authHandlers:  authService,
 			ownerHandlers: ownerService,
 			guestHandlers: guest.New(guest.Options{
-				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger, Now: opts.Now,
+				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger,
+				Limiter:        auth.NewLimiter(cfg.GuestWrites, cfg.GuestWindow, opts.Now),
+				ClientIPHeader: cfg.ClientIPHeader,
+				Now:            opts.Now,
 			}),
 		},
 		Sessions:  authService,

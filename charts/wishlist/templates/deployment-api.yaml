@@ -75,6 +75,14 @@ spec:
             - name: WISHLIST_AUTH_WINDOW
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.api.guestWrites }}
+            - name: WISHLIST_GUEST_WRITES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.guestWindow }}
+            - name: WISHLIST_GUEST_WINDOW
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.api.clientIpHeader }}
             - name: WISHLIST_CLIENT_IP_HEADER
               value: {{ . | quote }}

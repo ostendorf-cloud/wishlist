@@ -241,6 +241,14 @@
           "type": "string",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$|^$"
         },
+        "guestWrites": {
+          "type": "string",
+          "pattern": "^([0-9]+)?$"
+        },
+        "guestWindow": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$|^$"
+        },
         "clientIpHeader": {
           "type": "string",
           "pattern": "^[A-Za-z0-9-]*$"

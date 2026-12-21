@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/mail"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -252,17 +251,9 @@ func (s *Service) limit(ctx context.Context) error {
 	}
 	r := reqctx.Request(ctx)
 	if ok, wait := s.opts.Limiter.Allow(ClientKey(r, s.opts.ClientIPHeader)); !ok {
-		return rateLimited(wait)
+		return problem.RateLimited(wait)
 	}
 	return nil
-}
-
-// rateLimited is the answer rate_limited with a Retry-After header for the wait.
-func rateLimited(wait time.Duration) error {
-	e := *problem.ErrRateLimited
-	secs := max(int(wait.Seconds())+1, 1)
-	e.Header = http.Header{"Retry-After": {strconv.Itoa(secs)}}
-	return &e
 }
 
 // emailKey is the form of an address that the database compares: trimmed and lower case.

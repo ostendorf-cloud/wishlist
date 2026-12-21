@@ -78,7 +78,9 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_SESSION_TTL` | `720h` | How long a session lives. |
 | `WISHLIST_AUTH_ATTEMPTS` | `10` | Signups and logins one client may try in the window. |
 | `WISHLIST_AUTH_WINDOW` | `15m` | The window of the attempts. |
-| `WISHLIST_CLIENT_IP_HEADER` | none | Header of a trusted proxy with the address of the client, for the limit above. |
+| `WISHLIST_GUEST_WRITES` | `30` | Writes (comments, reservations, pledges and their removal) one client address may make on one shared list in the window. |
+| `WISHLIST_GUEST_WINDOW` | `10m` | The window of the guest writes. |
+| `WISHLIST_CLIENT_IP_HEADER` | none | Header of a trusted proxy with the address of the client, for the limits above. |
 | `WISHLIST_DATABASE_WAIT` | `60s` | How long a command waits for the database at start. |
 | `WISHLIST_SHUTDOWN_DRAIN_DELAY` | `0s` | How long the server fails readiness before it closes the listener. |
 | `WISHLIST_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |

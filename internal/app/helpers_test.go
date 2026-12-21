@@ -121,6 +121,8 @@ func newEnvFull(t *testing.T, previewer owner.Previewer, pictures picture.Store,
 		SessionTTL:      time.Hour,
 		AuthAttempts:    100,
 		AuthWindow:      time.Minute,
+		GuestWrites:     100,
+		GuestWindow:     time.Minute,
 		TOTPKey:         testTOTPKey,
 	}
 	for _, o := range opts {

@@ -29,6 +29,9 @@ func pledgesOrEmpty(p []gen.SharedPledge) []gen.SharedPledge {
 // PledgeWish adds the amount of the guest to the pledges of a wish. A second call changes the
 // first pledge of the guest. The pledges of all guests never exceed the price.
 func (s *Service) PledgeWish(ctx context.Context, req gen.PledgeWishRequestObject) (gen.PledgeWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	amount, name, err := validatePledge(req.Body)
 	if err != nil {
 		return nil, err
@@ -104,6 +107,9 @@ func (s *Service) PledgeWish(ctx context.Context, req gen.PledgeWishRequestObjec
 // WithdrawPledge removes the pledge of the guest. It works on a closed list and never touches the
 // pledge of another guest.
 func (s *Service) WithdrawPledge(ctx context.Context, req gen.WithdrawPledgeRequestObject) (gen.WithdrawPledgeResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	guestKey, err := s.identity(ctx, false)
 	if err != nil {
 		return nil, err

@@ -55,7 +55,7 @@ The API serves its routes below `/api` itself, so no route rewrites the path. Th
 
 The Ingress and the HTTPRoute both put the API path before `/`. If you route the host yourself, do the same, and end TLS in front of the Services.
 
-Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limit of the sign-in counts per client address.
+Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limits of the sign-in and of the guest writes count per client address.
 
 ## Pictures
 
@@ -84,9 +84,11 @@ Kubernetes: `>=1.30.0-0`
 | api.affinity | object | `{}` | Affinity of the API pods. |
 | api.authAttempts | string | `""` | Signups and logins one client may try in `authWindow` (`WISHLIST_AUTH_ATTEMPTS`). Empty uses the default of the server. |
 | api.authWindow | string | `""` | Window of `authAttempts` (`WISHLIST_AUTH_WINDOW`), for example `15m`. Empty uses the default of the server. |
-| api.clientIpHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection. |
+| api.clientIpHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limits of the sign-in and of the guest writes key on the client address, so set it when a proxy sits in front. Empty uses the address of the connection. |
 | api.databaseWait | string | `""` | How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server. |
 | api.extraEnv | list | `[]` | More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| api.guestWindow | string | `""` | Window of `guestWrites` (`WISHLIST_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server. |
+| api.guestWrites | string | `""` | Writes one guest address may make on one list in `guestWindow` (`WISHLIST_GUEST_WRITES`). Behind a proxy without `clientIpHeader`, all guests share the address of the proxy and so one budget per list. Empty uses the default of the server. |
 | api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it. |
 | api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
@@ -100,7 +102,7 @@ Kubernetes: `>=1.30.0-0`
 | api.podAnnotations | object | `{}` | Annotations of the API pods. |
 | api.podLabels | object | `{}` | Labels of the API pods. |
 | api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
-| api.replicaCount | int | `1` | Number of API pods. The server keeps its state in PostgreSQL, but the rate limit of the sign-in counts per pod. |
+| api.replicaCount | int | `1` | Number of API pods. The server keeps its state in PostgreSQL, but the rate limits of the sign-in and of the guest writes count per pod. |
 | api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}`. |
 | api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |
 | api.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the API. |

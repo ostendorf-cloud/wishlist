@@ -11,8 +11,11 @@ package guest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -42,6 +45,10 @@ type Options struct {
 	DB      *pgxpool.Pool
 	Cookies auth.Cookies
 	Metrics *metrics.Domain
+	// Limiter counts the writes of the guests. Nil means no limit.
+	Limiter *auth.Limiter
+	// ClientIPHeader names the header that holds the client address behind a proxy. See auth.ClientKey.
+	ClientIPHeader string
 	// Pictures is the object store of the wish pictures. Nil turns pictures off.
 	Pictures picture.Store
 	// Logger receives what an operation cannot report to the caller. It discards when nil.
@@ -59,7 +66,11 @@ type Service struct {
 	// pictures is nil while pictures are off.
 	pictures picture.Store
 	logger   *slog.Logger
-	now      func() time.Time
+	// limiter counts the writes of the guests. Nil means no limit.
+	limiter *auth.Limiter
+	// clientIPHeader is the header of the client address for the limiter.
+	clientIPHeader string
+	now            func() time.Time
 }
 
 // New returns a Service.
@@ -74,8 +85,27 @@ func New(opts Options) *Service {
 	}
 	return &Service{
 		pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics,
-		pictures: opts.Pictures, logger: logger, now: now,
+		pictures: opts.Pictures, logger: logger,
+		limiter: opts.Limiter, clientIPHeader: opts.ClientIPHeader, now: now,
 	}
+}
+
+// limit counts a write of the guest against the budget of their address on this list.
+func (s *Service) limit(ctx context.Context, shareToken string) error {
+	if s.limiter == nil {
+		return nil
+	}
+	if ok, wait := s.limiter.Allow(limitKey(reqctx.Request(ctx), s.clientIPHeader, shareToken)); !ok {
+		return problem.RateLimited(wait)
+	}
+	return nil
+}
+
+// limitKey is the key of the limiter: the client address and a digest of the share token. The token
+// comes from the path and may be any length, so only a digest of fixed size is kept in memory.
+func limitKey(r *http.Request, clientIPHeader, shareToken string) string {
+	sum := sha256.Sum256([]byte(shareToken))
+	return auth.ClientKey(r, clientIPHeader) + "|" + hex.EncodeToString(sum[:])
 }
 
 // identity returns the hash of the key of the guest. When the request has no valid key and mint is
@@ -187,6 +217,9 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 
 // ReserveWish takes pieces of a wish for the guest. A second call changes the first reservation.
 func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObject) (gen.ReserveWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	quantity, state, name, err := validate(req.Body)
 	if err != nil {
 		return nil, err
@@ -255,6 +288,9 @@ func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObj
 
 // ReleaseWish gives back the reservation of the guest. It never touches the reservation of another guest.
 func (s *Service) ReleaseWish(ctx context.Context, req gen.ReleaseWishRequestObject) (gen.ReleaseWishResponseObject, error) {
+	if err := s.limit(ctx, req.Token); err != nil {
+		return nil, err
+	}
 	guestKey, err := s.identity(ctx, false)
 	if err != nil {
 		return nil, err

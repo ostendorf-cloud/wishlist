@@ -6,6 +6,8 @@ package problem
 
 import (
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 )
@@ -111,4 +113,12 @@ func Invalid(fields ...gen.FieldError) *Error {
 // Field builds one field error.
 func Field(field string, code gen.FieldErrorCode) gen.FieldError {
 	return gen.FieldError{Field: field, Code: code}
+}
+
+// RateLimited is the answer rate_limited with a Retry-After header for the wait.
+func RateLimited(wait time.Duration) error {
+	e := *ErrRateLimited
+	secs := max(int(wait.Seconds())+1, 1)
+	e.Header = http.Header{"Retry-After": {strconv.Itoa(secs)}}
+	return &e
 }

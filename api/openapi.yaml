@@ -98,7 +98,7 @@ tags:
   - name: owner
     description: Lists, wishes and comments of the signed-in owner. Never shows a reservation or a pledge.
   - name: guest
-    description: The shared list, its reservations, its pledges and its comments. A pledge adds money to a wish with a price and one piece, up to the price, and a wish never has a reservation and a pledge at once. Needs the share token, no account.
+    description: The shared list, its reservations, its pledges and its comments. A pledge adds money to a wish with a price and one piece, up to the price, and a wish never has a reservation and a pledge at once. Needs the share token, no account. Writes of one client address on one list are rate limited, and past the limit the answer is `429 rate_limited` with `Retry-After`.
 
 security: []
 
@@ -713,6 +713,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: releaseWish
       tags: [guest]
@@ -726,6 +727,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SharedWish" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /shared/{token}/wishes/{wish_id}/picture:
     parameters:
       - $ref: "#/components/parameters/ShareToken"
@@ -794,6 +796,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: withdrawPledge
       tags: [guest]
@@ -807,6 +810,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SharedWish" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
 
   /shared/{token}/wishes/{wish_id}/comments:
     parameters:
@@ -835,6 +839,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /shared/{token}/wishes/{wish_id}/comments/{comment_id}:
     parameters:
       - $ref: "#/components/parameters/ShareToken"
@@ -853,6 +858,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SharedWish" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
 
 components:
   securitySchemes:

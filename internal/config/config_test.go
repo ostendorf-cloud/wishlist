@@ -60,7 +60,20 @@ func TestLoad(t *testing.T) {
 				if c.SessionTTL != 720*time.Hour || c.AuthAttempts != 10 || c.InsecureCookies {
 					t.Errorf("auth defaults = %v %d %v", c.SessionTTL, c.AuthAttempts, c.InsecureCookies)
 				}
+				if c.GuestWrites != 30 || c.GuestWindow != 10*time.Minute {
+					t.Errorf("guest defaults = %d %v", c.GuestWrites, c.GuestWindow)
+				}
 			},
+		},
+		{
+			name:    "guest writes out of range",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_GUEST_WRITES": "0"},
+			wantErr: "GUEST_WRITES",
+		},
+		{
+			name:    "guest window out of range",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_GUEST_WINDOW": "48h"},
+			wantErr: "GUEST_WINDOW",
 		},
 		{
 			name: "database url from a file",

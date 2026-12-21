@@ -55,6 +55,8 @@ api:
   sessionTtl: "336h"
   authAttempts: "5"
   authWindow: "10m"
+  guestWrites: "20"
+  guestWindow: "5m"
   clientIpHeader: "CF-Connecting-IP"
   databaseWait: "30s"
   shutdownDrainDelay: 10
