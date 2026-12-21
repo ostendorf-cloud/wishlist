@@ -91,8 +91,11 @@ let comments: Comment[] = []
 let pledges: Pledge[] = []
 let apiTokens: ApiToken[] = []
 let refusals: Refusal[] = []
+// The sign-in through a provider: off, on, or on with a provider that always fails.
+let oidc: 'off' | 'on' | 'fail' = 'off'
 
 function reset() {
+  oidc = 'off'
   owners = []
   sessions = new Map()
   lists = []
@@ -124,6 +127,8 @@ type Answer = {
   /** The bytes of a picture, sent as they are. */
   raw?: Buffer
   headers?: Record<string, string>
+  /** The address of a redirect. The status is 303. */
+  location?: string
   /** The bytes of a preview picture, sent as a PNG. */
   image?: Buffer
 }
@@ -253,6 +258,32 @@ function handle(
     return {
       status: path.endsWith('signup') ? 201 : 200,
       body: ownerBody(owner),
+      cookies: [
+        `wishlist_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
+        `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
+      ],
+    }
+  }
+
+  if (path === '/api/auth/oidc') {
+    return { status: 200, body: { enabled: oidc !== 'off', name: oidc === 'off' ? '' : 'Example ID' } }
+  }
+  if (path === '/api/auth/oidc/login') {
+    if (oidc === 'off') return problem(404, 'not_found')
+    // The real flow goes through the provider and the callback. The mock answers as the callback does at the end.
+    const locale =
+      new URL(request.url ?? '/', 'http://mock').searchParams.get('locale') === 'de-DE' ? 'de-DE' : 'en-US'
+    if (oidc === 'fail') return { status: 303, location: `${appOrigin}/${locale}/login?error=oidc` }
+    let owner = owners.find((o) => o.email === 'oidc@example.com')
+    if (!owner) {
+      owner = { id: randomUUID(), email: 'oidc@example.com', password: '', totp: null }
+      owners.push(owner)
+    }
+    const token = randomUUID()
+    sessions.set(token, owner.id)
+    return {
+      status: 303,
+      location: `${appOrigin}/${locale}/`,
       cookies: [
         `wishlist_session=${token}; Path=/; HttpOnly; SameSite=Lax`,
         `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
@@ -661,6 +692,7 @@ function send(response: ServerResponse, answer: Answer) {
   }
   if (answer.cookies?.length) headers['Set-Cookie'] = answer.cookies
   Object.assign(headers, answer.headers)
+  if (answer.location) headers.Location = answer.location
   if (answer.raw) {
     response.writeHead(answer.status, headers).end(answer.raw)
   } else if (answer.image) {
@@ -703,6 +735,10 @@ createServer(async (request, response) => {
         created_at: now(),
       })
     }
+    return void response.writeHead(204).end()
+  }
+  if (url.pathname === '/__mock/oidc') {
+    oidc = url.searchParams.get('mode') === 'fail' ? 'fail' : 'on'
     return void response.writeHead(204).end()
   }
   if (method === 'OPTIONS') {

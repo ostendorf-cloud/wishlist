@@ -13,7 +13,10 @@
       "title": "Sign in",
       "lead": "Use your email address and your password.",
       "submit": "Sign in",
-      "toSignup": "Create an account"
+      "toSignup": "Create an account",
+      "oidc": "Sign in with {name}",
+      "oidcFailed": "The sign-in with the provider did not work. An existing account needs an email address that the provider has confirmed.",
+      "or": "or"
     },
     "signup": {
       "title": "Create an account",

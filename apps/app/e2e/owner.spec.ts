@@ -25,6 +25,39 @@ test('without a session every page goes to the login page and back after the sig
   await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible()
 })
 
+test('the login page offers the provider only when the operator set one up', async ({ page, request }) => {
+  await page.goto('/en-US/login')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Sign in with/ })).toHaveCount(0)
+
+  await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
+  await page.goto('/de-DE/login')
+  const link = page.getByRole('link', { name: 'Mit Example ID anmelden' })
+  await expect(link).toHaveAttribute('href', `${apiOrigin}/api/auth/oidc/login?locale=de-DE`)
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+})
+
+test('an owner signs in through the provider and lands on the lists', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
+  await page.goto('/en-US/login')
+  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
+  await expect(page).toHaveURL(/\/en-US\/$/)
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+})
+
+test('a sign-in the provider could not finish shows a notice and clears the query', async ({
+  page,
+  request,
+}) => {
+  await request.post(`${apiOrigin}/__mock/oidc?mode=fail`)
+  await page.goto('/en-US/login')
+  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
+  await expect(page.getByRole('alert')).toContainText('did not work')
+  await expect(page).toHaveURL(/\/en-US\/login$/)
+  await expectAccessible(page)
+})
+
 test('an owner signs up, makes a list and a wish and shares it', async ({ page }) => {
   await signUp(page)
   await expect(page.getByText('No lists yet')).toBeVisible()

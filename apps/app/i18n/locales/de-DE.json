@@ -13,7 +13,10 @@
       "title": "Anmelden",
       "lead": "Gib deine E-Mail-Adresse und dein Passwort ein.",
       "submit": "Anmelden",
-      "toSignup": "Konto anlegen"
+      "toSignup": "Konto anlegen",
+      "oidc": "Mit {name} anmelden",
+      "oidcFailed": "Die Anmeldung beim Anbieter hat nicht geklappt. Für ein bestehendes Konto muss der Anbieter deine E-Mail-Adresse bestätigt haben.",
+      "or": "oder"
     },
     "signup": {
       "title": "Konto anlegen",
