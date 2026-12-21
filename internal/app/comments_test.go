@@ -401,8 +401,8 @@ func TestCommentCaps(t *testing.T) {
 		}
 	}
 	res = f.owner.post("/comments/"+target.Id.String()+"/answers", map[string]any{"body": "one too many"})
-	if res.Status != http.StatusConflict || res.code(t) != gen.Conflict {
-		t.Errorf("the 51st answer = %d %s, want 409 conflict", res.Status, res.Body)
+	if res.Status != http.StatusConflict || res.code(t) != gen.AnswerLimit {
+		t.Errorf("the 51st answer = %d %s, want 409 answer_limit", res.Status, res.Body)
 	}
 	if got := find(t, f.view(t, g), f.single).Comments; len(got) != 50 || len(got[0].Answers) != 50 {
 		t.Errorf("the guest sees %d comments, %d answers on the first", len(got), len(got[0].Answers))

@@ -20,6 +20,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.NotFound:         http.StatusNotFound,
 	gen.ValidationFailed: http.StatusBadRequest,
 	gen.Conflict:         http.StatusConflict,
+	gen.AnswerLimit:      http.StatusConflict,
 	gen.EmailTaken:       http.StatusConflict,
 	gen.ListClosed:       http.StatusForbidden,
 	gen.NotAvailable:     http.StatusConflict,
@@ -90,6 +91,7 @@ var (
 	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
 	ErrConflict         = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
+	ErrAnswerLimit      = &Error{Code: gen.AnswerLimit, Title: "The comment holds the most answers allowed"}
 	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
 	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}

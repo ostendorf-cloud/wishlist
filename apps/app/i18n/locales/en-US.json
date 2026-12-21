@@ -56,6 +56,7 @@
       "not_found": "This list or wish does not exist, or it is not yours.",
       "validation_failed": "Some of your input is not valid. Check it and try again.",
       "conflict": "The data changed in the meantime. Reload the page and try again.",
+      "answer_limit": "This comment already has 50 answers, the most it can hold. Delete the comment to start over, or write to the guest another way.",
       "email_taken": "An account with this email address exists already.",
       "list_closed": "This list is closed: wishes cannot be taken any more.",
       "not_available": "Someone else took this wish in the meantime.",

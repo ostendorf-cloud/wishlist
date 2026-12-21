@@ -56,6 +56,7 @@
       "not_found": "Diese Liste oder dieser Wunsch existiert nicht oder gehört dir nicht.",
       "validation_failed": "Ein Teil deiner Eingabe ist nicht gültig. Prüfe sie und versuche es noch einmal.",
       "conflict": "Die Daten haben sich inzwischen geändert. Lade die Seite neu und versuche es noch einmal.",
+      "answer_limit": "Dieser Kommentar hat schon 50 Antworten, mehr sind nicht möglich. Lösche den Kommentar, um neu anzufangen, oder schreib dem Gast auf anderem Weg.",
       "email_taken": "Mit dieser E-Mail-Adresse gibt es schon ein Konto.",
       "list_closed": "Diese Liste ist geschlossen: Wünsche lassen sich nicht mehr übernehmen.",
       "not_available": "Jemand anderes hat diesen Wunsch inzwischen übernommen.",
