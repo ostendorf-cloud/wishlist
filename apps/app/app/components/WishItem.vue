@@ -28,12 +28,22 @@ const priorityLabel = computed(() => {
 const pictureSrc = computed(() =>
   props.wish.has_picture ? ownerPictureUrl($settings.api_url, props.wish.id, props.wish.updated_at) : null,
 )
+const imageSrc = useImageUrl()
 const confirmOpen = ref(false)
 const label = (action: string) => t('wish.forWish', { action, title: props.wish.title })
 </script>
 
 <template>
   <UiCard>
+    <img
+      v-if="wish.image_id && !pictureSrc"
+      :src="imageSrc(wish.image_id)"
+      alt=""
+      width="96"
+      height="96"
+      loading="lazy"
+      class="mx-6 size-24 rounded-md border object-cover"
+    />
     <UiCardHeader>
       <UiCardTitle class="text-lg">{{ wish.title }}</UiCardTitle>
       <UiCardDescription v-if="wish.description" class="whitespace-pre-line">{{

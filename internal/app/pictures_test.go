@@ -601,3 +601,51 @@ func TestGuestPictureRefusalsAreOneAnswer(t *testing.T) {
 		t.Errorf("picture after the link is off = %d", res.Status)
 	}
 }
+
+func TestAnUploadReplacesThePictureOfAShopLink(t *testing.T) {
+	t.Parallel()
+	store := &picturetest.Memory{}
+	e := newEnvFull(t, &fakePreviewer{result: shopResult()}, store)
+	owner := e.client()
+	owner.signup("ada@example.com")
+	list := owner.createList("Birthday")
+	imported := previewImage(t, owner)
+
+	wish := owner.createWish(list, map[string]any{"title": "Headphones", "image_id": imported})
+	if wish.ImageId == nil || wish.HasPicture {
+		t.Fatalf("a wish with a picture of a link: image_id %v, has_picture %v", wish.ImageId, wish.HasPicture)
+	}
+	path := "/wishes/" + wish.Id.String() + "/picture"
+
+	// An upload takes the place of the picture of the link, so the wish has one picture.
+	var uploaded gen.Wish
+	res := owner.putRaw(path, octet, pngPicture)
+	if res.Status != http.StatusOK {
+		t.Fatalf("upload = %d %s", res.Status, res.Body)
+	}
+	res.decode(t, &uploaded)
+	if uploaded.ImageId != nil || !uploaded.HasPicture {
+		t.Errorf("after an upload: image_id %v, has_picture %v", uploaded.ImageId, uploaded.HasPicture)
+	}
+
+	// A removal takes away the upload and leaves the picture of a link, which has its own remove.
+	other := owner.createWish(list, map[string]any{"title": "Socks", "image_id": previewImage(t, owner)})
+	var removed gen.Wish
+	res = owner.delete("/wishes/" + other.Id.String() + "/picture")
+	if res.Status != http.StatusOK {
+		t.Fatalf("remove = %d %s", res.Status, res.Body)
+	}
+	res.decode(t, &removed)
+	if removed.ImageId == nil || removed.HasPicture {
+		t.Errorf("after a removal without an upload: image_id %v, has_picture %v", removed.ImageId, removed.HasPicture)
+	}
+	res = owner.delete(path)
+	var gone gen.Wish
+	res.decode(t, &gone)
+	if res.Status != http.StatusOK || gone.HasPicture || gone.ImageId != nil {
+		t.Errorf("removing the upload: %d image_id %v, has_picture %v", res.Status, gone.ImageId, gone.HasPicture)
+	}
+	if got := len(store.Keys()); got != 0 {
+		t.Errorf("objects in the store = %d, want 0", got)
+	}
+}

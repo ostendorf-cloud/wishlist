@@ -49,7 +49,7 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 	if err := s.pictures.Put(ctx, key, img.Type, img.Data); err != nil {
 		return nil, internal("store the picture", err)
 	}
-	var row sqlcgen.Wish
+	var row wishRow
 	var old string
 	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
 		var err error
@@ -60,9 +60,10 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 		if err != nil {
 			return internal("lock wish", err)
 		}
-		row, err = q.SetWishImageKey(ctx, sqlcgen.SetWishImageKeyParams{
+		set, err := q.SetWishImageKey(ctx, sqlcgen.SetWishImageKeyParams{
 			ID: req.WishId, OwnerID: owner, ImageKey: key, Now: s.now(),
 		})
+		row = wishRow(set)
 		if err != nil {
 			return internal("set the picture", err)
 		}
@@ -74,7 +75,7 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 		return nil, err
 	}
 	s.deleteObjects(ctx, old)
-	return gen.SetWishPicture200JSONResponse(s.toWish(wishRow(row))), nil
+	return gen.SetWishPicture200JSONResponse(s.toWish(row)), nil
 }
 
 // DeleteWishPicture removes the picture of a wish. A wish without one answers the same.
@@ -87,7 +88,7 @@ func (s *Service) DeleteWishPicture(ctx context.Context, req gen.DeleteWishPictu
 		return nil, problem.ErrPicturesOff
 	}
 	var old string
-	var row sqlcgen.Wish
+	var row wishRow
 	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
 		var err error
 		old, err = q.LockWishImageKey(ctx, sqlcgen.LockWishImageKeyParams{ID: req.WishId, OwnerID: owner})
@@ -103,12 +104,13 @@ func (s *Service) DeleteWishPicture(ctx context.Context, req gen.DeleteWishPictu
 			if err != nil {
 				return internal("get wish", err)
 			}
-			row = w
+			row = wishRow(w)
 			return nil
 		}
-		row, err = q.SetWishImageKey(ctx, sqlcgen.SetWishImageKeyParams{
+		set, err := q.SetWishImageKey(ctx, sqlcgen.SetWishImageKeyParams{
 			ID: req.WishId, OwnerID: owner, ImageKey: "", Now: s.now(),
 		})
+		row = wishRow(set)
 		if err != nil {
 			return internal("remove the picture", err)
 		}
@@ -118,7 +120,7 @@ func (s *Service) DeleteWishPicture(ctx context.Context, req gen.DeleteWishPictu
 		return nil, err
 	}
 	s.deleteObjects(ctx, old)
-	return gen.DeleteWishPicture200JSONResponse(s.toWish(wishRow(row))), nil
+	return gen.DeleteWishPicture200JSONResponse(s.toWish(row)), nil
 }
 
 // GetWishPicture sends the picture of a wish of the owner. The lookup is the access check: a wish of
@@ -142,7 +144,7 @@ func (s *Service) GetWishPicture(ctx context.Context, req gen.GetWishPictureRequ
 	if req.Params.IfNoneMatch != nil {
 		inm = *req.Params.IfNoneMatch
 	}
-	res, err := picture.Serve(ctx, s.pictures, key, inm, s.logger)
+	res, err := picture.Serve(ctx, s.pictures, key, inm, s.log)
 	if errors.Is(err, picture.ErrNotFound) {
 		return nil, problem.ErrNotFound
 	}
@@ -185,7 +187,7 @@ func (s *Service) deleteObjects(ctx context.Context, keys ...string) {
 			continue
 		}
 		if err := s.pictures.Delete(ctx, key); err != nil {
-			s.logger.WarnContext(ctx, "delete picture object", "error", err)
+			s.log.WarnContext(ctx, "delete picture object", "error", err)
 		}
 	}
 }

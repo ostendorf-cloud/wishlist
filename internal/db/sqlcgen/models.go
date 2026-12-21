@@ -118,5 +118,15 @@ type Wish struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	ImageID     *uuid.UUID
 	ImageKey    string
+}
+
+type WishImage struct {
+	ID          uuid.UUID
+	OwnerID     uuid.UUID
+	ContentType string
+	Data        []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }

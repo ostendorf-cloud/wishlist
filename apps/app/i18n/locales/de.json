@@ -70,7 +70,8 @@
       "totp_required": "Gib zum Anmelden den Code deiner Authenticator-App ein.",
       "totp_invalid": "Der Code ist falsch oder wurde schon benutzt. Gib den nächsten Code aus der App oder einen Wiederherstellungscode ein.",
       "totp_not_pending": "Es wartet keine Einrichtung auf einen Code. Schalte den zweiten Faktor erneut ein.",
-      "totp_enabled": "Der zweite Faktor ist schon eingeschaltet."
+      "totp_enabled": "Der zweite Faktor ist schon eingeschaltet.",
+      "preview_failed": "Die Seite dieses Links konnte nicht gelesen werden. Prüfe den Link oder trage die Angaben selbst ein."
     },
     "field": {
       "required": "Dieses Feld ist erforderlich.",
@@ -175,7 +176,17 @@
     "pictureKeep": "Bild behalten",
     "pictureFailed": "Der Wunsch wurde gespeichert, sein Bild aber nicht: {reason}",
     "pictureTooBig": "Dieses Bild ist größer als 5 MB.",
-    "pictureWrongType": "Nimm ein Bild als JPEG, PNG, GIF oder WebP."
+    "pictureWrongType": "Nimm ein Bild als JPEG, PNG, GIF oder WebP.",
+    "linkLegend": "Aus einer Produktseite ausfüllen",
+    "linkLabel": "Produktlink",
+    "linkHint": "Füge die Adresse einer Produktseite ein. Der Server liest Titel, Shop, Preis und Bild.",
+    "linkButton": "Aus Link ausfüllen",
+    "linkReading": "Die Seite wird gelesen",
+    "linkDone": "Die Felder sind aus dem Link ausgefüllt. Prüfe sie, bevor du speicherst.",
+    "imageRemove": "Bild entfernen",
+    "replaceTitle": "Deine Eingaben ersetzen?",
+    "replaceText": "Der Link hat andere Werte für Felder, die du schon ausgefüllt hast. Sollen sie ersetzt werden?",
+    "replaceConfirm": "Ersetzen"
   },
   "comments": {
     "heading": "Kommentare",

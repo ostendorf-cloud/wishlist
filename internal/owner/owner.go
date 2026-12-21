@@ -45,8 +45,10 @@ type Options struct {
 	Metrics *metrics.Domain
 	// Pictures is the object store of the wish pictures. Nil turns pictures off.
 	Pictures picture.Store
-	// Logger receives what an operation cannot report to the caller, such as a failed delete of an
-	// object. It discards when nil.
+	// Previewer fetches the page of a shop link. Without one, a preview fails.
+	Previewer Previewer
+	// Logger receives the cause of a failed preview and what an operation cannot report to the
+	// caller, such as a failed delete of an object. It is slog.Default when nil.
 	Logger *slog.Logger
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
@@ -58,7 +60,9 @@ type Service struct {
 	q        *sqlcgen.Queries
 	metrics  *metrics.Domain
 	pictures picture.Store
-	logger   *slog.Logger
+	previews Previewer
+	limiter  *auth.Limiter
+	log      *slog.Logger
 	now      func() time.Time
 }
 
@@ -70,10 +74,11 @@ func New(opts Options) *Service {
 	}
 	logger := opts.Logger
 	if logger == nil {
-		logger = slog.New(slog.DiscardHandler)
+		logger = slog.Default()
 	}
 	return &Service{
-		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, logger: logger, now: now,
+		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
+		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now), log: logger, now: now,
 	}
 }
 

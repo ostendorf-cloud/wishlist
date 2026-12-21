@@ -16,13 +16,13 @@ const createWish = `-- name: CreateWish :one
 
 
 INSERT INTO wishes (id, list_id, title, description, url, shop, price_cents, currency, priority, quantity,
-                    position, created_at, updated_at)
+                    position, image_id, created_at, updated_at)
 SELECT $1, l.id, $2, $3, $4, $5, $6, $7, $8, $9,
-       COALESCE((SELECT max(w.position) + 1 FROM wishes w WHERE w.list_id = l.id), 0), $10, $10
+       COALESCE((SELECT max(w.position) + 1 FROM wishes w WHERE w.list_id = l.id), 0), $10, $11, $11
 FROM lists l
-WHERE l.id = $11 AND l.owner_id = $12
+WHERE l.id = $12 AND l.owner_id = $13
 RETURNING id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position,
-          archived, created_at, updated_at, image_key
+          archived, image_id, image_key, created_at, updated_at
 `
 
 type CreateWishParams struct {
@@ -35,14 +35,34 @@ type CreateWishParams struct {
 	Currency    string
 	Priority    int16
 	Quantity    int32
+	ImageID     *uuid.UUID
 	Now         time.Time
 	ListID      uuid.UUID
 	OwnerID     uuid.UUID
 }
 
+type CreateWishRow struct {
+	ID          uuid.UUID
+	ListID      uuid.UUID
+	Title       string
+	Description string
+	Url         string
+	Shop        string
+	PriceCents  *int64
+	Currency    string
+	Priority    int16
+	Quantity    int32
+	Position    int32
+	Archived    bool
+	ImageID     *uuid.UUID
+	ImageKey    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 // SPDX-License-Identifier: Apache-2.0
 // Every query of the owner is scoped to the owner of the session, through the list of the wish.
-func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (Wish, error) {
+func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (CreateWishRow, error) {
 	row := q.db.QueryRow(ctx, createWish,
 		arg.ID,
 		arg.Title,
@@ -53,11 +73,12 @@ func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (Wish, e
 		arg.Currency,
 		arg.Priority,
 		arg.Quantity,
+		arg.ImageID,
 		arg.Now,
 		arg.ListID,
 		arg.OwnerID,
 	)
-	var i Wish
+	var i CreateWishRow
 	err := row.Scan(
 		&i.ID,
 		&i.ListID,
@@ -71,9 +92,10 @@ func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (Wish, e
 		&i.Quantity,
 		&i.Position,
 		&i.Archived,
+		&i.ImageID,
+		&i.ImageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ImageKey,
 	)
 	return i, err
 }
@@ -100,7 +122,7 @@ func (q *Queries) DeleteWish(ctx context.Context, arg DeleteWishParams) (string,
 
 const getWish = `-- name: GetWish :one
 SELECT w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-       w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
+       w.quantity, w.position, w.archived, w.image_id, w.image_key, w.created_at, w.updated_at
 FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.id = $1 AND l.owner_id = $2
@@ -111,9 +133,28 @@ type GetWishParams struct {
 	OwnerID uuid.UUID
 }
 
-func (q *Queries) GetWish(ctx context.Context, arg GetWishParams) (Wish, error) {
+type GetWishRow struct {
+	ID          uuid.UUID
+	ListID      uuid.UUID
+	Title       string
+	Description string
+	Url         string
+	Shop        string
+	PriceCents  *int64
+	Currency    string
+	Priority    int16
+	Quantity    int32
+	Position    int32
+	Archived    bool
+	ImageID     *uuid.UUID
+	ImageKey    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) GetWish(ctx context.Context, arg GetWishParams) (GetWishRow, error) {
 	row := q.db.QueryRow(ctx, getWish, arg.ID, arg.OwnerID)
-	var i Wish
+	var i GetWishRow
 	err := row.Scan(
 		&i.ID,
 		&i.ListID,
@@ -127,9 +168,10 @@ func (q *Queries) GetWish(ctx context.Context, arg GetWishParams) (Wish, error) 
 		&i.Quantity,
 		&i.Position,
 		&i.Archived,
+		&i.ImageID,
+		&i.ImageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ImageKey,
 	)
 	return i, err
 }
@@ -189,7 +231,7 @@ func (q *Queries) ListImageKeysOfList(ctx context.Context, arg ListImageKeysOfLi
 
 const listWishes = `-- name: ListWishes :many
 SELECT w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-       w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
+       w.quantity, w.position, w.archived, w.image_id, w.image_key, w.created_at, w.updated_at
 FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.list_id = $1 AND l.owner_id = $2
@@ -203,15 +245,34 @@ type ListWishesParams struct {
 	MaxRows int32
 }
 
-func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]Wish, error) {
+type ListWishesRow struct {
+	ID          uuid.UUID
+	ListID      uuid.UUID
+	Title       string
+	Description string
+	Url         string
+	Shop        string
+	PriceCents  *int64
+	Currency    string
+	Priority    int16
+	Quantity    int32
+	Position    int32
+	Archived    bool
+	ImageID     *uuid.UUID
+	ImageKey    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]ListWishesRow, error) {
 	rows, err := q.db.Query(ctx, listWishes, arg.ListID, arg.OwnerID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Wish{}
+	items := []ListWishesRow{}
 	for rows.Next() {
-		var i Wish
+		var i ListWishesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ListID,
@@ -225,9 +286,10 @@ func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]Wish,
 			&i.Quantity,
 			&i.Position,
 			&i.Archived,
+			&i.ImageID,
+			&i.ImageKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.ImageKey,
 		); err != nil {
 			return nil, err
 		}
@@ -264,11 +326,13 @@ func (q *Queries) LockWishImageKey(ctx context.Context, arg LockWishImageKeyPara
 const setWishImageKey = `-- name: SetWishImageKey :one
 UPDATE wishes w
 SET image_key = $1,
+    -- An uploaded picture takes the place of the one imported from a shop link. A removal leaves it.
+    image_id = CASE WHEN $1::text = '' THEN w.image_id ELSE NULL END,
     updated_at = $2
 FROM lists l
 WHERE w.id = $3 AND l.id = w.list_id AND l.owner_id = $4
 RETURNING w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-          w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
+          w.quantity, w.position, w.archived, w.image_id, w.image_key, w.created_at, w.updated_at
 `
 
 type SetWishImageKeyParams struct {
@@ -278,14 +342,33 @@ type SetWishImageKeyParams struct {
 	OwnerID  uuid.UUID
 }
 
-func (q *Queries) SetWishImageKey(ctx context.Context, arg SetWishImageKeyParams) (Wish, error) {
+type SetWishImageKeyRow struct {
+	ID          uuid.UUID
+	ListID      uuid.UUID
+	Title       string
+	Description string
+	Url         string
+	Shop        string
+	PriceCents  *int64
+	Currency    string
+	Priority    int16
+	Quantity    int32
+	Position    int32
+	Archived    bool
+	ImageID     *uuid.UUID
+	ImageKey    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) SetWishImageKey(ctx context.Context, arg SetWishImageKeyParams) (SetWishImageKeyRow, error) {
 	row := q.db.QueryRow(ctx, setWishImageKey,
 		arg.ImageKey,
 		arg.Now,
 		arg.ID,
 		arg.OwnerID,
 	)
-	var i Wish
+	var i SetWishImageKeyRow
 	err := row.Scan(
 		&i.ID,
 		&i.ListID,
@@ -299,9 +382,10 @@ func (q *Queries) SetWishImageKey(ctx context.Context, arg SetWishImageKeyParams
 		&i.Quantity,
 		&i.Position,
 		&i.Archived,
+		&i.ImageID,
+		&i.ImageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ImageKey,
 	)
 	return i, err
 }
@@ -317,11 +401,12 @@ SET title = $1,
     priority = $7,
     quantity = $8,
     archived = $9,
-    updated_at = $10
+    image_id = $10,
+    updated_at = $11
 FROM lists l
-WHERE w.id = $11 AND l.id = w.list_id AND l.owner_id = $12
+WHERE w.id = $12 AND l.id = w.list_id AND l.owner_id = $13
 RETURNING w.id, w.list_id, w.title, w.description, w.url, w.shop, w.price_cents, w.currency, w.priority,
-          w.quantity, w.position, w.archived, w.created_at, w.updated_at, w.image_key
+          w.quantity, w.position, w.archived, w.image_id, w.image_key, w.created_at, w.updated_at
 `
 
 type UpdateWishParams struct {
@@ -334,12 +419,32 @@ type UpdateWishParams struct {
 	Priority    int16
 	Quantity    int32
 	Archived    bool
+	ImageID     *uuid.UUID
 	Now         time.Time
 	ID          uuid.UUID
 	OwnerID     uuid.UUID
 }
 
-func (q *Queries) UpdateWish(ctx context.Context, arg UpdateWishParams) (Wish, error) {
+type UpdateWishRow struct {
+	ID          uuid.UUID
+	ListID      uuid.UUID
+	Title       string
+	Description string
+	Url         string
+	Shop        string
+	PriceCents  *int64
+	Currency    string
+	Priority    int16
+	Quantity    int32
+	Position    int32
+	Archived    bool
+	ImageID     *uuid.UUID
+	ImageKey    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) UpdateWish(ctx context.Context, arg UpdateWishParams) (UpdateWishRow, error) {
 	row := q.db.QueryRow(ctx, updateWish,
 		arg.Title,
 		arg.Description,
@@ -350,11 +455,12 @@ func (q *Queries) UpdateWish(ctx context.Context, arg UpdateWishParams) (Wish, e
 		arg.Priority,
 		arg.Quantity,
 		arg.Archived,
+		arg.ImageID,
 		arg.Now,
 		arg.ID,
 		arg.OwnerID,
 	)
-	var i Wish
+	var i UpdateWishRow
 	err := row.Scan(
 		&i.ID,
 		&i.ListID,
@@ -368,9 +474,10 @@ func (q *Queries) UpdateWish(ctx context.Context, arg UpdateWishParams) (Wish, e
 		&i.Quantity,
 		&i.Position,
 		&i.Archived,
+		&i.ImageID,
+		&i.ImageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ImageKey,
 	)
 	return i, err
 }

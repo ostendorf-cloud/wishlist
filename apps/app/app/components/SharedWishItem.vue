@@ -20,6 +20,7 @@ const emit = defineEmits<{
   withdraw: []
 }>()
 const { t, locale } = useI18n()
+const imageSrc = useImageUrl()
 const { $settings } = useNuxtApp()
 
 const price = computed(() =>
@@ -95,6 +96,15 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
 
 <template>
   <UiCard>
+    <img
+      v-if="wish.image_id && !pictureSrc"
+      :src="imageSrc(wish.image_id, token)"
+      alt=""
+      width="96"
+      height="96"
+      loading="lazy"
+      class="mx-6 size-24 rounded-md border object-cover"
+    />
     <UiCardHeader>
       <UiCardTitle class="text-lg">{{ wish.title }}</UiCardTitle>
       <UiCardDescription v-if="wish.description" class="whitespace-pre-line">{{

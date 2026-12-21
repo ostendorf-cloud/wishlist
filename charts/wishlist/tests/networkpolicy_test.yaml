@@ -94,3 +94,25 @@ tests:
         template: templates/networkpolicy-api.yaml
       - equal: { path: 'spec.egress[1].to', value: [{ ipBlock: { cidr: 10.0.0.0/24 } }] }
         template: templates/networkpolicy-migrate.yaml
+
+  - it: lets the API read shop pages on ports 80 and 443
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 80, protocol: TCP }, { port: 443, protocol: TCP }] }
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 0.0.0.0/0 } }, { ipBlock: { cidr: "::/0" } }] }
+
+  - it: takes the peers of the preview, and none turns it off
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyPreviewTo:
+        - ipBlock: { cidr: 203.0.113.0/24 }
+    asserts:
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 203.0.113.0/24 } }] }
+
+  - it: opens no shop port when the peers are empty
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyPreviewTo: []
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 2 }

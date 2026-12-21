@@ -19,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
 	"github.com/ostendorf-cloud/wishlist/internal/owner"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
 // The three services are all called Service in their package, and an embedded field takes the name of
@@ -47,6 +48,8 @@ type Options struct {
 	Lifecycle *httpserver.Lifecycle
 	// Pictures is the object store of the wish pictures. Nil turns pictures off.
 	Pictures picture.Store
+	// Previewer fetches the page of a shop link. It is a preview.Client of the default options when nil.
+	Previewer owner.Previewer
 	// Now is the clock of the services. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -75,14 +78,20 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build the sign-in: %w", err)
 	}
+	previewer := opts.Previewer
+	if previewer == nil {
+		previewer = preview.New(preview.Options{})
+	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         opts.Logger,
 		Metrics:        opts.Metrics,
 		AllowedOrigins: cfg.AllowedOrigins,
 		AllowedHosts:   cfg.AllowedHosts,
 		API: Handlers{
-			authHandlers:  authService,
-			ownerHandlers: owner.New(owner.Options{DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger, Now: opts.Now}),
+			authHandlers: authService,
+			ownerHandlers: owner.New(owner.Options{
+				DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
+			}),
 			guestHandlers: guest.New(guest.Options{
 				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger, Now: opts.Now,
 			}),

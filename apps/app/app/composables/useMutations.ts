@@ -123,6 +123,18 @@ export function useWishMutations() {
   return { create, update, remove, setPicture, removePicture }
 }
 
+/** Reads a product from a shop link. The server stores the picture and answers with its ID. */
+export function useWishPreview() {
+  const { $api } = useNuxtApp()
+  return useMutation({
+    mutation: async (url: string) => {
+      const { data } = await $api.POST('/wish-previews', { body: { url } })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+  })
+}
+
 export function useCommentMutations() {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()

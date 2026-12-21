@@ -3,10 +3,18 @@
 package app_test
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
 func TestListsAndWishesLifecycle(t *testing.T) {
@@ -222,5 +230,300 @@ func TestShareSetRotateOff(t *testing.T) {
 	}
 	if got := e.counter("wishlist_share_tokens_set_total"); got != 2 {
 		t.Errorf("share counter = %v, want 2", got)
+	}
+}
+
+// pngPicture is a small valid PNG.
+var pngPicture = []byte{
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+	0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+	0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+}
+
+func shopResult() preview.Result {
+	cents, currency := int64(12990), "EUR"
+	return preview.Result{
+		URL: "https://shop.example/p/1", Title: "Headphones", Shop: "Example Shop", PriceCents: &cents, Currency: &currency,
+		Image: &preview.Image{ContentType: "image/png", Data: pngPicture},
+	}
+}
+
+func (c *client) preview(link string) response {
+	c.env.t.Helper()
+	return c.post("/wish-previews", map[string]any{"url": link})
+}
+
+func TestPreviewNeedsASessionAndCSRF(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f)
+	anon := e.client()
+	if res := anon.preview("https://shop.example/p/1"); res.Status != http.StatusUnauthorized {
+		t.Errorf("without a session = %d, want 401", res.Status)
+	}
+	c := e.client()
+	c.signup("ada@example.com")
+	c.noCSRF = true
+	if res := c.preview("https://shop.example/p/1"); res.Status != http.StatusForbidden {
+		t.Errorf("without the CSRF token = %d, want 403", res.Status)
+	}
+	if f.calls != 0 {
+		t.Errorf("the previewer was called %d times for refused requests", f.calls)
+	}
+}
+
+func TestPreviewStoresThePictureAndCreatesNoWish(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+	list := c.createList("Birthday")
+
+	res := c.preview("https://shop.example/p/1")
+	if res.Status != http.StatusOK {
+		t.Fatalf("preview = %d %s", res.Status, res.Body)
+	}
+	var p gen.WishPreview
+	res.decode(t, &p)
+	if p.Title != "Headphones" || p.Shop != "Example Shop" || p.Url != "https://shop.example/p/1" ||
+		p.PriceCents == nil || *p.PriceCents != 12990 || p.Currency == nil || *p.Currency != "EUR" || p.ImageId == nil {
+		t.Fatalf("preview = %+v", p)
+	}
+	var detail gen.ListDetail
+	c.get("/lists/"+list.Id.String()).decode(t, &detail)
+	if len(detail.Wishes) != 0 {
+		t.Errorf("a preview created %d wishes", len(detail.Wishes))
+	}
+
+	img := c.get("/images/" + p.ImageId.String())
+	if img.Status != http.StatusOK || img.Header.Get("Content-Type") != "image/png" || !bytes.Equal(img.Body, pngPicture) {
+		t.Errorf("image = %d %s %d bytes", img.Status, img.Header.Get("Content-Type"), len(img.Body))
+	}
+	if cc := img.Header.Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q", cc)
+	}
+	if img.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(img.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Errorf("the image lost its security headers: %v", img.Header)
+	}
+	if got := e.labeled("wishlist_wish_previews_total", "result", "ok"); got != 1 {
+		t.Errorf("ok previews = %v, want 1", got)
+	}
+}
+
+func TestPreviewWithoutAPictureOrPrice(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: preview.Result{URL: "https://shop.example/", Title: "Plain", Shop: "shop.example"}}
+	c := newEnvWith(t, f).client()
+	c.signup("ada@example.com")
+	res := c.preview("https://shop.example/")
+	var raw map[string]any
+	res.decode(t, &raw)
+	if res.Status != http.StatusOK || raw["image_id"] != nil || raw["price_cents"] != nil || raw["currency"] != nil {
+		t.Errorf("preview = %d %s", res.Status, res.Body)
+	}
+	if _, ok := raw["image_id"]; !ok {
+		t.Errorf("image_id is missing, the contract requires it: %s", res.Body)
+	}
+}
+
+func TestPreviewErrors(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{err: fmt.Errorf("%w: blocked", preview.ErrFetch)}
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+
+	res := c.preview("http://127.0.0.1:8080/")
+	if res.Status != http.StatusBadRequest || res.code(t) != gen.ValidationFailed {
+		t.Errorf("a link with a bad port = %d %s", res.Status, res.Body)
+	}
+	for _, link := range []string{"", "ftp://shop.example/", "javascript:alert(1)", "http://u:p@shop.example/"} {
+		if res := c.preview(link); res.Status != http.StatusBadRequest {
+			t.Errorf("preview(%q) = %d, want 400", link, res.Status)
+		}
+	}
+	var p gen.Problem
+	c.preview("not a link").decode(t, &p)
+	if p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != "url" || (*p.Errors)[0].Code != gen.InvalidFormat {
+		t.Errorf("problem = %+v", p)
+	}
+
+	res = c.preview("http://169.254.169.254/")
+	if res.Status != http.StatusUnprocessableEntity || res.code(t) != gen.PreviewFailed {
+		t.Errorf("a failed fetch = %d %s", res.Status, res.Body)
+	}
+	if contains(res.Body, "blocked", "169.254") {
+		t.Errorf("the answer names the cause: %s", res.Body)
+	}
+	if got := e.labeled("wishlist_wish_previews_total", "result", "failed"); got != 1 {
+		t.Errorf("failed previews = %v, want 1", got)
+	}
+	if got := e.labeled("wishlist_wish_previews_total", "result", "invalid"); got != 6 {
+		t.Errorf("invalid previews = %v, want 6", got)
+	}
+	// An unreachable shop and a blocked address give the same answer.
+	f.err = fmt.Errorf("%w: connection refused", preview.ErrFetch)
+	res2 := c.preview("https://shop.example/")
+	if res2.Status != res.Status || !bytes.Equal(res2.Body, res.Body) {
+		t.Errorf("the two failures differ: %s and %s", res.Body, res2.Body)
+	}
+}
+
+func TestPreviewIsLimitedPerOwner(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: preview.Result{URL: "https://shop.example/", Title: "x"}}
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+	for i := 1; i <= 20; i++ {
+		if res := c.preview("https://shop.example/"); res.Status != http.StatusOK {
+			t.Fatalf("preview %d = %d", i, res.Status)
+		}
+	}
+	res := c.preview("https://shop.example/")
+	if res.Status != http.StatusTooManyRequests || res.code(t) != gen.RateLimited || res.Header.Get("Retry-After") == "" {
+		t.Errorf("the 21st preview = %d %s", res.Status, res.Body)
+	}
+	if f.calls != 20 {
+		t.Errorf("the previewer was called %d times, want 20", f.calls)
+	}
+	other := e.client()
+	other.signup("bob@example.com")
+	if res := other.preview("https://shop.example/"); res.Status != http.StatusOK {
+		t.Errorf("another owner = %d, want 200", res.Status)
+	}
+	e.clock.Advance(11 * time.Minute)
+	if res := c.preview("https://shop.example/"); res.Status != http.StatusOK {
+		t.Errorf("after the window = %d, want 200", res.Status)
+	}
+}
+
+func previewImage(t *testing.T, c *client) uuid.UUID {
+	t.Helper()
+	res := c.preview("https://shop.example/p/1")
+	if res.Status != http.StatusOK {
+		t.Fatalf("preview = %d %s", res.Status, res.Body)
+	}
+	var p gen.WishPreview
+	res.decode(t, &p)
+	if p.ImageId == nil {
+		t.Fatal("the preview stored no picture")
+	}
+	return *p.ImageId
+}
+
+func TestWishesTakeThePictureOfTheOwnerOnly(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f)
+	ada, bob := e.client(), e.client()
+	ada.signup("ada@example.com")
+	bob.signup("bob@example.com")
+	list := ada.createList("Birthday")
+	bobList := bob.createList("Name day")
+	image := previewImage(t, ada)
+
+	// Another owner cannot read the picture, attach it or learn that it exists.
+	if res := bob.get("/images/" + image.String()); res.Status != http.StatusNotFound {
+		t.Errorf("getImage of another owner = %d, want 404", res.Status)
+	}
+	if res := bob.get("/images/" + uuid.NewString()); res.Status != http.StatusNotFound {
+		t.Errorf("getImage of an unknown picture = %d, want 404", res.Status)
+	}
+	res := bob.post("/lists/"+bobList.Id.String()+"/wishes", map[string]any{"title": "Mine now", "image_id": image})
+	if res.Status != http.StatusBadRequest {
+		t.Fatalf("createWish with another owner's picture = %d %s", res.Status, res.Body)
+	}
+	var p gen.Problem
+	res.decode(t, &p)
+	if p.Errors == nil || (*p.Errors)[0].Field != "image_id" || (*p.Errors)[0].Code != gen.InvalidFormat {
+		t.Errorf("problem = %+v", p)
+	}
+	if res := anonymousGet(e, "/images/"+image.String()); res.Status != http.StatusUnauthorized {
+		t.Errorf("getImage without a session = %d, want 401", res.Status)
+	}
+
+	wish := ada.createWish(list, map[string]any{"title": "Headphones", "image_id": image})
+	if wish.ImageId == nil || *wish.ImageId != image {
+		t.Fatalf("wish = %+v", wish)
+	}
+	var detail gen.ListDetail
+	ada.get("/lists/"+list.Id.String()).decode(t, &detail)
+	if len(detail.Wishes) != 1 || detail.Wishes[0].ImageId == nil || *detail.Wishes[0].ImageId != image {
+		t.Errorf("detail = %+v", detail)
+	}
+
+	// An update without the field keeps the picture. A foreign picture is refused.
+	var kept gen.Wish
+	ada.patch("/wishes/"+wish.Id.String(), map[string]any{"title": "Better headphones"}).decode(t, &kept)
+	if kept.ImageId == nil || *kept.ImageId != image {
+		t.Errorf("an update lost the picture: %+v", kept)
+	}
+	if res := bob.patch("/wishes/"+wish.Id.String(), map[string]any{"image_id": image}); res.Status != http.StatusNotFound {
+		t.Errorf("another owner's update = %d, want 404", res.Status)
+	}
+
+	// clear_image removes it, image_id sets it again.
+	var cleared gen.Wish
+	res = ada.patch("/wishes/"+wish.Id.String(), map[string]any{"clear_image": true})
+	res.decode(t, &cleared)
+	if res.Status != http.StatusOK || cleared.ImageId != nil {
+		t.Errorf("clear_image = %d %+v", res.Status, cleared)
+	}
+	var again gen.Wish
+	ada.patch("/wishes/"+wish.Id.String(), map[string]any{"image_id": image}).decode(t, &again)
+	if again.ImageId == nil || *again.ImageId != image {
+		t.Errorf("image_id did not set the picture: %+v", again)
+	}
+	if res := ada.patch("/wishes/"+wish.Id.String(), map[string]any{"image_id": uuid.NewString()}); res.Status != http.StatusBadRequest {
+		t.Errorf("an unknown picture = %d, want 400", res.Status)
+	}
+}
+
+func anonymousGet(e *env, path string) response { return e.client().get(path) }
+
+func TestStaleImagesAreDeletedOnThePreviewAfter(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f, func(c *config.Config) { c.SessionTTL = 72 * time.Hour })
+	c := e.client()
+	c.signup("ada@example.com")
+	list := c.createList("Birthday")
+
+	used := previewImage(t, c)
+	c.createWish(list, map[string]any{"title": "Headphones", "image_id": used})
+	unused := previewImage(t, c)
+	e.clock.Advance(23 * time.Hour)
+	fresh := previewImage(t, c)
+	if res := c.get("/images/" + unused.String()); res.Status != http.StatusOK {
+		t.Errorf("an unused picture under 24 hours = %d, want it kept", res.Status)
+	}
+
+	e.clock.Advance(2 * time.Hour)
+	newest := previewImage(t, c)
+	if res := c.get("/images/" + unused.String()); res.Status != http.StatusNotFound {
+		t.Errorf("an unused picture over 24 hours = %d, want 404", res.Status)
+	}
+	for name, id := range map[string]uuid.UUID{"used": used, "fresh": fresh, "newest": newest} {
+		if res := c.get("/images/" + id.String()); res.Status != http.StatusOK {
+			t.Errorf("the %s picture = %d, want 200", name, res.Status)
+		}
+	}
+}
+
+func TestPreviewOfARefusedRedirectIsAFailedFetch(t *testing.T) {
+	t.Parallel()
+	// A valid link whose page redirects somewhere the client refuses is a failed fetch, not a bad
+	// link. The error has the shape that the client gives for it: ErrFetch and no ErrInvalidURL.
+	f := &fakePreviewer{err: fmt.Errorf("%w: redirect refused: %v", preview.ErrFetch, preview.CheckURL("http://example.com:8080/"))} //nolint:errorlint // The cause is quoted, as the client does.
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+	res := c.preview("https://shop.example/redirect")
+	if res.Status != http.StatusUnprocessableEntity || res.code(t) != gen.PreviewFailed {
+		t.Errorf("a refused redirect = %d %s, want 422 preview_failed", res.Status, res.Body)
 	}
 }

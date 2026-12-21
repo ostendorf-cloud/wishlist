@@ -81,6 +81,10 @@ info:
     client sends. The bytes live in an object store that only the server talks to, and the server
     sends them itself, to the owner and to guests of a share link. Without an object store every
     picture operation answers `503` with the code `pictures_off`, and `has_picture` is `false`.
+    A picture that `previewWish` imported from a shop link is a second source, kept in the database
+    and named by `image_id`. Setting a picture with the operations below clears `image_id`, so a wish has
+    one picture at a time. Removing the picture leaves `image_id`, which `updateWish` clears with
+    `clear_image`.
     A picture answer says nothing about reservations: a wish that is taken and one that is free
     give the same answer.
 
@@ -605,6 +609,66 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /wish-previews:
+    post:
+      operationId: previewWish
+      tags: [owner]
+      summary: Read a product from a shop link
+      description: |
+        Fetches the page at the link and returns the title, the shop, the price and the currency
+        that it publishes. The server also downloads the picture of the page and stores it for
+        the owner. `image_id` names it, and `createWish` or `updateWish` attach it to a wish. The
+        call creates no wish.
+
+        The server fetches public addresses on port 80 and 443 only, and it checks the address at
+        the moment of the connection. A blocked address and a shop that cannot be reached give the
+        same answer, `preview_failed`, so the call cannot probe the network of the server. A page
+        without a picture, or with a picture that fails a check, gives `image_id: null`. A price
+        that cannot be read gives `price_cents: null` and `currency: null`.
+
+        A picture that no wish uses is removed with the next preview of the owner, at the latest
+        24 hours after it was stored. Previews are limited per owner: past the limit the answer is
+        `rate_limited`.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The link of the product page.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WishPreviewInput" }
+            example: { url: "https://shop.example/products/headphones" }
+      responses:
+        "200":
+          description: What the page publishes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WishPreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /images/{image_id}:
+    parameters:
+      - $ref: "#/components/parameters/ImageId"
+    get:
+      operationId: getImage
+      tags: [owner]
+      summary: Get a picture
+      description: The picture that a preview of the owner stored. The bytes of an ID never change,
+        so the answer may be cached for a year.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The picture.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 
   /shared/{token}:
     parameters:
@@ -681,6 +745,24 @@ paths:
         "304": { $ref: "#/components/responses/PictureNotModified" }
         "404": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /shared/{token}/images/{image_id}:
+    parameters:
+      - $ref: "#/components/parameters/ShareToken"
+      - $ref: "#/components/parameters/ImageId"
+    get:
+      operationId: getSharedImage
+      tags: [guest]
+      summary: Get the picture of a wish
+      description: The picture of a wish on the shared list. A picture that no active wish of the
+        list shows gives `not_found`. The bytes of an ID never change, so the answer may be cached
+        for a year.
+      responses:
+        "200":
+          description: The picture.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Problem" }
 
   /shared/{token}/wishes/{wish_id}/pledge:
     parameters:
@@ -801,6 +883,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ImageId:
+      name: image_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ShareToken:
       name: token
       in: path
@@ -863,6 +950,7 @@ components:
         - has_reservation
         - has_pledge
         - not_pledgeable
+        - preview_failed
         - payload_too_large
         - rate_limited
         - pictures_off
@@ -1012,6 +1100,10 @@ components:
         currency: { type: string, pattern: "^[A-Z]{3}$", default: EUR }
         priority: { type: integer, minimum: 0, maximum: 2, default: 1 }
         quantity: { type: integer, minimum: 1, maximum: 999, default: 1 }
+        image_id:
+          type: string
+          format: uuid
+          description: A picture that `previewWish` stored for the owner.
     WishUpdate:
       type: object
       properties:
@@ -1025,9 +1117,37 @@ components:
         priority: { type: integer, minimum: 0, maximum: 2 }
         quantity: { type: integer, minimum: 1, maximum: 999 }
         archived: { type: boolean }
+        image_id:
+          type: string
+          format: uuid
+          description: A picture that `previewWish` stored for the owner.
+        clear_image:
+          type: boolean
+          description: Removes the picture from the wish.
+    WishPreviewInput:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, maxLength: 2000 }
+    WishPreview:
+      type: object
+      required: [url, title, shop, price_cents, currency, image_id]
+      properties:
+        url:
+          type: string
+          description: The address of the page after the redirects.
+        title: { type: string }
+        shop: { type: string }
+        price_cents: { type: integer, format: int64, nullable: true }
+        currency: { type: string, nullable: true }
+        image_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The stored picture, or `null` when there is none.
     Wish:
       type: object
-      required: [id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position, archived, has_picture, created_at, updated_at]
+      required: [id, list_id, title, description, url, shop, price_cents, currency, priority, quantity, position, archived, image_id, has_picture, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         list_id: { type: string, format: uuid }
@@ -1041,9 +1161,10 @@ components:
         quantity: { type: integer }
         position: { type: integer }
         archived: { type: boolean }
+        image_id: { type: string, format: uuid, nullable: true }
         has_picture:
           type: boolean
-          description: Whether the wish has a picture. The object key is never sent.
+          description: Whether the wish has an uploaded picture, which the picture operations serve. The object key is never sent. The picture that `previewWish` stored is `image_id`. A wish shows the uploaded picture first.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1061,7 +1182,7 @@ components:
           items: { $ref: "#/components/schemas/SharedWish" }
     SharedWish:
       type: object
-      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, available, has_picture, mine, pledged_cents, pledges, comments]
+      required: [id, title, description, url, shop, price_cents, currency, priority, quantity, image_id, available, has_picture, mine, pledged_cents, pledges, comments]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
@@ -1072,6 +1193,7 @@ components:
         currency: { type: string }
         priority: { type: integer }
         quantity: { type: integer }
+        image_id: { type: string, format: uuid, nullable: true }
         available:
           type: integer
           description: How many pieces nobody has taken.

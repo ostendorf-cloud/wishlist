@@ -24,6 +24,7 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   has_reservation: true,
   has_pledge: true,
   not_pledgeable: true,
+  preview_failed: true,
   payload_too_large: true,
   rate_limited: true,
   pictures_off: true,

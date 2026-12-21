@@ -21,15 +21,20 @@ async function save(
     currency: string
     priority: number
     quantity: number
+    image_id: string | null
   },
   picture: PictureChange,
 ) {
   failure.value = null
-  const { price_cents: price, ...rest } = values
+  const { price_cents: price, image_id: image, ...rest } = values
   try {
     await update.mutateAsync({
       id: id.value,
-      body: { ...rest, ...(price === null ? { clear_price: true } : { price_cents: price }) },
+      body: {
+        ...rest,
+        ...(price === null ? { clear_price: true } : { price_cents: price }),
+        ...imageChange(data.value?.image_id ?? null, image),
+      },
     })
     if (picture.file) await setPicture.mutateAsync({ id: id.value, file: picture.file })
     else if (picture.remove && data.value?.has_picture) await removePicture.mutateAsync(id.value)
