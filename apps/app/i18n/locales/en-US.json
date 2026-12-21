@@ -64,6 +64,7 @@
       "has_reservation": "Someone took this wish, so it cannot take pledges.",
       "has_pledge": "Guests are chipping in for this wish, so it cannot be taken alone.",
       "not_pledgeable": "This wish cannot take pledges.",
+      "comment_limit": "You cannot write more comments on this wish.",
       "payload_too_large": "That request was too large.",
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "internal": "Something went wrong on the server. Please try again.",

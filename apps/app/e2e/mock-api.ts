@@ -308,7 +308,7 @@ function handle(
         if (name.length > 60) errors.push({ field: 'name', code: 'too_long' })
         if (errors.length > 0) return problem(400, 'validation_failed', errors)
         if (comments.filter((c) => c.wishId === wish.id && c.guest === guest).length >= 50)
-          return problem(409, 'conflict')
+          return problem(409, 'comment_limit')
         comments.push({
           id: randomUUID(),
           wishId: wish.id,

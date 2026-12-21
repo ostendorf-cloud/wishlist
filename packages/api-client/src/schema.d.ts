@@ -632,7 +632,7 @@ export interface paths {
         put?: never;
         /**
          * Comment on a wish
-         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `conflict`. A wish holds at most 200 comments of all guests, then the answer is `conflict`.
+         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `comment_limit`. A wish holds at most 200 comments of all guests, then the answer is `comment_limit` too.
          */
         post: operations["commentWish"];
         delete?: never;
@@ -674,7 +674,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         /** @enum {string} */
         FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range" | "unsupported_type";
         FieldError: {

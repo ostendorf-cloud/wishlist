@@ -27,6 +27,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.HasReservation:   http.StatusConflict,
 	gen.HasPledge:        http.StatusConflict,
 	gen.NotPledgeable:    http.StatusConflict,
+	gen.CommentLimit:     http.StatusConflict,
 	gen.PreviewFailed:    http.StatusUnprocessableEntity,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
@@ -95,6 +96,7 @@ var (
 	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
 	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
+	ErrCommentLimit     = &Error{Code: gen.CommentLimit, Title: "No more comments are possible on this wish"}
 	ErrPreviewFailed    = &Error{Code: gen.PreviewFailed, Title: "The page of the link could not be read"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
 	ErrPicturesOff      = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}

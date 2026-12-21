@@ -382,8 +382,8 @@ func TestCommentCaps(t *testing.T) {
 		}
 	}
 	res := g.post(f.commentsPath(f.single), map[string]any{"body": "one too many"})
-	if res.Status != http.StatusConflict || res.code(t) != gen.Conflict {
-		t.Errorf("the 51st comment = %d %s, want 409 conflict", res.Status, res.Body)
+	if res.Status != http.StatusConflict || res.code(t) != gen.CommentLimit {
+		t.Errorf("the 51st comment = %d %s, want 409 comment_limit", res.Status, res.Body)
 	}
 	// The cap is per guest and wish.
 	if res := g.post(f.commentsPath(f.triple), map[string]any{"body": "c"}); res.Status != http.StatusCreated {
@@ -534,8 +534,8 @@ func TestCommentCapPerWish(t *testing.T) {
 
 	second := f.env.client()
 	res := second.post(f.commentsPath(f.single), map[string]any{"body": "the 201st"})
-	if res.Status != http.StatusConflict || res.code(t) != gen.Conflict {
-		t.Fatalf("201st comment = %d %s, want 409 conflict", res.Status, res.Body)
+	if res.Status != http.StatusConflict || res.code(t) != gen.CommentLimit {
+		t.Fatalf("201st comment = %d %s, want 409 comment_limit", res.Status, res.Body)
 	}
 
 	// Another wish has its own count.

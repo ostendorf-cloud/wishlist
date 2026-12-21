@@ -104,6 +104,24 @@ test('a guest writes a comment, reads the answer of the owner and deletes the co
   await expect(guest.getByText('Does it come in red?')).toHaveCount(0)
 })
 
+test('a guest at the comment cap is told that no more comments are possible', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  const field = guest.getByLabel('Comment', { exact: true })
+  const send = guest.getByRole('button', { name: 'Send comment' })
+  for (let i = 1; i <= 50; i++) {
+    await field.fill(`Comment ${i}`)
+    await send.click()
+    await expect(field).toHaveValue('')
+  }
+  await field.fill('One too many')
+  await send.click()
+  await expect(guest.getByText('You cannot write more comments on this wish.')).toBeVisible()
+  await expect(guest.getByText('Reload the page')).toHaveCount(0)
+})
+
 test('a guest cannot send an empty comment', async ({ browser, page }) => {
   await signUp(page)
   const link = await listWithWish(page)
