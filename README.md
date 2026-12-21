@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/wishlist/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/wishlist/actions/workflows/check.yaml)
 [![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/wishlist?label=scorecard&style=flat-square&labelColor=24292f&color=00656e)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/wishlist)
 
-**[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)**
+**[📚 Documentation](https://docs.my-wishes.de)** · **[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)**
 
 </div>
 
@@ -105,7 +105,7 @@ The server exposes six counters on the metrics port: `wishlist_accounts_created_
 
 ## ☸️ Install with Helm
 
-The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
+The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It can also run the documentation site (`docs.enabled`). It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
 
 ```sh
 kubectl create namespace wishlist
@@ -135,6 +135,10 @@ kubectl --namespace wishlist create secret generic wishlist-object-store \
 ```
 
 The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. Values, network policies, the signature of the chart and `helm test` are in [charts/wishlist/README.md](charts/wishlist/README.md).
+
+## 📚 Documentation
+
+The user documentation is in English and German at [docs.my-wishes.de](https://docs.my-wishes.de). Its pages are the folder `docs`, and its API reference is built from `api/openapi.yaml`. The image `wishlist-docs` is [static-server](https://github.com/ostendorf-cloud/static-server) with the built site. It reads `STATIC_SERVER_PUBLIC_URL`, `STATIC_SERVER_VAR_API_URL`, `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL`, as the app image does. The chart turns it on with `docs.enabled` and `docs.host`, see [charts/wishlist/README.md](charts/wishlist/README.md). `task dev:docs` runs it with reload on `http://localhost:3100`.
 
 ## 🔒 Security
 

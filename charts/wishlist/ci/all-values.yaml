@@ -123,6 +123,41 @@ app:
   pdb:
     enabled: true
     maxUnavailable: 1
+docs:
+  enabled: true
+  host: "docs.example.com"
+  path: ""
+  apiUrl: "https://wishlist.example.com"
+  image:
+    digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  replicaCount: 2
+  behindTlsProxy: true
+  logLevel: "debug"
+  ingress:
+    annotations:
+      example.com/annotation: "value"
+    tls:
+      - secretName: docs-tls
+        hosts: ["docs.example.com"]
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  serviceAccount:
+    annotations:
+      example.com/role: "docs"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+  podAnnotations:
+    example.com/note: "docs"
+  podLabels:
+    example: "docs"
+  pdb:
+    enabled: true
+    maxUnavailable: 1
 migrate:
   resources:
     requests:

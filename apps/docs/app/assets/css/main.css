@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The brand of wishlist, the same tokens as the web app (apps/app/app/assets/css/app.css): a violet
+ * gray and a magenta accent. They override the tokens of the duxt layer. Keep the two files in step.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: #d2cedc;
+  --foreground: #2a2434;
+  --card: #ffffff;
+  --card-foreground: #2a2434;
+  --popover: #ffffff;
+  --popover-foreground: #2a2434;
+
+  --primary: #a02b82;
+  --primary-foreground: #ffffff;
+  --secondary: #c9c5d4;
+  --secondary-foreground: #2a2434;
+  --muted: #c9c5d4;
+  --muted-foreground: #483f57;
+  --accent: #dfdce8;
+  --accent-foreground: #2a2434;
+  --destructive: #af0f52;
+  --destructive-foreground: #ffffff;
+
+  --border: #a19caf;
+  --input: #736c83;
+  --ring: #8a1a6f;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #2a2434;
+  --sidebar-primary: #a02b82;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dfdce8;
+  --sidebar-accent-foreground: #2a2434;
+  --sidebar-border: #a19caf;
+  --sidebar-ring: #8a1a6f;
+}
+
+.dark {
+  --background: #07040c;
+  --foreground: #d8d3e3;
+  --card: #15121c;
+  --card-foreground: #d8d3e3;
+  --popover: #1a1621;
+  --popover-foreground: #d8d3e3;
+
+  --primary: #d55cb0;
+  --primary-foreground: #2f0924;
+  --secondary: #1a1621;
+  --secondary-foreground: #d8d3e3;
+  --muted: #1a1621;
+  --muted-foreground: #a8a1b8;
+  --accent: #26212f;
+  --accent-foreground: #d8d3e3;
+  --destructive: #e8668f;
+  --destructive-foreground: #350516;
+
+  --border: #342f3f;
+  --input: #696379;
+  --ring: #ed71c7;
+
+  --sidebar: #15121c;
+  --sidebar-foreground: #d8d3e3;
+  --sidebar-primary: #d55cb0;
+  --sidebar-primary-foreground: #2f0924;
+  --sidebar-accent: #26212f;
+  --sidebar-accent-foreground: #d8d3e3;
+  --sidebar-border: #342f3f;
+  --sidebar-ring: #ed71c7;
+}

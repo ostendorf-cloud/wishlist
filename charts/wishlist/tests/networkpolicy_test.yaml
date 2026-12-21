@@ -3,6 +3,7 @@ suite: network policies
 templates:
   - templates/networkpolicy-api.yaml
   - templates/networkpolicy-app.yaml
+  - templates/networkpolicy-docs.yaml
   - templates/networkpolicy-migrate.yaml
 values:
   - ../ci/minimal-values.yaml
@@ -21,10 +22,17 @@ tests:
       - hasDocuments: { count: 1 }
         template: templates/networkpolicy-migrate.yaml
 
+  - it: creates the policy of the docs only with the docs on
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-docs.yaml
+
   - it: creates none when switched off
     set:
       networkPolicyEnabled: false
     asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-docs.yaml
       - hasDocuments: { count: 0 }
         template: templates/networkpolicy-api.yaml
       - hasDocuments: { count: 0 }

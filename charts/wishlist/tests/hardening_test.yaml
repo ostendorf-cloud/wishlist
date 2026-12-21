@@ -3,6 +3,7 @@ suite: container hardening switch
 templates:
   - templates/deployment-api.yaml
   - templates/deployment-app.yaml
+  - templates/deployment-docs.yaml
   - templates/job-migrate.yaml
   - templates/tests/test-health.yaml
 values:
@@ -92,6 +93,27 @@ tests:
       app.hardeningEnabled: false
       app.podSecurityContext: { runAsUser: 1000 }
       app.securityContext: { readOnlyRootFilesystem: false }
+    asserts:
+      - equal: { path: spec.template.spec.securityContext, value: { runAsUser: 1000 } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { readOnlyRootFilesystem: false } }
+
+  - it: hardens the docs pod and container by default
+    template: templates/deployment-docs.yaml
+    set:
+      docs.enabled: true
+    asserts:
+      - equal: { path: spec.template.spec.securityContext.seccompProfile.type, value: RuntimeDefault }
+      - equal: { path: spec.template.spec.securityContext.runAsUser, value: 65532 }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.capabilities.drop', value: ["ALL"] }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+
+  - it: passes the security context values of the docs through with the hardening off
+    template: templates/deployment-docs.yaml
+    set:
+      docs.enabled: true
+      docs.hardeningEnabled: false
+      docs.podSecurityContext: { runAsUser: 1000 }
+      docs.securityContext: { readOnlyRootFilesystem: false }
     asserts:
       - equal: { path: spec.template.spec.securityContext, value: { runAsUser: 1000 } }
       - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { readOnlyRootFilesystem: false } }

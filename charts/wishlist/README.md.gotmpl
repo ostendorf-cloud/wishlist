@@ -10,8 +10,9 @@
 
 - The API (`wishlist-api`) with its Service, a Service for its metrics port and a ServiceAccount.
 - The web app (`wishlist-app`, served by static-server) with the same three resources.
+- On request (`docs.enabled`): the documentation site (`wishlist-docs`, served by static-server) with the same three resources. It is off by default.
 - A migration Job that runs `migrate` before every install and upgrade, as a Helm hook.
-- NetworkPolicies for the API, the app and the migration, on by default.
+- NetworkPolicies for the API, the app, the docs and the migration, on by default.
 - On request: an Ingress or a Gateway API HTTPRoute, PodDisruptionBudgets and ServiceMonitors.
 
 The chart does not install PostgreSQL, a Gateway or an ingress controller.
@@ -63,13 +64,31 @@ Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy s
 
 The pictures of wishes live in an S3 compatible object store. The chart does not install one and does not create its Secret. Set `objectStore.endpoint`, `objectStore.bucket` and `objectStore.existingSecret` (keys `access-key` and `secret-key` by default) to turn them on. The bucket must exist. Without `objectStore.endpoint` pictures are off and every picture request answers `503`. The migration does not use the store.
 
+## Documentation site
+
+With `docs.enabled` the chart runs the image `wishlist-docs`, the user documentation in English and German with the API reference. The docs live on a host of their own, `docs.host`, for example `docs.example.com`. The cookies of the app do not reach it and it sets none. An empty `docs.host` creates no Ingress and no HTTPRoute, and the pod gets no public address.
+
+- `ingress.enabled`, `ingress.className`, `httpRoute.enabled` and `httpRoute.parentRefs` apply to the docs too. The annotations and the TLS blocks of the docs Ingress are `docs.ingress.annotations` and `docs.ingress.tls`.
+- `docs.path` serves the site below a path, for example `/docs`. No route rewrites it.
+- `legal.imprintUrl` and `legal.privacyUrl` are the footer links of the docs too.
+- `docs.apiUrl` is the origin the "try it" page of the API reference may call. It is empty by default, so the content security policy of the docs allows no API origin. The CORS rules of the API allow only the origin of the app, so a call from the docs host fails in the browser even with the value set.
+
+```sh
+helm upgrade --install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+  --namespace wishlist \
+  --version <version> \
+  --reuse-values \
+  --set docs.enabled=true \
+  --set docs.host=docs.example.com
+```
+
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
+With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
 
 ## Test
 
-`helm test <release>` starts a pod that requests the app `/healthz` and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
+`helm test <release>` starts a pod that requests the app `/healthz`, the docs `/healthz` when they are on, and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
 
 {{ template "chart.sourcesSection" . }}
 

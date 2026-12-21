@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The publish steps of a release: the api image, the app image and the Helm chart.
+"""The publish steps of a release: the api, app and docs images and the Helm chart.
 
 The release workflow calls these steps through the tasks `release:verify`, `release:image`,
 `release:chart` and `release:publish`. Without `--publish` a step builds what it can without
@@ -15,7 +15,7 @@ registry is only signed if it has no signature.
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
-    python scripts/release.py [--publish] image api|app
+    python scripts/release.py [--publish] image api|app|docs
     python scripts/release.py [--publish] chart
     python scripts/release.py publish
 """
@@ -41,7 +41,7 @@ CHART_NAME = "wishlist"
 CHART_FILE = ROOT / "charts" / CHART_NAME / "Chart.yaml"
 REGISTRY = "ghcr.io"
 IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
-IMAGES = ("api", "app")
+IMAGES = ("api", "app", "docs")
 
 WORKFLOW = "release"
 # The scanner of the build writes one SBOM attestation per platform into the image index. The

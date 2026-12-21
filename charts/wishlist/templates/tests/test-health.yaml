@@ -2,7 +2,8 @@
 {{- /*
 The test requests the app and the API through their Services with curl. The API checks the host of a request, so
 the request to it carries the host of the chart. Without a session the API answers `/api/me` with 401, which shows
-that the request got through the Service to the API and its routing. The app answers `/healthz` with 200.
+that the request got through the Service to the API and its routing. The app answers `/healthz` with 200, and so
+does the docs site when it is on.
 */}}
 {{- $ctx := dict "root" . "component" "test" }}
 apiVersion: v1
@@ -40,6 +41,21 @@ spec:
           curl --silent --show-error --fail --max-time 10 --output /dev/null \
             --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
             {{ printf "http://%s:3000/healthz" (include "wishlist.componentName" (dict "root" . "component" "app")) | quote }}
+    {{- if .Values.docs.enabled }}
+    - name: docs
+      image: {{ include "wishlist.testImage" .Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "wishlist.securityContext" .Values.docs }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          curl --silent --show-error --fail --max-time 10 --output /dev/null \
+            --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            {{ printf "http://%s:3000/healthz" (include "wishlist.componentName" (dict "root" . "component" "docs")) | quote }}
+    {{- end }}
     - name: api
       image: {{ include "wishlist.testImage" .Values.testImage | quote }}
       imagePullPolicy: IfNotPresent

@@ -2,7 +2,7 @@
 #
 # The local environment. The credentials below are for local use only, and so are the keys in
 # build/seaweedfs/s3.json that the object store reads.
-# Ports are bound to 127.0.0.1: PostgreSQL 5432, object store 8333, API 8080, metrics 9090, app 3000.
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, object store 8333, API 8080, metrics 9090, app 3000, docs 3100.
 # Open the app at http://localhost:3000. Use localhost for the app and the API, so the browser treats
 # both as one site. The cookie settings below are for plain http on localhost only: the server refuses
 # them for any other address.
@@ -145,6 +145,31 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  docs:
+    profiles: [app]
+    image: wishlist-docs:local
+    build:
+      context: .
+      dockerfile: build/docs/Containerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        REVISION: ${REVISION:-unknown}
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3000"
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
+      # The links to the imprint and the privacy policy, hosted elsewhere. Empty means no link.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres-data:

@@ -74,6 +74,23 @@ and both follow the host, so the chart needs it always.
 {{- trimSuffix "/" (default "/api" .Values.apiPath) -}}
 {{- end }}
 
+{{/* The path of the docs on their host, without a trailing slash. Empty means the root. */}}
+{{- define "wishlist.docsPath" -}}
+{{- trimSuffix "/" (default "" .Values.docs.path) -}}
+{{- end }}
+
+{{/* The path of the routing rules of the docs: the path of the docs, or `/` at the root. */}}
+{{- define "wishlist.docsRulePath" -}}
+{{- default "/" (include "wishlist.docsPath" .) -}}
+{{- end }}
+
+{{/* The public address of the docs for static-server, with the path. Empty without a host. */}}
+{{- define "wishlist.docsUrl" -}}
+{{- with .Values.docs.host -}}
+{{- printf "https://%s%s" . (include "wishlist.docsPath" $) -}}
+{{- end -}}
+{{- end }}
+
 {{/* The name of the ServiceAccount. Argument: dict "root" . "component" "api" "values" .Values.api */}}
 {{- define "wishlist.serviceAccountName" -}}
 {{- if .values.serviceAccount.create -}}

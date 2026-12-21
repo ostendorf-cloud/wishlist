@@ -1,0 +1,103 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.docs.enabled }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.docs.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "wishlist.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.docs.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "wishlist.labels" $ctx | nindent 8 }}
+        {{- with .Values.docs.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "wishlist.serviceAccountName" (dict "root" . "component" "docs" "values" .Values.docs) }}
+      automountServiceAccountToken: false
+      {{- with include "wishlist.podSecurityContext" .Values.docs }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: docs
+          image: {{ include "wishlist.image" (dict "root" . "image" .Values.docs.image) | quote }}
+          imagePullPolicy: {{ .Values.docs.image.pullPolicy }}
+          {{- with include "wishlist.securityContext" .Values.docs }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+          env:
+            {{- include "wishlist.staticListenEnv" . | nindent 12 }}
+            {{- with include "wishlist.docsUrl" . }}
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- /* The "try it" page of the API reference calls the API from the browser, so its origin is part of the policy. */}}
+            {{- with .Values.docs.apiUrl }}
+            - name: STATIC_SERVER_VAR_API_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with include "wishlist.legalEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.docs.behindTlsProxy | quote }}
+            - name: STATIC_SERVER_LOG_LEVEL
+              value: {{ .Values.docs.logLevel | quote }}
+            {{- with .Values.docs.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.docs.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.docs.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.docs.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.docs.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

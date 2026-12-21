@@ -1,0 +1,15 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if and .Values.docs.enabled (.Values.docs.pdb.enabled) }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.docs.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "wishlist.selectorLabels" $ctx | nindent 6 }}
+{{- end }}

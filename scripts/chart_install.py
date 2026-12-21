@@ -12,12 +12,12 @@ proves that the policy blocks a pod of another namespace, creates the Secret the
 installs the chart with the NetworkPolicy and the Ingress on. The install runs with `--wait`,
 `--wait-for-jobs` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4), so the
 migration Job must pass. The check then runs `helm test`, which calls the app and the API through
-their Services, loads the pages of the app and the health endpoint of the API through the
-Services, and upgrades twice, with a changed log level and with the container hardening switched
-off (`ci/hardening-off.yaml`). Each upgrade runs the migration hook again, and `helm test` runs
-after each. A test that did not run, or did not pass, fails the check. The cluster is deleted at
-the end, also after a failure. A failure prints the pods, the events and the logs of the migration
-Job, the API and the database.
+their Services, loads the pages of the app, the health endpoints of the docs and of the API
+through the Services, and upgrades twice, with a changed log level and with the container hardening
+switched off (`ci/hardening-off.yaml`). Each upgrade runs the migration hook again, and `helm test`
+runs after each. A test that did not run, or did not pass, fails the check. The cluster is deleted
+at the end, also after a failure. A failure prints the pods, the events and the logs of the
+migration Job, the API and the database.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -56,6 +56,7 @@ K3S_IMAGE = (
 BUILT_IMAGES = (
     "wishlist-api:local",
     "wishlist-app:local",
+    "wishlist-docs:local",
 )
 POSTGRES_IMAGE = "wishlist-ci-postgres:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, POSTGRES_IMAGE))
@@ -93,6 +94,7 @@ class Step:
 ADDRESSES = (
     ("app", "http", "/", "<html"),
     ("app", "http", "/config.json", "https://legal.example.test/imprint"),
+    ("docs", "http", "/healthz", '"ok"'),
     ("api-metrics", "metrics", "/healthz", '"status":"ok"'),
 )
 
@@ -135,6 +137,11 @@ def install_arguments() -> list[str]:
         "app.image.repository": "localhost/wishlist-app",
         "app.image.tag": "local",
         "app.image.pullPolicy": "Never",
+        "docs.enabled": "true",
+        "docs.host": "docs.example.test",
+        "docs.image.repository": "localhost/wishlist-docs",
+        "docs.image.tag": "local",
+        "docs.image.pullPolicy": "Never",
         "networkPolicyEnabled": "true",
         "ingress.enabled": "true",
         "legal.imprintUrl": "https://legal.example.test/imprint",
