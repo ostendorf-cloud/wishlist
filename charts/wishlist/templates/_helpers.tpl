@@ -186,6 +186,45 @@ The port of objectStore.endpoint: the explicit port, otherwise 443 for https and
 {{- end }}
 
 {{/*
+Says whether sign-in through OpenID Connect is on: "true" when the issuer, the client ID and the Secret are set, else
+empty. A partial setting fails the render, so nobody installs a half-set provider.
+*/}}
+{{- define "wishlist.oidcEnabled" -}}
+{{- $o := .Values.oidc -}}
+{{- if and $o.issuer $o.clientId $o.existingSecret -}}
+true
+{{- else if or $o.issuer $o.clientId $o.existingSecret $o.name -}}
+{{- fail "set oidc.issuer, oidc.clientId and oidc.existingSecret together, or none of the oidc values" -}}
+{{- end -}}
+{{- end }}
+
+{{/* The environment variables of the provider. Argument: the root context. Empty when OpenID Connect is off. */}}
+{{- define "wishlist.oidcEnv" -}}
+{{- if include "wishlist.oidcEnabled" . }}
+- name: WISHLIST_OIDC_ISSUER
+  value: {{ .Values.oidc.issuer | quote }}
+- name: WISHLIST_OIDC_CLIENT_ID
+  value: {{ .Values.oidc.clientId | quote }}
+- name: WISHLIST_OIDC_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.oidc.existingSecret }}
+      key: {{ .Values.oidc.secretKey }}
+{{- with .Values.oidc.name }}
+- name: WISHLIST_OIDC_NAME
+  value: {{ . | quote }}
+{{- end }}
+- name: WISHLIST_OIDC_REDIRECT_URL
+  value: {{ include "wishlist.oidcRedirectUrl" . | quote }}
+{{- end }}
+{{- end }}
+
+{{/* The address the provider returns the browser to. The operator registers it at the provider. */}}
+{{- define "wishlist.oidcRedirectUrl" -}}
+{{ printf "https://%s%s/auth/oidc/callback" (include "wishlist.host" .) (include "wishlist.apiPath" .) }}
+{{- end }}
+
+{{/*
 The listen addresses of static-server. The metrics endpoint binds all addresses of the pod, because its Service
 reaches it through the pod address. It has its own Service and the chart never puts it on the HTTP Service.
 */}}

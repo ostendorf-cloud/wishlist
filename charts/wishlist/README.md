@@ -237,6 +237,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyHttpFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
 | networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
+| networkPolicyOidcTo | list | `[]` | Peers the API may reach on port 443 for the provider of `oidc`, in the form of `NetworkPolicy` `to` entries, for example an `ipBlock`. Used only with `oidc` set. The default is every destination, because the address of a provider is rarely stable. |
 | networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed`. |
 | objectStore.accessKeyKey | string | `"access-key"` | Key of the access key in that Secret. |
 | objectStore.bucket | string | `""` | Bucket of the pictures (`WISHLIST_OBJECT_STORE_BUCKET`). Required with an endpoint. It must exist. |
@@ -244,6 +245,11 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.existingSecret | string | `""` | Name of an existing Secret that holds the access key and the secret key of the store (`WISHLIST_OBJECT_STORE_ACCESS_KEY`, `WISHLIST_OBJECT_STORE_SECRET_KEY`). Required with an endpoint. The chart does not create it. |
 | objectStore.region | string | `""` | Region of the store (`WISHLIST_OBJECT_STORE_REGION`). Empty uses the server default `us-east-1`. |
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
+| oidc.clientId | string | `""` | Client ID the provider gave to the API (`WISHLIST_OIDC_CLIENT_ID`). |
+| oidc.existingSecret | string | `""` | Name of an existing Secret that holds the client secret (`WISHLIST_OIDC_CLIENT_SECRET`). The chart does not create it. |
+| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider as well as with email and password. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
+| oidc.name | string | `""` | Name on the sign-in button (`WISHLIST_OIDC_NAME`). Empty uses the host of the issuer. |
+| oidc.secretKey | string | `"client-secret"` | Key in that Secret. |
 | service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
