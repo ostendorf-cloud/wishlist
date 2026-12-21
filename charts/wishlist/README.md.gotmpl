@@ -57,7 +57,7 @@ The API serves its routes below `/api` itself, so no route rewrites the path. Th
 
 The Ingress and the HTTPRoute both put the API path before `/`. If you route the host yourself, do the same, and end TLS in front of the Services.
 
-Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limit of the sign-in counts per client address.
+Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limits of the sign-in and of the guest writes count per client address.
 
 ## Network policies
 

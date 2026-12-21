@@ -48,7 +48,7 @@ api:
     digest: ""
     # -- Pull policy of the API image.
     pullPolicy: "IfNotPresent"
-  # -- Number of API pods. The server keeps its state in PostgreSQL, but the rate limit of the sign-in counts per pod.
+  # -- Number of API pods. The server keeps its state in PostgreSQL, but the rate limits of the sign-in and of the guest writes count per pod.
   replicaCount: 1
   # -- Log level: `debug`, `info`, `warn` or `error` (`WISHLIST_LOG_LEVEL`).
   logLevel: "info"
@@ -62,7 +62,7 @@ api:
   guestWrites: ""
   # -- Window of `guestWrites` (`WISHLIST_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server.
   guestWindow: ""
-  # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limit of the sign-in keys on the client address, so set it when a proxy sits in front. Empty uses the address of the connection.
+  # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`WISHLIST_CLIENT_IP_HEADER`). The rate limits of the sign-in and of the guest writes key on the client address, so set it when a proxy sits in front. Empty uses the address of the connection.
   clientIpHeader: ""
   # -- How long a start waits for the database (`WISHLIST_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server.
   databaseWait: ""
