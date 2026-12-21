@@ -186,8 +186,8 @@ paths:
         - name: locale
           in: query
           required: false
-          description: The language the browser returns to. Any other value means `en`.
-          schema: { type: string, enum: [de, en] }
+          description: The language the browser returns to. Any other value means `en-US`.
+          schema: { type: string, enum: [de-DE, en-US] }
       responses:
         "303":
           description: Redirect to the authorization URL of the provider.

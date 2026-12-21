@@ -1239,8 +1239,8 @@ export interface operations {
     startOidcLogin: {
         parameters: {
             query?: {
-                /** @description The language the browser returns to. Any other value means `en`. */
-                locale?: "de" | "en";
+                /** @description The language the browser returns to. Any other value means `en-US`. */
+                locale?: "de-DE" | "en-US";
             };
             header?: never;
             path?: never;

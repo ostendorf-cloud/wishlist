@@ -29,7 +29,7 @@ import (
 
 const (
 	providerTimeout = 10 * time.Second
-	defaultLocale   = "en"
+	defaultLocale   = "en-US"
 )
 
 // OIDCOptions is the one OpenID Connect provider of an installation.
@@ -110,7 +110,7 @@ func decodeLoginState(value string) (loginState, error) {
 
 // locale takes the language from the allowlist and falls back to English.
 func locale(v string) string {
-	if v == "de" || v == "en" {
+	if v == "de-DE" || v == "en-US" {
 		return v
 	}
 	return defaultLocale

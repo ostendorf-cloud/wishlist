@@ -198,7 +198,7 @@ func requireSignedIn(t *testing.T, c *client) gen.Owner {
 	return o
 }
 
-const failure = origin + "/en/login?error=oidc"
+const failure = origin + "/en-US/login?error=oidc"
 
 func TestOIDCOff(t *testing.T) {
 	t.Parallel()
@@ -238,7 +238,7 @@ func TestOIDCCreatesAnOwner(t *testing.T) {
 	c := e.client()
 
 	res := signIn{sub: "sub-1", email: "Ada@Example.com", verified: true}.run(t, p, c)
-	requireLanding(t, res, origin+"/en/")
+	requireLanding(t, res, origin+"/en-US/")
 	if ck, ok := c.cookies["wishlist_session"]; !ok || !ck.HttpOnly {
 		t.Fatal("the callback set no session cookie")
 	}
@@ -272,12 +272,12 @@ func TestOIDCSameSubjectIsTheSameOwner(t *testing.T) {
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
 	first := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, first), origin+"/en/")
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, first), origin+"/en-US/")
 	want := requireSignedIn(t, first)
 
 	// The address changed at the provider, and is not even verified: the subject decides.
 	second := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@new.example.com"}.run(t, p, second), origin+"/en/")
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@new.example.com"}.run(t, p, second), origin+"/en-US/")
 	if got := requireSignedIn(t, second); got.Id != want.Id || got.Email != want.Email {
 		t.Errorf("owner = %+v, want %+v", got, want)
 	}
@@ -293,7 +293,7 @@ func TestOIDCLinksAPasswordOwner(t *testing.T) {
 	owner := e.client().signup("ada@example.com")
 
 	c := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ADA@example.com", verified: true}.run(t, p, c), origin+"/en/")
+	requireLanding(t, signIn{sub: "sub-1", email: "ADA@example.com", verified: true}.run(t, p, c), origin+"/en-US/")
 	if got := requireSignedIn(t, c); got.Id != owner.Id {
 		t.Errorf("owner = %v, want the existing %v", got.Id, owner.Id)
 	}
@@ -354,7 +354,7 @@ func TestOIDCVerifiedAsText(t *testing.T) {
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
 	c := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: "true"}.run(t, p, c), origin+"/en/")
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: "true"}.run(t, p, c), origin+"/en-US/")
 }
 
 func TestOIDCRefusals(t *testing.T) {
@@ -412,7 +412,7 @@ func TestOIDCLoginCookieIsOneUse(t *testing.T) {
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true, before: func(c *client) {
 		cp := *c.cookies["wishlist_oidc"]
 		saved = &cp
-	}}.run(t, p, c), origin+"/en/")
+	}}.run(t, p, c), origin+"/en-US/")
 	// A replay of the callback with the old cookie finds no code at the provider.
 	c.cookies["wishlist_oidc"] = saved
 	res := c.get("/auth/oidc/callback?code=code-sub-1&state=x")
@@ -426,10 +426,10 @@ func TestOIDCLocale(t *testing.T) {
 	tests := []struct {
 		locale, ok, fail string
 	}{
-		{"de", origin + "/de/", origin + "/de/login?error=oidc"},
-		{"en", origin + "/en/", failure},
-		{"fr", origin + "/en/", failure},
-		{"", origin + "/en/", failure},
+		{"de-DE", origin + "/de-DE/", origin + "/de-DE/login?error=oidc"},
+		{"en-US", origin + "/en-US/", failure},
+		{"fr", origin + "/en-US/", failure},
+		{"", origin + "/en-US/", failure},
 	}
 	for i, tt := range tests {
 		sub := "sub-" + string(rune('a'+i))
@@ -446,7 +446,7 @@ func TestOIDCLoginCookieAttributes(t *testing.T) {
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
 	c := e.client()
-	if res := c.get("/auth/oidc/login?locale=de"); res.Status != http.StatusSeeOther {
+	if res := c.get("/auth/oidc/login?locale=de-DE"); res.Status != http.StatusSeeOther {
 		t.Fatalf("login = %d", res.Status)
 	}
 	ck := c.cookies["wishlist_oidc"]
@@ -461,15 +461,15 @@ func TestOIDCProviderDown(t *testing.T) {
 	opt := withOIDC(p)
 	p.server.Close()
 	e := newEnv(t, opt)
-	res := e.client().get("/auth/oidc/login?locale=de")
-	requireLanding(t, res, origin+"/de/login?error=oidc")
+	res := e.client().get("/auth/oidc/login?locale=de-DE")
+	requireLanding(t, res, origin+"/de-DE/login?error=oidc")
 }
 
 func TestSignupWithTheEmailOfAnOIDCOwner(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, e.client()), origin+"/en/")
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, e.client()), origin+"/en-US/")
 	res := e.client().post("/auth/signup", map[string]string{"email": "ada@example.com", "password": password})
 	if res.Status != http.StatusConflict || res.code(t) != gen.EmailTaken {
 		t.Errorf("signup = %d %s, want 409 email_taken", res.Status, res.Body)
