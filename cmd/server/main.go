@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,7 +27,7 @@ var (
 	revision = "unknown"
 )
 
-// cleanupInterval is how often expired sessions are deleted.
+// cleanupInterval is how often expired sessions and unused pictures are deleted.
 const cleanupInterval = 10 * time.Minute
 
 const usage = "usage: server <serve|migrate|healthcheck|version|--version>"
@@ -128,16 +129,14 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return err
 	}
 
-	// The clean-up of expired sessions runs until the shutdown begins.
+	// The clean-up of expired sessions and of unused pictures runs until the shutdown begins.
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
-	cleanupDone := make(chan struct{})
-	go func() {
-		defer close(cleanupDone)
-		server.Auth.RunCleanup(cleanupCtx, cleanupInterval)
-	}()
+	var cleanups sync.WaitGroup
+	cleanups.Go(func() { server.Auth.RunCleanup(cleanupCtx, cleanupInterval) })
+	cleanups.Go(func() { server.Owner.RunImageCleanup(cleanupCtx, cleanupInterval) })
 	defer func() {
 		stopCleanup()
-		<-cleanupDone
+		cleanups.Wait()
 	}()
 
 	err = httpserver.Run(ctx, logger, httpserver.ShutdownTimeout, cfg.ShutdownDrainDelay, lifecycle, api, ops)

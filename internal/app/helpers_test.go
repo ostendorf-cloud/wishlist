@@ -66,6 +66,7 @@ type env struct {
 	// dbURL is the database of the API, for a test that looks at rows no operation shows.
 	dbURL string
 	pool  *pgxpool.Pool
+	app   *app.App
 }
 
 type option func(*config.Config)
@@ -125,7 +126,7 @@ func newEnvWith(t *testing.T, previewer owner.Previewer, opts ...option) *env {
 	}
 	srv := httptest.NewServer(a.Handler)
 	t.Cleanup(srv.Close)
-	return &env{t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url}
+	return &env{t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
 }
 
 // client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.

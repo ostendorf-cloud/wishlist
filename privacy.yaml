@@ -35,7 +35,7 @@ forms:
   - fields: [product_url]
     purpose: The owner fills a wish from a product link. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. The link itself is stored only when the owner saves it as the link of the wish.
     recipient: The operator and the shop of the link
-    retention: A picture stays while a wish uses it. The next preview of the owner removes a picture that no wish uses after 24 hours.
+    retention: A picture stays while a wish uses it. A picture that no wish uses is removed after 24 hours. An owner keeps at most 20 such pictures: a new one replaces the oldest.
   - fields: [name, amount]
     purpose: A guest pledges money towards a wish, changes the pledge or takes it back. The other guests see the pledge. The name is optional and at most 60 characters.
     recipient: The guests of the list
