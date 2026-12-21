@@ -77,3 +77,12 @@ tests:
       - notExists: { path: spec.ingress }
       - equal: { path: 'spec.egress[1].ports[0].port', value: 5432 }
       - equal: { path: 'metadata.annotations["helm.sh/hook-weight"]', value: "-10" }
+
+  - it: gets no object store variable
+    template: templates/job-migrate.yaml
+    set:
+      objectStore.endpoint: "http://seaweedfs:8333"
+      objectStore.bucket: pictures
+      objectStore.existingSecret: wk-store
+    asserts:
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: WISHLIST_OBJECT_STORE_ }

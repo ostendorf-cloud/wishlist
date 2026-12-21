@@ -102,6 +102,42 @@ and both follow the host, so the chart needs it always.
 {{- end }}
 
 {{/*
+The object store of the wish pictures. Without an endpoint there is no variable and the pictures are off. The keys
+come from the Secret by name.
+*/}}
+{{- define "wishlist.objectStoreEnv" -}}
+{{- with .Values.objectStore.endpoint }}
+- name: WISHLIST_OBJECT_STORE_ENDPOINT
+  value: {{ . | quote }}
+{{- with $.Values.objectStore.region }}
+- name: WISHLIST_OBJECT_STORE_REGION
+  value: {{ . | quote }}
+{{- end }}
+- name: WISHLIST_OBJECT_STORE_BUCKET
+  value: {{ required "set objectStore.bucket when objectStore.endpoint is set" $.Values.objectStore.bucket | quote }}
+- name: WISHLIST_OBJECT_STORE_ACCESS_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set objectStore.existingSecret when objectStore.endpoint is set" $.Values.objectStore.existingSecret }}
+      key: {{ $.Values.objectStore.accessKeyKey }}
+- name: WISHLIST_OBJECT_STORE_SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set objectStore.existingSecret when objectStore.endpoint is set" $.Values.objectStore.existingSecret }}
+      key: {{ $.Values.objectStore.secretKeyKey }}
+{{- end }}
+{{- end }}
+
+{{/*
+The port of objectStore.endpoint: the explicit port, otherwise 443 for https and 80 for http.
+*/}}
+{{- define "wishlist.objectStorePort" -}}
+{{- $url := urlParse .Values.objectStore.endpoint -}}
+{{- $port := regexFind ":[0-9]+$" $url.host | trimPrefix ":" -}}
+{{- if $port }}{{ $port }}{{ else if eq $url.scheme "https" }}443{{ else }}80{{ end }}
+{{- end }}
+
+{{/*
 The listen addresses of static-server. The metrics endpoint binds all addresses of the pod, because its Service
 reaches it through the pod address. It has its own Service and the chart never puts it on the HTTP Service.
 */}}

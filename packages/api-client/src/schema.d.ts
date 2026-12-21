@@ -391,9 +391,9 @@ export interface paths {
          *     without a picture, or with a picture that fails a check, gives `image_id: null`. A price
          *     that cannot be read gives `price_cents: null` and `currency: null`.
          *
-         *     A picture that no wish uses is removed with the next preview of the owner, at the latest
-         *     24 hours after it was stored. Previews are limited per owner: past the limit the answer is
-         *     `rate_limited`.
+         *     A picture that no wish uses is removed 24 hours after it was stored. An owner keeps at most
+         *     20 such pictures: a new preview removes the oldest. Previews are limited per owner: past
+         *     the limit the answer is `rate_limited`.
          */
         post: operations["previewWish"];
         delete?: never;

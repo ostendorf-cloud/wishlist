@@ -82,6 +82,33 @@
         "existingSecret"
       ]
     },
+    "objectStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(https?://[^/?#@\\s]+.*)?$"
+        },
+        "region": {
+          "type": "string"
+        },
+        "bucket": {
+          "type": "string"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "accessKeyKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secretKeyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "database": {
       "type": "object",
       "additionalProperties": false,
@@ -421,6 +448,9 @@
     "networkPolicyDatabaseTo": {
       "type": "array"
     },
+    "networkPolicyObjectStoreTo": {
+      "type": "array"
+    },
     "networkPolicyPreviewTo": {
       "type": "array"
     },
@@ -498,6 +528,46 @@
         "required": [
           "host"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "objectStore": {
+            "properties": {
+              "endpoint": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "endpoint"
+            ]
+          }
+        },
+        "required": [
+          "objectStore"
+        ]
+      },
+      "then": {
+        "properties": {
+          "objectStore": {
+            "properties": {
+              "bucket": {
+                "type": "string",
+                "minLength": 1
+              },
+              "existingSecret": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "bucket",
+              "existingSecret"
+            ]
+          }
+        }
       }
     }
   ]

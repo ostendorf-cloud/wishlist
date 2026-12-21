@@ -22,3 +22,21 @@ DELETE FROM wish_images i
 WHERE i.owner_id = @owner_id
   AND i.created_at < @cutoff
   AND NOT EXISTS (SELECT 1 FROM wishes w WHERE w.image_id = i.id);
+
+-- name: DeleteAllStaleImages :execrows
+-- Removes the pictures of every owner that no wish uses and that are older than the cutoff. It
+-- serves the timer, so the clean-up does not wait for the next preview of an owner.
+DELETE FROM wish_images i
+WHERE i.created_at < @cutoff
+  AND NOT EXISTS (SELECT 1 FROM wishes w WHERE w.image_id = i.id);
+
+-- name: DeleteExcessImages :execrows
+-- Removes the pictures of the owner that no wish uses beyond the newest keep.
+DELETE FROM wish_images
+WHERE id IN (
+    SELECT i.id FROM wish_images i
+    WHERE i.owner_id = @owner_id
+      AND NOT EXISTS (SELECT 1 FROM wishes w WHERE w.image_id = i.id)
+    ORDER BY i.created_at DESC, i.id DESC
+    OFFSET @keep::bigint
+);

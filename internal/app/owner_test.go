@@ -514,6 +514,92 @@ func TestStaleImagesAreDeletedOnThePreviewAfter(t *testing.T) {
 	}
 }
 
+func TestUnusedImagesAreCappedPerOwner(t *testing.T) {
+	const keptImages = 20 // maxUnusedImages of the owner package
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f, func(c *config.Config) { c.SessionTTL = 72 * time.Hour })
+	other := e.client()
+	other.signup("grace@example.com")
+	otherUnused := previewImage(t, other)
+
+	c := e.client()
+	c.signup("ada@example.com")
+	list := c.createList("Birthday")
+	used := previewImage(t, c)
+	c.createWish(list, map[string]any{"title": "Headphones", "image_id": used})
+
+	// 21 unused pictures, the first of them is the oldest. The clock moves on after each preview,
+	// and past the rate limit window after each 20 previews of the owner.
+	var unused []uuid.UUID
+	made := 1
+	for range keptImages + 1 {
+		e.clock.Advance(time.Second)
+		if made%20 == 0 {
+			e.clock.Advance(10 * time.Minute)
+		}
+		unused = append(unused, previewImage(t, c))
+		made++
+	}
+
+	if res := c.get("/images/" + unused[0].String()); res.Status != http.StatusNotFound {
+		t.Errorf("the oldest unused picture = %d, want 404", res.Status)
+	}
+	for i, id := range unused[1:] {
+		if res := c.get("/images/" + id.String()); res.Status != http.StatusOK {
+			t.Errorf("the unused picture %d of the newest %d = %d, want 200", i, keptImages, res.Status)
+		}
+	}
+	if res := c.get("/images/" + used.String()); res.Status != http.StatusOK {
+		t.Errorf("the used picture = %d, want 200", res.Status)
+	}
+	if res := other.get("/images/" + otherUnused.String()); res.Status != http.StatusOK {
+		t.Errorf("the unused picture of another owner = %d, want 200", res.Status)
+	}
+}
+
+func TestStaleImagesOfAnIdleOwnerAreCleanedUp(t *testing.T) {
+	t.Parallel()
+	f := &fakePreviewer{result: shopResult()}
+	e := newEnvWith(t, f, func(c *config.Config) { c.SessionTTL = 72 * time.Hour })
+	a := e.client()
+	a.signup("ada@example.com")
+	list := a.createList("Birthday")
+	b := e.client()
+	b.signup("grace@example.com")
+
+	aUnused := previewImage(t, a)
+	aUsed := previewImage(t, a)
+	a.createWish(list, map[string]any{"title": "Headphones", "image_id": aUsed})
+	bUnused := previewImage(t, b)
+
+	// A third owner previews after the 25 hours. Neither a nor b previews again, so only the
+	// clean-up can remove their pictures.
+	e.clock.Advance(25 * time.Hour)
+	c := e.client()
+	c.signup("linus@example.com")
+	fresh := previewImage(t, c)
+	e.clock.Advance(time.Minute)
+	n, err := e.app.Owner.CleanImages(t.Context())
+	if err != nil {
+		t.Fatalf("CleanImages: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("CleanImages removed %d pictures, want 2", n)
+	}
+	for name, got := range map[string]response{"ada unused": a.get("/images/" + aUnused.String()), "grace unused": b.get("/images/" + bUnused.String())} {
+		if got.Status != http.StatusNotFound {
+			t.Errorf("the %s picture = %d, want 404", name, got.Status)
+		}
+	}
+	if res := a.get("/images/" + aUsed.String()); res.Status != http.StatusOK {
+		t.Errorf("the used picture = %d, want 200", res.Status)
+	}
+	if res := c.get("/images/" + fresh.String()); res.Status != http.StatusOK {
+		t.Errorf("the fresh unused picture = %d, want 200", res.Status)
+	}
+}
+
 func TestPreviewOfARefusedRedirectIsAFailedFetch(t *testing.T) {
 	t.Parallel()
 	// A valid link whose page redirects somewhere the client refuses is a failed fetch, not a bad

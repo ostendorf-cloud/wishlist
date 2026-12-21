@@ -57,9 +57,13 @@ The Ingress and the HTTPRoute both put the API path before `/`. If you route the
 
 Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limits of the sign-in and of the guest writes count per client address.
 
+## Pictures
+
+The pictures of wishes live in an S3 compatible object store. The chart does not install one and does not create its Secret. Set `objectStore.endpoint`, `objectStore.bucket` and `objectStore.existingSecret` (keys `access-key` and `secret-key` by default) to turn them on. The bucket must exist. Without `objectStore.endpoint` pictures are off and every picture request answers `503`. The migration does not use the store.
+
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
+With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
 
 ## Test
 
@@ -155,7 +159,14 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app and the migration. The policy of the app limits ingress. The policies of the API and the migration limit ingress and egress. |
 | networkPolicyHttpFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
+| networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
 | networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed`. |
+| objectStore.accessKeyKey | string | `"access-key"` | Key of the access key in that Secret. |
+| objectStore.bucket | string | `""` | Bucket of the pictures (`WISHLIST_OBJECT_STORE_BUCKET`). Required with an endpoint. It must exist. |
+| objectStore.endpoint | string | `""` | Address of the S3 compatible object store of the wish pictures (`WISHLIST_OBJECT_STORE_ENDPOINT`), an `http` or `https` URL such as `http://seaweedfs:8333`. Empty turns pictures off: every picture request answers 503. The chart does not install a store. |
+| objectStore.existingSecret | string | `""` | Name of an existing Secret that holds the access key and the secret key of the store (`WISHLIST_OBJECT_STORE_ACCESS_KEY`, `WISHLIST_OBJECT_STORE_SECRET_KEY`). Required with an endpoint. The chart does not create it. |
+| objectStore.region | string | `""` | Region of the store (`WISHLIST_OBJECT_STORE_REGION`). Empty uses the server default `us-east-1`. |
+| objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API and the app. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
