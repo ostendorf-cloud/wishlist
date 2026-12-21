@@ -135,8 +135,13 @@ func newGateway(t *testing.T) (*gateway, *Client) {
 	}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
+	// A transport of its own: srv.Close closes the idle connections of the default
+	// transport, which would break a request of a test that runs in parallel.
+	tr := &http.Transport{}
+	t.Cleanup(tr.CloseIdleConnections)
 	c, err := New(Config{
-		Endpoint: srv.URL, Region: "ac1", Bucket: "wishes",
+		HTTPClient: &http.Client{Transport: tr, Timeout: 15 * time.Second},
+		Endpoint:   srv.URL, Region: "ac1", Bucket: "wishes",
 		AccessKey: testAccess, SecretKey: testSecret,
 		MaxObjectBytes: 1024, Now: func() time.Time { return g.now },
 	})
