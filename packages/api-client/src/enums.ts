@@ -18,6 +18,7 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   not_found: true,
   validation_failed: true,
   conflict: true,
+  answer_limit: true,
   email_taken: true,
   list_closed: true,
   not_available: true,

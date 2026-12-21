@@ -58,9 +58,9 @@ info:
     and the owner of the list read the thread. Other guests see neither the comments nor the
     answers. The name is typed for the comment and is never taken from a reservation. A guest
     deletes their own comments and cannot edit them. At most 50 comments of one guest on one wish
-    and at most 50 answers to one comment are kept: past that the answer is `conflict`. One wish
-    holds at most 200 comments of all guests, with the same answer. Comments also work on a list
-    that is closed for reservations.
+    are kept, past that the answer is `conflict`. One wish holds at most 200 comments of all
+    guests, with the same answer. At most 50 answers to one comment are kept, past that the answer
+    is `answer_limit`. Comments also work on a list that is closed for reservations.
 
     ## What the owner never sees
 
@@ -590,7 +590,7 @@ paths:
       tags: [owner]
       summary: Answer a comment
       description: Adds an answer that only the author of the comment reads. A comment holds at most
-        50 answers, then the answer is `conflict`.
+        50 answers, then the answer is `answer_limit`.
       security:
         - session: []
           csrf: []
@@ -954,6 +954,7 @@ components:
         - not_found
         - validation_failed
         - conflict
+        - answer_limit
         - email_taken
         - list_closed
         - not_available

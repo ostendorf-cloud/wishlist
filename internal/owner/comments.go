@@ -91,7 +91,7 @@ func (s *Service) AnswerComment(ctx context.Context, req gen.AnswerCommentReques
 		return nil, internal("count answers", err)
 	}
 	if n >= maxAnswers {
-		return nil, problem.ErrConflict
+		return nil, problem.ErrAnswerLimit
 	}
 	row, err := s.q.CreateAnswer(ctx, sqlcgen.CreateAnswerParams{ID: id, CommentID: req.CommentId, OwnerID: owner, Body: body, Now: s.now()})
 	if db.IsNoRows(err) {
