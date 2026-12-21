@@ -13,6 +13,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 
 - `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
 - `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
+- `internal/objectstore` is the S3 client for the wish pictures, `internal/picture` checks an upload from its bytes and decides the answer for a picture request. Neither may reach the database or name a reservation. The picture of a shared wish comes from the wish and its list alone.
 - `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/httpserver` the middleware and the routing.
 - TOTP secrets are encrypted with `WISHLIST_TOTP_KEY` (AES-256-GCM) and recovery codes are stored only as hashes.
 - `charts/wishlist` is the Helm chart of the API and the app. Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
@@ -22,5 +23,5 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 
 ## Commands
 
-- `task dev` runs PostgreSQL, the API with reload and the app with reload. `task up` runs the built images.
+- `task dev` runs PostgreSQL and SeaweedFS (the object store of the pictures), the API with reload and the app with reload. `task up` runs the built images.
 - `task check` runs every check, `task check:<name>` one.

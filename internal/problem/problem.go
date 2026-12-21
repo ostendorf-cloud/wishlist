@@ -29,6 +29,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.PreviewFailed:    http.StatusUnprocessableEntity,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.PicturesOff:      http.StatusServiceUnavailable,
 	gen.TotpRequired:     http.StatusUnauthorized,
 	gen.TotpInvalid:      http.StatusUnauthorized,
 	gen.TotpNotPending:   http.StatusConflict,
@@ -94,6 +95,7 @@ var (
 	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
 	ErrPreviewFailed    = &Error{Code: gen.PreviewFailed, Title: "The page of the link could not be read"}
 	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+	ErrPicturesOff      = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
 	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
 	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
 	ErrTOTPNotPending   = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}

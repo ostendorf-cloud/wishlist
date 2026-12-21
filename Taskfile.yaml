@@ -309,11 +309,11 @@ tasks:
       - "{{.COMPOSE}} --profile app build app"
 
   dev:
-    desc: PostgreSQL and the migrations through Compose, the API on the host with reload, the web app with reload. Open http://localhost:3000
+    desc: PostgreSQL, the object store and the migrations through Compose, the API on the host with reload, the web app with reload. Open http://localhost:3000
     deps: [dev:api, dev:web]
 
   dev:api:
-    desc: PostgreSQL and the migrations through Compose, then the API on the host with reload
+    desc: PostgreSQL, the object store and the migrations through Compose, then the API on the host with reload
     env:
       WISHLIST_DATABASE_URL: postgres://wishlist:wishlist@127.0.0.1:5432/wishlist?sslmode=disable
       WISHLIST_LISTEN_ADDR: 127.0.0.1:8080
@@ -322,11 +322,16 @@ tasks:
       WISHLIST_ALLOWED_HOSTS: localhost,127.0.0.1
       WISHLIST_LOG_LEVEL: debug
       WISHLIST_INSECURE_COOKIES: "true"
+      WISHLIST_OBJECT_STORE_ENDPOINT: http://127.0.0.1:8333
+      WISHLIST_OBJECT_STORE_BUCKET: wishlist
+      WISHLIST_OBJECT_STORE_ACCESS_KEY: wishlist
+      WISHLIST_OBJECT_STORE_SECRET_KEY: wishlist-local-secret
       # A fixed development key for the TOTP secrets, never use it in production.
       WISHLIST_TOTP_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     cmds:
-      - "{{.COMPOSE}} up --detach --build postgres"
+      - "{{.COMPOSE}} up --detach --build postgres seaweedfs"
       - "{{.COMPOSE}} run --rm --build migrate"
+      - "{{.COMPOSE}} run --rm seaweedfs-init"
       - air
 
   dev:web:

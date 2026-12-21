@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/problem"
 	"github.com/ostendorf-cloud/wishlist/internal/reqctx"
 	"github.com/ostendorf-cloud/wishlist/internal/token"
@@ -47,6 +49,10 @@ type Options struct {
 	Limiter *auth.Limiter
 	// ClientIPHeader names the header that holds the client address behind a proxy. See auth.ClientKey.
 	ClientIPHeader string
+	// Pictures is the object store of the wish pictures. Nil turns pictures off.
+	Pictures picture.Store
+	// Logger receives what an operation cannot report to the caller. It discards when nil.
+	Logger *slog.Logger
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -57,6 +63,10 @@ type Service struct {
 	q       *sqlcgen.Queries
 	cookies auth.Cookies
 	metrics *metrics.Domain
+	// pictures is nil while pictures are off.
+	pictures picture.Store
+	logger   *slog.Logger
+	// limiter counts the writes of the guests. Nil means no limit.
 	limiter *auth.Limiter
 	// clientIPHeader is the header of the client address for the limiter.
 	clientIPHeader string
@@ -69,8 +79,13 @@ func New(opts Options) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
 	return &Service{
 		pool: opts.DB, q: sqlcgen.New(opts.DB), cookies: opts.Cookies, metrics: opts.Metrics,
+		pictures: opts.Pictures, logger: logger,
 		limiter: opts.Limiter, clientIPHeader: opts.ClientIPHeader, now: now,
 	}
 }
@@ -130,17 +145,20 @@ type wishRow struct {
 	Priority     int16
 	Quantity     int32
 	ImageID      *uuid.UUID
+	ImageKey     string
 	Taken        int32
 	MineQuantity int32
 	MineState    string
 	MineName     string
 }
 
-func toSharedWish(r wishRow, pledges []gen.SharedPledge) gen.SharedWish {
+// toSharedWish turns a row into the API type. HasPicture comes from the wish alone.
+func (s *Service) toSharedWish(r wishRow, pledges []gen.SharedPledge) gen.SharedWish {
 	w := gen.SharedWish{
 		Id: r.ID, Title: r.Title, Description: r.Description, Url: r.Url, Shop: r.Shop, PriceCents: r.PriceCents,
 		Currency: r.Currency, Priority: int(r.Priority), Quantity: int(r.Quantity), ImageId: r.ImageID,
-		Available: max(int(r.Quantity)-int(r.Taken), 0), Pledges: pledges, Comments: []gen.SharedComment{},
+		Available: max(int(r.Quantity)-int(r.Taken), 0), HasPicture: r.ImageKey != "" && s.pictures != nil,
+		Pledges: pledges, Comments: []gen.SharedComment{},
 	}
 	for _, p := range pledges {
 		w.PledgedCents += p.AmountCents
@@ -184,7 +202,7 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	}
 	wishes := make([]gen.SharedWish, 0, len(rows))
 	for _, r := range rows {
-		w := toSharedWish(wishRow(r), pledgesOrEmpty(pledges[r.ID]))
+		w := s.toSharedWish(wishRow(r), pledgesOrEmpty(pledges[r.ID]))
 		w.Comments = comments.forWish(r.ID)
 		wishes = append(wishes, w)
 	}
@@ -312,7 +330,7 @@ func (s *Service) view(ctx context.Context, shareToken string, wishID uuid.UUID,
 	for _, p := range pledges {
 		shared = append(shared, toSharedPledge(p.GuestName, p.AmountCents, p.Mine))
 	}
-	out := toSharedWish(wishRow(row), shared)
+	out := s.toSharedWish(wishRow(row), shared)
 	if out.Comments, err = s.wishThread(ctx, wishID, guestKey); err != nil {
 		return gen.SharedWish{}, err
 	}

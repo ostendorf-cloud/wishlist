@@ -37,6 +37,7 @@ const (
 	NotPledgeable    ErrorCode = "not_pledgeable"
 	OriginNotAllowed ErrorCode = "origin_not_allowed"
 	PayloadTooLarge  ErrorCode = "payload_too_large"
+	PicturesOff      ErrorCode = "pictures_off"
 	PreviewFailed    ErrorCode = "preview_failed"
 	RateLimited      ErrorCode = "rate_limited"
 	TotpEnabled      ErrorCode = "totp_enabled"
@@ -74,6 +75,8 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case PayloadTooLarge:
 		return true
+	case PicturesOff:
+		return true
 	case PreviewFailed:
 		return true
 	case RateLimited:
@@ -97,11 +100,12 @@ func (e ErrorCode) Valid() bool {
 
 // Defines values for FieldErrorCode.
 const (
-	InvalidFormat FieldErrorCode = "invalid_format"
-	OutOfRange    FieldErrorCode = "out_of_range"
-	Required      FieldErrorCode = "required"
-	TooLong       FieldErrorCode = "too_long"
-	TooShort      FieldErrorCode = "too_short"
+	InvalidFormat   FieldErrorCode = "invalid_format"
+	OutOfRange      FieldErrorCode = "out_of_range"
+	Required        FieldErrorCode = "required"
+	TooLong         FieldErrorCode = "too_long"
+	TooShort        FieldErrorCode = "too_short"
+	UnsupportedType FieldErrorCode = "unsupported_type"
 )
 
 // Valid indicates whether the value is a known member of the FieldErrorCode enum.
@@ -116,6 +120,8 @@ func (e FieldErrorCode) Valid() bool {
 	case TooLong:
 		return true
 	case TooShort:
+		return true
+	case UnsupportedType:
 		return true
 	default:
 		return false
@@ -340,11 +346,14 @@ type SharedWish struct {
 	Available int `json:"available"`
 
 	// Comments The comments of the viewer on this wish with the answers to them, the oldest first. Nobody else's comment is here.
-	Comments    []SharedComment     `json:"comments"`
-	Currency    string              `json:"currency"`
-	Description string              `json:"description"`
-	Id          openapi_types.UUID  `json:"id"`
-	ImageId     *openapi_types.UUID `json:"image_id"`
+	Comments    []SharedComment `json:"comments"`
+	Currency    string          `json:"currency"`
+	Description string          `json:"description"`
+
+	// HasPicture Whether the wish has a picture. It is the same for a taken and a free wish.
+	HasPicture bool                `json:"has_picture"`
+	Id         openapi_types.UUID  `json:"id"`
+	ImageId    *openapi_types.UUID `json:"image_id"`
 
 	// Mine The reservation of the viewer, or `null`.
 	Mine *SharedMine `json:"mine"`
@@ -388,21 +397,24 @@ type TotpSetup struct {
 
 // Wish defines model for Wish.
 type Wish struct {
-	Archived    bool                `json:"archived"`
-	CreatedAt   time.Time           `json:"created_at"`
-	Currency    string              `json:"currency"`
-	Description string              `json:"description"`
-	Id          openapi_types.UUID  `json:"id"`
-	ImageId     *openapi_types.UUID `json:"image_id"`
-	ListId      openapi_types.UUID  `json:"list_id"`
-	Position    int                 `json:"position"`
-	PriceCents  *int64              `json:"price_cents"`
-	Priority    int                 `json:"priority"`
-	Quantity    int                 `json:"quantity"`
-	Shop        string              `json:"shop"`
-	Title       string              `json:"title"`
-	UpdatedAt   time.Time           `json:"updated_at"`
-	Url         string              `json:"url"`
+	Archived    bool      `json:"archived"`
+	CreatedAt   time.Time `json:"created_at"`
+	Currency    string    `json:"currency"`
+	Description string    `json:"description"`
+
+	// HasPicture Whether the wish has an uploaded picture, which the picture operations serve. The object key is never sent. The picture that `previewWish` stored is `image_id`. A wish shows the uploaded picture first.
+	HasPicture bool                `json:"has_picture"`
+	Id         openapi_types.UUID  `json:"id"`
+	ImageId    *openapi_types.UUID `json:"image_id"`
+	ListId     openapi_types.UUID  `json:"list_id"`
+	Position   int                 `json:"position"`
+	PriceCents *int64              `json:"price_cents"`
+	Priority   int                 `json:"priority"`
+	Quantity   int                 `json:"quantity"`
+	Shop       string              `json:"shop"`
+	Title      string              `json:"title"`
+	UpdatedAt  time.Time           `json:"updated_at"`
+	Url        string              `json:"url"`
 }
 
 // WishCreate defines model for WishCreate.
@@ -462,6 +474,9 @@ type WishUpdate struct {
 // CommentId defines model for CommentId.
 type CommentId = openapi_types.UUID
 
+// IfNoneMatch defines model for IfNoneMatch.
+type IfNoneMatch = string
+
 // ImageId defines model for ImageId.
 type ImageId = openapi_types.UUID
 
@@ -473,6 +488,18 @@ type ShareToken = string
 
 // WishId defines model for WishId.
 type WishId = openapi_types.UUID
+
+// GetSharedWishPictureParams defines parameters for GetSharedWishPicture.
+type GetSharedWishPictureParams struct {
+	// IfNoneMatch The `ETag` of a picture the client holds.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetWishPictureParams defines parameters for GetWishPicture.
+type GetWishPictureParams struct {
+	// IfNoneMatch The `ETag` of a picture the client holds.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -584,6 +611,9 @@ type ServerInterface interface {
 	// DeleteMyComment Delete a comment
 	// (DELETE /shared/{token}/wishes/{wish_id}/comments/{comment_id})
 	DeleteMyComment(w http.ResponseWriter, r *http.Request, token ShareToken, wishId WishId, commentId CommentId)
+	// GetSharedWishPicture Get the picture of a shared wish
+	// (GET /shared/{token}/wishes/{wish_id}/picture)
+	GetSharedWishPicture(w http.ResponseWriter, r *http.Request, token ShareToken, wishId WishId, params GetSharedWishPictureParams)
 	// WithdrawPledge Withdraw a pledge
 	// (DELETE /shared/{token}/wishes/{wish_id}/pledge)
 	WithdrawPledge(w http.ResponseWriter, r *http.Request, token ShareToken, wishId WishId)
@@ -608,6 +638,15 @@ type ServerInterface interface {
 	// UpdateWish Change a wish
 	// (PATCH /wishes/{wish_id})
 	UpdateWish(w http.ResponseWriter, r *http.Request, wishId WishId)
+	// DeleteWishPicture Remove the picture of a wish
+	// (DELETE /wishes/{wish_id}/picture)
+	DeleteWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId)
+	// GetWishPicture Get the picture of a wish
+	// (GET /wishes/{wish_id}/picture)
+	GetWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId, params GetWishPictureParams)
+	// SetWishPicture Set the picture of a wish
+	// (PUT /wishes/{wish_id}/picture)
+	SetWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1145,6 +1184,65 @@ func (siw *ServerInterfaceWrapper) DeleteMyComment(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSharedWishPicture operation middleware
+func (siw *ServerInterfaceWrapper) GetSharedWishPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token ShareToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "wish_id" -------------
+	var wishId WishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "wish_id", r.PathValue("wish_id"), &wishId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wish_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSharedWishPictureParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSharedWishPicture(w, r, token, wishId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // WithdrawPledge operation middleware
 func (siw *ServerInterfaceWrapper) WithdrawPledge(w http.ResponseWriter, r *http.Request) {
 
@@ -1377,6 +1475,108 @@ func (siw *ServerInterfaceWrapper) UpdateWish(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteWishPicture operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWishPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "wish_id" -------------
+	var wishId WishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "wish_id", r.PathValue("wish_id"), &wishId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wish_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWishPicture(w, r, wishId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWishPicture operation middleware
+func (siw *ServerInterfaceWrapper) GetWishPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "wish_id" -------------
+	var wishId WishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "wish_id", r.PathValue("wish_id"), &wishId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wish_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWishPictureParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWishPicture(w, r, wishId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetWishPicture operation middleware
+func (siw *ServerInterfaceWrapper) SetWishPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "wish_id" -------------
+	var wishId WishId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "wish_id", r.PathValue("wish_id"), &wishId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wish_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetWishPicture(w, r, wishId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1515,6 +1715,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/wishes/{wish_id}", wrapper.DeleteWish)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/wishes/{wish_id}", wrapper.GetWish)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/wishes/{wish_id}", wrapper.UpdateWish)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/wishes/{wish_id}/picture", wrapper.DeleteWishPicture)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/wishes/{wish_id}/picture", wrapper.GetWishPicture)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/wishes/{wish_id}/picture", wrapper.SetWishPicture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/lists/{list_id}/comments", wrapper.ListComments)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/comments/{comment_id}", wrapper.DeleteComment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/comments/{comment_id}/answers", wrapper.AnswerComment)
@@ -1523,6 +1726,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/shared/{token}", wrapper.GetSharedList)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/reservation", wrapper.ReleaseWish)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/reservation", wrapper.ReserveWish)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/picture", wrapper.GetSharedWishPicture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/shared/{token}/images/{image_id}", wrapper.GetSharedImage)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/pledge", wrapper.WithdrawPledge)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/pledge", wrapper.PledgeWish)
@@ -1530,6 +1734,26 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/shared/{token}/wishes/{wish_id}/comments/{comment_id}", wrapper.DeleteMyComment)
 
 	return m
+}
+
+type PictureResponseHeaders struct {
+	CacheControl *string
+	ETag         *string
+}
+type PictureImageResponse struct {
+	Body io.Reader
+
+	Headers       PictureResponseHeaders
+	ContentType   string
+	ContentLength int64
+}
+
+type PictureNotModifiedResponseHeaders struct {
+	CacheControl *string
+	ETag         *string
+}
+type PictureNotModifiedResponse struct {
+	Headers PictureNotModifiedResponseHeaders
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
@@ -2990,6 +3214,106 @@ func (response DeleteMyComment429ApplicationProblemPlusJSONResponse) VisitDelete
 	return err
 }
 
+type GetSharedWishPictureRequestObject struct {
+	Token  ShareToken `json:"token"`
+	WishId WishId     `json:"wish_id"`
+	Params GetSharedWishPictureParams
+}
+
+type GetSharedWishPictureResponseObject interface {
+	VisitGetSharedWishPictureResponse(w http.ResponseWriter) error
+}
+
+type GetSharedWishPicture200ImageResponse struct{ PictureImageResponse }
+
+func (response GetSharedWishPicture200ImageResponse) VisitGetSharedWishPictureResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetSharedWishPicture304Response = PictureNotModifiedResponse
+
+func (response GetSharedWishPicture304Response) VisitGetSharedWishPictureResponse(w http.ResponseWriter) error {
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetSharedWishPicture404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSharedWishPicture404ApplicationProblemPlusJSONResponse) VisitGetSharedWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharedWishPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSharedWishPicture503ApplicationProblemPlusJSONResponse) VisitGetSharedWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type WithdrawPledgeRequestObject struct {
 	Token  ShareToken `json:"token"`
 	WishId WishId     `json:"wish_id"`
@@ -3575,6 +3899,308 @@ func (response UpdateWish404ApplicationProblemPlusJSONResponse) VisitUpdateWishR
 	return err
 }
 
+type DeleteWishPictureRequestObject struct {
+	WishId WishId `json:"wish_id"`
+}
+
+type DeleteWishPictureResponseObject interface {
+	VisitDeleteWishPictureResponse(w http.ResponseWriter) error
+}
+
+type DeleteWishPicture200JSONResponse Wish
+
+func (response DeleteWishPicture200JSONResponse) VisitDeleteWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWishPicture401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWishPicture401ApplicationProblemPlusJSONResponse) VisitDeleteWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWishPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteWishPicture403ApplicationProblemPlusJSONResponse) VisitDeleteWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWishPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteWishPicture404ApplicationProblemPlusJSONResponse) VisitDeleteWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWishPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteWishPicture503ApplicationProblemPlusJSONResponse) VisitDeleteWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWishPictureRequestObject struct {
+	WishId WishId `json:"wish_id"`
+	Params GetWishPictureParams
+}
+
+type GetWishPictureResponseObject interface {
+	VisitGetWishPictureResponse(w http.ResponseWriter) error
+}
+
+type GetWishPicture200ImageResponse struct{ PictureImageResponse }
+
+func (response GetWishPicture200ImageResponse) VisitGetWishPictureResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetWishPicture304Response = PictureNotModifiedResponse
+
+func (response GetWishPicture304Response) VisitGetWishPictureResponse(w http.ResponseWriter) error {
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetWishPicture401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWishPicture401ApplicationProblemPlusJSONResponse) VisitGetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWishPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWishPicture404ApplicationProblemPlusJSONResponse) VisitGetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWishPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWishPicture503ApplicationProblemPlusJSONResponse) VisitGetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPictureRequestObject struct {
+	WishId WishId `json:"wish_id"`
+	Body   io.Reader
+}
+
+type SetWishPictureResponseObject interface {
+	VisitSetWishPictureResponse(w http.ResponseWriter) error
+}
+
+type SetWishPicture200JSONResponse Wish
+
+func (response SetWishPicture200JSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture400ApplicationProblemPlusJSONResponse Problem
+
+func (response SetWishPicture400ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetWishPicture401ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetWishPicture403ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetWishPicture404ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture413ApplicationProblemPlusJSONResponse Problem
+
+func (response SetWishPicture413ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWishPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response SetWishPicture503ApplicationProblemPlusJSONResponse) VisitSetWishPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// Login Log in
@@ -3646,6 +4272,9 @@ type StrictServerInterface interface {
 	// DeleteMyComment Delete a comment
 	// (DELETE /shared/{token}/wishes/{wish_id}/comments/{comment_id})
 	DeleteMyComment(ctx context.Context, request DeleteMyCommentRequestObject) (DeleteMyCommentResponseObject, error)
+	// GetSharedWishPicture Get the picture of a shared wish
+	// (GET /shared/{token}/wishes/{wish_id}/picture)
+	GetSharedWishPicture(ctx context.Context, request GetSharedWishPictureRequestObject) (GetSharedWishPictureResponseObject, error)
 	// WithdrawPledge Withdraw a pledge
 	// (DELETE /shared/{token}/wishes/{wish_id}/pledge)
 	WithdrawPledge(ctx context.Context, request WithdrawPledgeRequestObject) (WithdrawPledgeResponseObject, error)
@@ -3670,6 +4299,15 @@ type StrictServerInterface interface {
 	// UpdateWish Change a wish
 	// (PATCH /wishes/{wish_id})
 	UpdateWish(ctx context.Context, request UpdateWishRequestObject) (UpdateWishResponseObject, error)
+	// DeleteWishPicture Remove the picture of a wish
+	// (DELETE /wishes/{wish_id}/picture)
+	DeleteWishPicture(ctx context.Context, request DeleteWishPictureRequestObject) (DeleteWishPictureResponseObject, error)
+	// GetWishPicture Get the picture of a wish
+	// (GET /wishes/{wish_id}/picture)
+	GetWishPicture(ctx context.Context, request GetWishPictureRequestObject) (GetWishPictureResponseObject, error)
+	// SetWishPicture Set the picture of a wish
+	// (PUT /wishes/{wish_id}/picture)
+	SetWishPicture(ctx context.Context, request SetWishPictureRequestObject) (SetWishPictureResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -4361,6 +4999,34 @@ func (sh *strictHandler) DeleteMyComment(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetSharedWishPicture operation middleware
+func (sh *strictHandler) GetSharedWishPicture(w http.ResponseWriter, r *http.Request, token ShareToken, wishId WishId, params GetSharedWishPictureParams) {
+	var request GetSharedWishPictureRequestObject
+
+	request.Token = token
+	request.WishId = wishId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSharedWishPicture(ctx, request.(GetSharedWishPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSharedWishPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSharedWishPictureResponseObject); ok {
+		if err := validResponse.VisitGetSharedWishPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // WithdrawPledge operation middleware
 func (sh *strictHandler) WithdrawPledge(w http.ResponseWriter, r *http.Request, token ShareToken, wishId WishId) {
 	var request WithdrawPledgeRequestObject
@@ -4599,130 +5265,232 @@ func (sh *strictHandler) UpdateWish(w http.ResponseWriter, r *http.Request, wish
 	}
 }
 
+// DeleteWishPicture operation middleware
+func (sh *strictHandler) DeleteWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId) {
+	var request DeleteWishPictureRequestObject
+
+	request.WishId = wishId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteWishPicture(ctx, request.(DeleteWishPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteWishPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteWishPictureResponseObject); ok {
+		if err := validResponse.VisitDeleteWishPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWishPicture operation middleware
+func (sh *strictHandler) GetWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId, params GetWishPictureParams) {
+	var request GetWishPictureRequestObject
+
+	request.WishId = wishId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWishPicture(ctx, request.(GetWishPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWishPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWishPictureResponseObject); ok {
+		if err := validResponse.VisitGetWishPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetWishPicture operation middleware
+func (sh *strictHandler) SetWishPicture(w http.ResponseWriter, r *http.Request, wishId WishId) {
+	var request SetWishPictureRequestObject
+
+	request.WishId = wishId
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetWishPicture(ctx, request.(SetWishPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetWishPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetWishPictureResponseObject); ok {
+		if err := validResponse.VisitSetWishPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7H1pcxw3kuhfQZQnYt5RbFIk7bH45T1akm3tSpZWokPrNbVssArdjWE1UAOg2WYo+N83MhOoQl198TDH",
-	"Y3+x2IXCkXcmMrO+JJmel1oJ5Wxy8iUpueFz4YTBv17o+Vwo9zqHP6RKTpKSu1mSJorPRXKSZPT8QuZJ",
-	"mhjxj4U0Ik9OnFmINLHZTMw5vDnRZs5dcpIsFjjS3ZTwtnVGqmlye5smr+d8KgaXkfD07ou8kXb4KIW0",
-	"93COjzNuxJm+EgrG58JmRpZOaljvbCaYhefMwQCmJ4wzWHaUpH07wlEr9zPnv70Raupmycmzw2/TZC5V",
-	"+Pvbvt19knY2CICltLO7AuAWXralVlYg/bw3+rIQc/hnppUTysE/eVkWMuMAlv2SRvzfv1uNIBO/8XlZ",
-	"CHojh8mVdhcTvVCwnnXcLWxycnxwnCZOukJ4uBph9cJkguVaWKa0Y+I3aV29RX6pF+7ksuDqKrmNj/QX",
-	"IybJSfLVfs0H+/TU7oft48GayDxVTBijzYjB8mPY65hJy6zjl4UYIbj9NLDKqbJLYeBfpdGlME4SgC51",
-	"fgP/bwEyTTIjuBP5BXcNuOfciT0n56IL/DSR+WZEWuP31wSH4C4aa36u3tOXfxeZg+npDK9VuXDDB4lJ",
-	"8uDgoEGTz9ZtBifpW9rLoe6yHPeE/5ROzO06jHo83NZ0YQy/gb8fHxOB8/rkBDxhMD5nE22Ym0nLvLAd",
-	"sVfz0t2w5UwoprQSbMktjR31LRL4ejfSqKUCbraPVtIKCytQd69kMwS5U4JbF2IAUr1UwoDQdTOBYpcZ",
-	"wXPLJMrfaAPfHNyVTt/zqeietSLQjSjVT9Ul1TaWcLLezRiRC+UkL2x3M2LOZdGC/OHXxz2gLrm1S22a",
-	"BFT92IDcYRtzayFJ24gW6TvIK2O0eaHzHoyjTkWRy0AEo04NkjlJE6EWc1hmofjCzQAYGVBtksJJLmWe",
-	"o4LVRk6lugBFw4tCL3FArHaueSFz1FcXEy4LfJ5pNSlk5pKUDnHhOKlrNCSyQttqGn7NZQF7TNJkxu2F",
-	"EVaYa5zP/1IWIp8KP5z+8ONLI66lWNbrlvym0Dy/cFpfFNzgW4Y7cVHIuaSzOe3KiwrK/m+p8BThT1xI",
-	"qByQ4n8SCtbM0RhxwiheJJ87+EuT76UockRJl6oyj6RVhF2/jyi9TZMJ/NIje1u0QsNSWqSPTlozn3yp",
-	"8B8Bw8PhwpMynF1fFNqDQV/YmTbws164Cz25MFxNRS8cwJrsUUgmm8lrER/nUutCcLWrLhHXYGHDkM47",
-	"SZqoRUGk5W21zutTI4SDf/fptg31lM4ybiUZaJ2HRM3iQpdC9Z8ajd4LN2wV4yMmFYpmHM0Kqa5GbAzH",
-	"G7PlTBb0QKopk5bpyWS0yeG9idiz60WZb40J1IWZXpAh4h8Dr0yF6deetH4EwAY6I+Q0gdQCalpTVWMT",
-	"LS0cHamPO4BeX+D4Hm2wksZW0lRT/B+soZ62shjG2Cq1sk6r0CRDQHgpnNd9TSAUnqFXCS94P5CC2FyZ",
-	"g+O1VpMX5LD4qYd2fx+2RTjFjoYFvP5zmfdS0mr516SztvEGv7PxL7/88sve27d7L1+OU6YN6nM0eAnZ",
-	"zGmWFYKbruH27OBxaXW95NuZmrsw11OpPoh/LESf1skGjaNgFYFkjWwggGtZjthP2jGnp8LNhGFL6WZs",
-	"bESmr4W5uUCfdoQmh3PCwIz//evB3nP2+cs36be3f+lVVr+TWZkmjW33UVcYgCDpPXl14Mba92LCvgPn",
-	"Y4UVvqtmbhhunUN/mtHxXOX+zLhlnFmRaZWzCc8c2cltyu3TZeGcjSX7zvoe7dcBh4/PQXVdZCHeWJ1Q",
-	"KvfNMcFezhdz8gOr/xD//ve0o3prf3ArN66xl96T1OGr7e3chombVzqnyzIwbnPZHZnfPVGMECD70gOj",
-	"YWOIfoiCb41w2VptC09rW8dvYYWd/sFzIgDH9gO3CY+BDQ8oLnq/f+HK8Rogz83oKE3+seDKSXdDPDfh",
-	"i8IhZVbU+/z583U0C4BaS0XRlj/i+F7t0BnV8H3gmaA432I6c73eDAau8z94nG2DeNeOUS4CX79L+JAO",
-	"3B09s2GRsKWBS+ffyMzdwidqeUErLGNa/61UYpinVzLxfbJnfNpqjTChJ7HhQ5D63EFzdo8w9/AYtgog",
-	"tiQMm/NcUMiUgk99NsH6cPVMsCnYp2zKr0XTdnfiNzdaq0k88zVO6k8xDC8kui60qphbZ8M/6iWbc3XD",
-	"SikyvC0CbkfTCGN4o15Y+liyHTKz6WkwtT1ctSKoAuWSkQkPvSBhTsOf8xR/1EUOoJtIYx1Yp7gnUVjx",
-	"1yqOzaRlM2EQO1tw5WAkOU2yhTFCZf0CuXHK3U3U6vK2Z/Ba4RcomBfFu0ly8usm50UpcPs57UFTFHlt",
-	"YgqplaJN3cASeCvIFnnNfd257WIe5qTRSAy8KIgpbBoCXAHoYTQQxyhJa+AMM7SfuH8DA6s2CSu6OwIh",
-	"IBg3Am+RtiQqL6V6aKo0MhMrxNQAzuNTGqnNoFxeI7Vnuuw3GYdDgabY0DgIqiuGPb3vF26ePuKv6FBp",
-	"rBOizIb4lgDJvk11NfojadQnF8+0K19oNZFmheuysVPfY10PrvpS2iBzNwlQ3Hf0YduYwrZBhHuLGayM",
-	"FQAgPwq3KLtgtCIzwg3IH3wGQuaSW3F0iBvUC8dKnsM1T+/l8MLI/tnG2pUQLzrZ3x+znz+8DsKKVknx",
-	"jpWz//hA0ZS1VOM3Tgv2HXpAi9/7bcqT13ghD2mThUptZWuzTTH6TyaId7iT2Vx41wle9y/GK0Q0rmoi",
-	"4b7NRQ2wwtBFTUy+VdwhefXzh5agPN37r89fjvqlZIvKI8F13B8Uj+m5HVUtZeYWBox/7tjY31bDCcbM",
-	"Om2q/BUfgGzYOYNkvYZwq7DKwTqi7Q3NHK6b4V6CO578H+jCqyL8dVcaG9+MAc7eE/pWk91aCTZMLpSt",
-	"gVTh6Sayu2OjVNrKJt1agN5d7O1uQ3aPy/PcCFv5hSWfCsYnzrvfRuTSiMzZ9RqUxFMVZF0jpiocrEH1",
-	"QBh0N+KCt4bW2+2+EC/6LvAwXfB+EHN9LSzB1YuhidHzhlM1NCdCbmDRiNj/lKkdmbqbHP0nlZ0tWobN",
-	"iWwBoPgI7rCXjtZM+rn/mheL6vr1xccP37NM6yspRuyD5xumFRN4Lbk0EsKezNAlr09lqzCMGdszwXNh",
-	"6pzt/9yDSffOfNZIcMVL+e+CroOEDdHhPocBH/otMSscu7xhVk7VomRc5ayAO+cRe19wqdgYOAptKP9e",
-	"LbAZRmkNMwtlK6/j7M1HOFuhM17MdJTkTsvVZ7i4+FFbt9eevnscgL5UE91/mtP3r+OACubVM7x2tXgm",
-	"tihxbxST5LKoRDMclbPgkuGfc65AUMMk9lzBLxR7HrEfADeW6VIoxqNcJXzNx6uZNsyIQnAr/HspPgYM",
-	"16HCNIAKFmA8w5ye0bk6V199xV5oBTFxqZWFX/bY65cWQzU///z65fXfRuxMzgX98uH7F+zo6Og5k4r9",
-	"fPZixHwihbSNXIoRzPJvH9/9xDCPjt61il+Ji4xbgY9DUju+O5SlP/ZgDHmX3gXG9yvixeiltIw7NtfW",
-	"sWfsrfwOtpYVUijHnC6E4U5YtlBXSi9VtSuVVz/BDRaxkMXpA5qlZRghFjm7FIVesvE+L+WYoq2CAbVV",
-	"KQ9lmTKrPY1jev4NjNNKMEr79Btvc998YR3LuDE3QDDjdzh2zIgBY6LHjFGLdkwd22XSnivGxt3M0nHA",
-	"MJEm/HGqwuW8Rgi0GDMNnDkm1hwjjMbInOMRO4XcRStzwaSL92WFs4yfK3/X75m8ikGjMMJssxTS67JZ",
-	"bZ5kXGFq9Ii9WieYYHqVkwqOZB13YT0f8vRgG8fyatyFGRtXabkAp48tUcSI2TDNlZXCeGI6Ad51Pq17",
-	"Ll17zjg7djxqQByO6hYG6KGdFpEyzs7enb2nDJr/BVz2zeHRtyn7+OPp3rOUfcNyOZXAxkcH/k37v9H+",
-	"IH7u5tqMrePGVdGdMTMC1gaMK7EM8RuURqoTf6EcdlrnXNEW4XRIyxlyIQb8YPoxSBNRAv6j/B/u/BIj",
-	"9hphpKoNPDuosmPOFbwB9KwyQWILMUw6SmPkK9Cn5zFSUSyOQVmmBGoEXEDkjE85sto4pwghbZNWdzPR",
-	"BD2kd+LKuSiE8xZeI33HIho/BWJuva3SwB5MCYEs5Qt0ABXtGCO7FMA+1jMAaYERzQ6KTCvRpqhGgvWY",
-	"oKRVcRNZ9mEiLM4wcjpzI5QyWk0JxGlADmIGRi0sCrSJNsLrJPylcfCwi3Gc0z1GwQpPl9pc2XMFuDtp",
-	"CClPD7RJZp0oAXs15bKC0845MWzBLZ1cOv+yAJic4vm+pnMQJgg2pL2YEZOFFdY/ASv12ddsLtUCsEiU",
-	"TVdfTaZEsXSuxh+EMzd7uAhAtbDaxxkRgD5xy0e2QSIhjSBBSdwObAEpzYsDy+cCLJArvQDN2soBI2gh",
-	"oY/Y2cIomGSYGLWiudmcXwmLLKuVp8SvvvKGAUoXfwsKF4pKV5qdndX4mEuF3Gm4yvWcXYkbkJQ8SE2v",
-	"yPDKhl1LK0nonquWvXElROmRKp1FyXT49Tew8IyWg4kLVAR+T9kM8tljA8XNhDTAw+eqcTtm/H0S/Iv4",
-	"sB4a2TCwDaXdDGAnCiuAFP1SXBEKS62LczXXStx4dOJ1KNI95aOhc+KBLOha9oQJns38VOFmC2ZEzQ/Q",
-	"Ws50IRh6NOm5Grx2Y3N+4wsCMyFyYk5Yj/Ye7EWiHsu4ZZOFytEwz/DINwAY2IskFsa9IwkIieIwAput",
-	"4WZTLwMvtZvVa9GBPPBh+LkC4s8NX1qPcKeZXUqXzTxpgTVI4I6pC8DbNChJicH+0srS1Wgi86IujMKj",
-	"VIVR74B2EBM467kK++yvlsK/3Iysg3d4eg9lKwRTHiAuvhBXpOTPlWd9IkzcjrSNErfqJQRWpUMA1ooc",
-	"ex7DuqK0cxXpiRaB4lQZV0gAOdkG8xE79Wbp1weNm3ugPoKuNxEBmAQTXr8RXd/DmGrTBvitrM0R3rFE",
-	"Qs3QeBShFHkERBHhr5DhZWkZlREhfGIqCzLnU1iDsEXwskJ4QolegcmkAlECJrvT0VsRjiHvgOlSGHrH",
-	"8elU5GyM4yJzpSEpSI8BT+qJx5XPq0BWJ3ACuj0PILUINdEmE0z2L3muOmuGxJQ+lqir++DsRKPiN5KZ",
-	"DZpy3VSVmgClSxsqSpLIPldt4DLnJSvOj9M05SDIZxst7XSTcgkydKCTc+WWuqZCcjkq5eW9oqVP2dEG",
-	"FvF0DuYhMI7WV7XYySMR29h/4BFIfAkbIz0jDTm6XmpIZwMMRudU0JYJZUWdSpWcljybCfaGHrDD0YG/",
-	"PzlJZs6V9mR/f7lcjjgOG2kz3fdz2P03r1+8+unjqz14p47gJMFlB/8uSZNrYShukTwbHdBIXQrFS5mc",
-	"JEejg9ER3XfMMP6yD5DYR4sP/iy17bkifTET2VXTyEOkoVEeeV0j8IKDPRM83YZBgAy7gWGZolAkPw+i",
-	"HxWVQwk+JfT7Ynth3Xc+LXKgTL6nPN7njic85//f/zzK9DzORD9JMm2MyBybaWMFu8Ro5s3mBfCNqoOe",
-	"KnjgvG4wpQHj4IgTRGtFGBcmdPLRmx0I2l0FDg8ONgDVZidE9AwdLfJsQgCh2jG5QBhEEW4EID0+OBha",
-	"rdp+3VIAxj/bbvzh8y3GA44X8zk3N0RsDKnN8anF1PeFmyWfYVDFPHrhhrnnVfDyq4ODXoVIumWuBk8v",
-	"mcPEHQwer45JSsuAk0Y7wengaEs4+ZAu5pdRMPfXz1Hw9NfPt5/b0KRDDYGTIjUrhBFe75JB60UNyiI5",
-	"VaB4GIRdffRDWsaLJb+hmGMXwDTsqQuSuBb9TnIE3K7gUW0gKJ49jqCAXT20sHj+WMLiI0XL+8k7GCr7",
-	"X+reP7dE4GBfdEn9ZRTD8a907YwOVdNbIXN1U+kR5clO8fr4waUHjD9+WGlDoKjNyQgvSHLJ59u00bZp",
-	"IEm2HrJft3W6/TyI1P2o5mP36dMBCXia5yT+cBFyeDQ5oyJYtp59AlaxXQeFuugHHy/veGYpRTcHna8O",
-	"tVG1SkxtO4pSKm5JvisWIgWDHC5WNheScYOdAUET/Jr6bI8rBUNdz7AYDLt6DIPoQVl1W5m7A2sTNFey",
-	"NrAn5grY/S8hZwDl7XQoD7SRPcCZTx9oBOt9GgEpq8sb52Nmir1+6f1cihPi1VnERhBKuxQsA7cuOJo3",
-	"gpsuR/0gHLZ0S9aa7nio/f/TJMEqPeFSKgBVb6exwaPvKPfvIscHUfyDQCTQxu5BdIdGeSS40W9fSQ04",
-	"ooH8NNhRdVVA12qX1r3BuR/Q9aq6GQxgE7e+Ay43xs0bWV0btoHUj6nVtrwPob2m+y/tKDsArrOdLOqp",
-	"/a1X6Gaie2x6mvIN9YPY3a6P6g6Tw4PDv+0dHO09O45L706SowM3Y5fSuFnOb5I6IPNd+GnzWEHdX2QA",
-	"oT6YFVnyofvh4ykwBOoK9UU7enLKawflQrjwZDmgWeCR3f/iU6M3tuNhfG3Eh9QYyhaIrqj0hEnHrNOl",
-	"xQC3L0Los/QrWt/EzMfl/5g2/gCu0tUCni5MKlRUlWba5K0Af5+i7of9/cp533NnhaRvneHp6fA+or8H",
-	"he6b0sKKJXfZrC9yDbaYZa4WodXlEuZZKT4H/jsNxbbjWvKP4yAd/NClAMrMvauyadaaT3hhxVaag3ax",
-	"RnM47Q3Tx40Rr9IZtJ/8qeqNR5BdRJ5b6Zn9uJh6ULLF99rhmr4OqtXs6G/DIt+/WfPaa92G+8OHFHxx",
-	"N9Ah8vHbeErirjKLm4kFg6ppR3nXRxdoPKyyQuKc/6iXtu/wWuQhN8ZnGVVNPMdVZYDqtbh/ptSax1CF",
-	"K5VgyJ7mjdP9IeQEZFi1GjxCbtU9q9BeF+0HeR1brj7fMiafU/oHm3HK/Vm4kIm3xnz9+GTIBs2S9sH+",
-	"EJTzUTjMWNOOUxZaREIbKpy6nc09kxbFsSkrzNtkQuWrbW7yzLDi+Q4WV6Oi59nh84ODuOLmWe3K/yh4",
-	"Xs60EnZzZz6qQd3YmQ8lV4/nzCMIVzjztKN/RaPsNM8DVWL20QrbbC5WWmGNJLGQI9PnRr4Vye+bp/GA",
-	"kULwAPH8cqpEvifVYJSQILrvtCv3s6gHR6/wOBvKf1d1bRXmyczBMxQ26sAQMOJ7eDMLJQUj9mqTXH1f",
-	"q1Rn3zdz6yn3v0ds1RUGd5Fb/rMezw6Pjr/+ZnOJFDc16fseBwGqqv/s1l88qsvYbHE4QLZtsNuZXiq6",
-	"BVV6+UQF10OnIWzrfRJJdJloDW/mUaeaXt78CRP8OumCoaIGqxKaHWXjCGlUzNNTvNINgtZVMffHWveZ",
-	"vxM39xm6fNsMTBuw4WBuWCwjQxf4P5lkG9erXdmyhkts1Yaol0feYhlEp3wtqBYZOSbderZT0ll1/RNm",
-	"4jZLoJR2zGtRgSUBRpQFz8LVdYciYLxW/sZtVUlcjyPXKM57SFOmXmSAk0KPpV598JRIdxdfDsC8sbSm",
-	"G9T9L+jM3q696G7dIRD1LX0thXWyKFjVZS2NhHNcv9PsChjGRKVFZF1h2v+IvcVCrrqcAMsCOtVbvfZy",
-	"1DL2AYktWmWI2nBEHMA+3jVz8F1UFZ+3fQ4E0A7RneiTehQ0bBLFjtkxWLuB/pGOolIeDKzVgwOr+Jy8",
-	"9qVicQQaeNSyKQaYonDjw6bWEFJ/9wSbnekkuFMdZNwzuaRbptO0KIukyP4X/w205rXFQ+7Kf6dxbdSp",
-	"KjCKsifhXhxF0epKvn7RVcgrwcYkEDFARaXFVIWG7wY1Wl1csHdV0dyMN7Ix4+uDUEy3dWqmv0O5a7DM",
-	"J2a+1ALNkkzPsTfBZbEQ/69uRfKD4Sqf8y3S2uOP222QsulBMlSf6Zr1fJTw+qgRtbiPd/9xKNIZEw7W",
-	"xEl3B5/1+Kmmwr+oC+UGBdQ2gmPrrPmax/UkZu5OBj2L899R4+i6PJfJpnIaSMJ5ezOYcH/wxCjs+LEo",
-	"YEX2/eNoqKAL0q2z+tcRZVk1mt/ktpVGN8lwxD75FgqMN7SE0xryUSIS/GtoLR8VdusFGDtdavzkC+Lf",
-	"h68i/kmMRIwBMFX18O9GjWCZLIYME9Tu86omvIKcLzuP2zREnfGr1g+hIZeRmaAwAXUwgp4OelLXRtOk",
-	"PiLQWDWu9SbJuG1riG5nosaHPMdVJwhfIRxXd1fZB61vfUJLk6j1he9KACXzUYOLKHGh/g6obzHT5DHf",
-	"a2XE3uilwFTiQBWhYHBZMaeihmX915HEZne1sJqfp6B+eqFcXKktbKr481EDTNnfBGSVUaVbvSoe9zbg",
-	"97Gqjv4oVth7T9VV95e6xcGO9ljElav0H+WNXPLsqh0ouosebLXlWKMMP1CrmIo9/9SENzVUmpL3yWnD",
-	"sxAfX8wvyQcPrVGiL3+s1XBZI//XWBefue2fB63QQ0eVU38XMd/ylFspJ/6bSfU3xzaW+p1Ps/VQYfvD",
-	"PU6T9sSor/JtDHELA7rgT6n/TyT1PcGuFvTwaM+XONrhi6rvRZ0/QS24Q+GXumpcWcGPmDeV+qCwLtPa",
-	"Lqybl/gW0dB3jDtAWLm4LHwdzFncHNRqluulgk+223bMs94N9qHRhnA/gaZgUWPFcYhsj5GIbdWpaJxV",
-	"iWTYgWZMHxagv7lz1LSMEoCifkAoZuhVy5SmR6GPkt/4xAMMj5WFrgwCVVypjWPfHuAWjo+PMPBIG5Ig",
-	"rKo2O/4lxh0dZ67rQIZgmVZKZEGEXUKXPpG3evIC+BvG8qVg2ItN5Bhyp8ZiKCrJck7ZuPnB/HEVZ6dT",
-	"0zTQzhZfZko4ar01idolwoYAL9SajdJx43713uZvXBHAchiugfOn4UIgYO6E0ael2CkRkqebxqny8FKU",
-	"2Off89j2RBcmoyZf7YsKlCmgAui6FBz4vG77qiAY2VcSnFYsAWThztXhMZvphbG+p6UMd7RUOOzbx9tO",
-	"S1acbHVH1nPVacna9Unqpud30VbNnlRATiP/dL80Ol9kzu7PdkyPbHTQH0zOVRVt+QWRsh5XEUW77dto",
-	"1UUOZVEtyJ5kasXh4dNKrfggOAUrCLm+TSEKrhXpyW2HZNPCy5Bi2xe97fcQBnJpYKI/aAlly1pYU0L5",
-	"TjUvdat++51L14f2wNYZik+vInIQ0tv5XLEXdbcKyHH0bY+xV362Nt+Gah/vqmWqmnnhnDBsV4XylEsg",
-	"VxFnKIH81822r0ogBziC5gTTkhii/+sV9C2Dni8YjKrumvCdA2QUv0J7KmoGl4Z2+dQ4H5uYT0iyYWDA",
-	"+/DY1es2bc/xJvQCxRQqjt8OaH7ctpUFP2I/UW9UTIUZ7HQarawpmT/9sjodKcUbzmg6S7/U0XLK9qpz",
-	"EU6rCDjcQ1DL6cr9qez2brfplEEiom43h/bvUYSOWlU3A/15FHN3vpN4nTgcFWKljU7gn4z0iUGwA/9J",
-	"jOpLUZQtQdkWRjDDXWVi07ZWf+7g+PA563ZXZ43m6hEuyJu+/Xz7PwMA",
+	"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",
+	"KIp0/fX6/w8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

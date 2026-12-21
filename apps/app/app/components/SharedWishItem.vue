@@ -6,9 +6,9 @@ import { ExternalLink } from '@lucide/vue'
 // give back. The guest has no account: the API knows the browser by a cookie.
 const props = defineProps<{
   wish: Schemas['SharedWish']
+  token: string
   open: boolean
   busy: boolean
-  token: string
   commentFailure: Failure | null
   sendComment: (body: string, name: string) => Promise<boolean>
 }>()
@@ -21,6 +21,7 @@ const emit = defineEmits<{
 }>()
 const { t, locale } = useI18n()
 const imageSrc = useImageUrl()
+const { $settings } = useNuxtApp()
 
 const price = computed(() =>
   props.wish.price_cents === null
@@ -28,6 +29,9 @@ const price = computed(() =>
     : formatPrice(props.wish.price_cents, props.wish.currency, locale.value),
 )
 const priorityLabel = computed(() => (props.wish.priority === 2 ? t('wish.mostWanted') : null))
+const pictureSrc = computed(() =>
+  props.wish.has_picture ? sharedPictureUrl($settings.api_url, props.token, props.wish.id) : null,
+)
 const mine = computed(() => props.wish.mine)
 const maxQuantity = computed(() => props.wish.available + (mine.value?.quantity ?? 0))
 
@@ -93,7 +97,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
 <template>
   <UiCard>
     <img
-      v-if="wish.image_id"
+      v-if="wish.image_id && !pictureSrc"
       :src="imageSrc(wish.image_id, token)"
       alt=""
       width="96"
@@ -108,6 +112,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
       }}</UiCardDescription>
     </UiCardHeader>
     <UiCardContent class="flex flex-col gap-3">
+      <WishPicture v-if="pictureSrc" :src="pictureSrc" :title="wish.title" />
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <span v-if="price" class="font-medium">{{ price }}</span>
         <span v-if="wish.shop" class="text-muted-foreground">{{ wish.shop }}</span>

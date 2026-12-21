@@ -119,6 +119,7 @@ type Wish struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	ImageID     *uuid.UUID
+	ImageKey    string
 }
 
 type WishImage struct {

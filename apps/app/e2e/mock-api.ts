@@ -40,6 +40,7 @@ interface Wish {
   quantity: number
   position: number
   archived: boolean
+  picture: { type: string; bytes: Buffer } | null
   image_id: string | null
 }
 interface Reservation {
@@ -96,7 +97,16 @@ const problem = (status: number, code: string, errors?: { field: string; code: s
   body: { type: 'about:blank', title: code, status, code, ...(errors ? { errors } : {}) },
 })
 
-type Answer = { status: number; body?: unknown; cookies?: string[]; image?: Buffer }
+type Answer = {
+  status: number
+  body?: unknown
+  cookies?: string[]
+  /** The bytes of a picture, sent as they are. */
+  raw?: Buffer
+  headers?: Record<string, string>
+  /** The bytes of a preview picture, sent as a PNG. */
+  image?: Buffer
+}
 
 // A 1x1 PNG, the picture of every preview.
 const picture = Buffer.from(
@@ -123,8 +133,35 @@ function publicList(list: List) {
   }
 }
 function publicWish(wish: Wish) {
-  const { listId, ...rest } = wish
-  return { ...rest, list_id: listId, created_at: now(), updated_at: now() }
+  const { listId, picture, ...rest } = wish
+  return { ...rest, list_id: listId, has_picture: picture !== null, created_at: now(), updated_at: now() }
+}
+
+const maxPictureBytes = 5 * 1024 * 1024
+
+/** The type of a picture from its bytes, like the real server: the type the client sends is ignored. */
+function sniff(bytes: Buffer): string | null {
+  if (bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return 'image/png'
+  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
+  if (bytes.subarray(0, 4).toString('latin1') === 'GIF8') return 'image/gif'
+  if (
+    bytes.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    bytes.subarray(8, 12).toString('latin1') === 'WEBP'
+  )
+    return 'image/webp'
+  return null
+}
+
+/** The answer for the bytes of a picture. Both the owner and the guest route use it. */
+function pictureAnswer(wish: Wish | undefined, request: IncomingMessage): Answer {
+  if (!wish?.picture) return problem(404, 'not_found')
+  const tag = `"${wish.id}-${wish.picture.bytes.length}"`
+  if (request.headers['if-none-match'] === tag) return { status: 304, headers: { ETag: tag } }
+  return {
+    status: 200,
+    raw: wish.picture.bytes,
+    headers: { 'Content-Type': wish.picture.type, ETag: tag, 'Cache-Control': 'private, no-cache' },
+  }
 }
 function sharedWish(wish: Wish, guest: string) {
   const taken = reservations.filter((r) => r.wishId === wish.id).reduce((sum, r) => sum + r.quantity, 0)
@@ -139,6 +176,7 @@ function sharedWish(wish: Wish, guest: string) {
     currency: wish.currency,
     priority: wish.priority,
     quantity: wish.quantity,
+    has_picture: wish.picture !== null,
     image_id: wish.image_id,
     available: wish.quantity - taken,
     mine: own ? { quantity: own.quantity, state: 'reserved', name: own.name } : null,
@@ -158,6 +196,7 @@ function handle(
   path: string,
   body: Record<string, unknown>,
   request: IncomingMessage,
+  rawBody: Buffer,
 ): Answer {
   const jar = cookiesOf(request)
   const ownerId = sessions.get(jar.wishlist_session ?? '')
@@ -199,6 +238,14 @@ function handle(
         `wishlist_csrf=${randomUUID()}; Path=/; SameSite=Lax`,
       ],
     }
+  }
+
+  // The picture of a shared wish. It sets no cookie and does not look at reservations.
+  const sharedPicture = /^\/api\/shared\/([^/]+)\/wishes\/([^/]+)\/picture$/.exec(path)
+  if (sharedPicture) {
+    const list = lists.find((l) => l.share_token === sharedPicture[1])
+    const wish = wishes.find((w) => w.id === sharedPicture[2] && w.listId === list?.id && !w.archived)
+    return pictureAnswer(wish, request)
   }
 
   const sharedImage = /^\/api\/shared\/([^/]+)\/images\/([^/]+)$/.exec(path)
@@ -447,6 +494,7 @@ function handle(
         quantity: Number(body.quantity ?? 1),
         position: wishes.filter((w) => w.listId === list.id).length + 1,
         archived: false,
+        picture: null,
         image_id: (body.image_id as string | undefined) ?? null,
       }
       wishes.push(wish)
@@ -471,6 +519,26 @@ function handle(
       comments = comments.filter((c) => !gone.has(c.wishId))
       wishes = wishes.filter((w) => w.listId !== list.id)
       return { status: 204 }
+    }
+  }
+  const pictureRoute = /^\/api\/wishes\/([^/]+)\/picture$/.exec(path)
+  if (pictureRoute) {
+    const wish = wishes.find((w) => w.id === pictureRoute[1])
+    if (!wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
+    if (method === 'GET') return pictureAnswer(wish, request)
+    if (method === 'DELETE') {
+      wish.picture = null
+      return { status: 200, body: publicWish(wish) }
+    }
+    if (method === 'PUT') {
+      if (rawBody.length > maxPictureBytes) return problem(413, 'payload_too_large')
+      if (rawBody.length === 0)
+        return problem(400, 'validation_failed', [{ field: 'picture', code: 'required' }])
+      const type = sniff(rawBody)
+      if (!type) return problem(400, 'validation_failed', [{ field: 'picture', code: 'unsupported_type' }])
+      wish.picture = { type, bytes: rawBody }
+      wish.image_id = null
+      return { status: 200, body: publicWish(wish) }
     }
   }
   const wishRoute = /^\/api\/wishes\/([^/]+)$/.exec(path)
@@ -506,11 +574,16 @@ function handle(
   return problem(404, 'not_found')
 }
 
-async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function readRaw(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk as Buffer)
-  const text = Buffer.concat(chunks).toString()
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {}
+  return Buffer.concat(chunks)
+}
+
+/** The body of a JSON request. A picture upload is raw bytes and has no JSON body. */
+function parseBody(raw: Buffer, path: string): Record<string, unknown> {
+  const text = raw.toString()
+  return text && !path.endsWith('/picture') ? (JSON.parse(text) as Record<string, unknown>) : {}
 }
 
 function send(response: ServerResponse, answer: Answer) {
@@ -520,7 +593,10 @@ function send(response: ServerResponse, answer: Answer) {
     'Cache-Control': 'no-store',
   }
   if (answer.cookies?.length) headers['Set-Cookie'] = answer.cookies
-  if (answer.image) {
+  Object.assign(headers, answer.headers)
+  if (answer.raw) {
+    response.writeHead(answer.status, headers).end(answer.raw)
+  } else if (answer.image) {
     headers['Content-Type'] = 'image/png'
     response.writeHead(answer.status, headers).end(answer.image)
   } else if (answer.body !== undefined) {
@@ -541,7 +617,7 @@ createServer(async (request, response) => {
   }
   if (url.pathname === '/__mock/answer') {
     // A test seeds the answer of the owner to the newest comment, without the owner page.
-    const body = await readBody(request)
+    const body = parseBody(await readRaw(request), url.pathname)
     const target = comments.at(-1)
     if (!target || typeof body.body !== 'string') return void response.writeHead(400).end()
     target.answers.push({ id: randomUUID(), body: body.body, created_at: now() })
@@ -563,7 +639,8 @@ createServer(async (request, response) => {
     return send(response, problem(403, 'origin_not_allowed'))
   }
   try {
-    send(response, handle(method, url.pathname, await readBody(request), request))
+    const raw = await readRaw(request)
+    send(response, handle(method, url.pathname, parseBody(raw, url.pathname), request, raw))
   } catch (error) {
     console.error(error)
     send(response, problem(500, 'internal'))

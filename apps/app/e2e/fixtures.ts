@@ -60,8 +60,32 @@ export async function signUp(page: Page, email = 'ada@example.com', password = '
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
 }
 
+/** A real PNG of one pixel. */
+export const tinyPng = {
+  name: 'wish.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+}
+
+/** Waits until the picture of a wish is on the page and the browser could decode it. */
+export async function expectPicture(page: Page, wish: string) {
+  const picture = page.getByRole('img', { name: `Picture of the wish ${wish}` })
+  await expect(picture).toBeVisible()
+  await expect
+    .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+    .toBeGreaterThan(0)
+}
+
 /** Creates a list with one wish and a guest link. Returns the bare link. */
-export async function listWithWish(page: Page, wish = 'Espresso machine', quantity = 1): Promise<string> {
+export async function listWithWish(
+  page: Page,
+  wish = 'Espresso machine',
+  quantity = 1,
+  picture: typeof tinyPng | null = null,
+): Promise<string> {
   await page.getByRole('link', { name: 'New list' }).click()
   await page.getByLabel('Title').fill('Birthday')
   await page.getByRole('button', { name: 'Save' }).click()
@@ -70,6 +94,7 @@ export async function listWithWish(page: Page, wish = 'Espresso machine', quanti
   await page.getByLabel('Title').fill(wish)
   await page.getByLabel('Price').fill('149,90')
   await page.getByLabel('How many').fill(String(quantity))
+  if (picture) await page.getByLabel('Picture', { exact: true }).setInputFiles(picture)
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: wish })).toBeVisible()
   await page.getByRole('button', { name: 'Create guest link' }).click()
