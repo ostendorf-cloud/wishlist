@@ -53,3 +53,8 @@ DELETE FROM mcp_refusals WHERE created_at < @before;
 
 -- name: LockOwner :one
 SELECT id FROM owners WHERE id = @id FOR UPDATE;
+
+-- name: RevokeApiTokensOfOwner :exec
+UPDATE api_tokens
+SET revoked_at = @now, updated_at = @now
+WHERE owner_id = @owner_id AND revoked_at IS NULL;

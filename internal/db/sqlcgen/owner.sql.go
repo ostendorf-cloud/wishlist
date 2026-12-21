@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearOwnerPassword = `-- name: ClearOwnerPassword :exec
+UPDATE owners SET password_hash = NULL, updated_at = $1 WHERE id = $2
+`
+
+type ClearOwnerPasswordParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) ClearOwnerPassword(ctx context.Context, arg ClearOwnerPasswordParams) error {
+	_, err := q.db.Exec(ctx, clearOwnerPassword, arg.Now, arg.ID)
+	return err
+}
+
 const createOwner = `-- name: CreateOwner :one
 
 INSERT INTO owners (id, email, email_key, password_hash, created_at, updated_at)
@@ -129,6 +143,15 @@ DELETE FROM sessions WHERE token_hash = $1
 
 func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSessionByTokenHash, tokenHash)
+	return err
+}
+
+const deleteSessionsOfOwner = `-- name: DeleteSessionsOfOwner :exec
+DELETE FROM sessions WHERE owner_id = $1
+`
+
+func (q *Queries) DeleteSessionsOfOwner(ctx context.Context, ownerID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionsOfOwner, ownerID)
 	return err
 }
 

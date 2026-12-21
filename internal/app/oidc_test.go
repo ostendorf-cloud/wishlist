@@ -286,16 +286,29 @@ func TestOIDCSameSubjectIsTheSameOwner(t *testing.T) {
 	}
 }
 
-func TestOIDCLinksAPasswordOwner(t *testing.T) {
+// A password sign-up does not prove that the person owns the address. When the real owner of the
+// address signs in through the provider, the account is theirs alone: whoever signed up with the
+// address first loses the password, the sessions, a pending second factor and the API tokens.
+func TestOIDCLinkMakesTheProviderTheOnlyWayIn(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
-	owner := e.client().signup("ada@example.com")
+
+	attacker := e.client()
+	owner := attacker.signup("ada@example.com")
+	list := attacker.createList("Birthday")
+	token := attacker.createToken("laptop", "write")
+	if res := attacker.post("/me/totp/setup", nil); res.Status != http.StatusOK {
+		t.Fatalf("setup = %d %s", res.Status, res.Body)
+	}
 
 	c := e.client()
 	requireLanding(t, signIn{sub: "sub-1", email: "ADA@example.com", verified: true}.run(t, p, c), origin+"/en-US/")
-	if got := requireSignedIn(t, c); got.Id != owner.Id {
-		t.Errorf("owner = %v, want the existing %v", got.Id, owner.Id)
+	if got := requireSignedIn(t, c); got.Id != owner.Id || got.HasPassword {
+		t.Errorf("owner = %+v, want the existing %v without a password", got, owner.Id)
+	}
+	if res := c.get("/lists/" + list.Id.String()); res.Status != http.StatusOK {
+		t.Errorf("the list after the link = %d, want the owner to keep it", res.Status)
 	}
 	if n := e.count("SELECT count(*) FROM owners"); n != 1 {
 		t.Errorf("owners = %d, want 1", n)
@@ -303,8 +316,19 @@ func TestOIDCLinksAPasswordOwner(t *testing.T) {
 	if n := e.count("SELECT count(*) FROM owner_identities WHERE owner_id = $1", owner.Id); n != 1 {
 		t.Errorf("identities = %d, want 1", n)
 	}
-	if res := e.client().post("/auth/login", map[string]string{"email": "ada@example.com", "password": password}); res.Status != http.StatusOK {
-		t.Errorf("password login = %d %s, want it to still work", res.Status, res.Body)
+
+	if res := attacker.get("/me"); res.Status != http.StatusUnauthorized {
+		t.Errorf("the old session = %d, want 401", res.Status)
+	}
+	res := e.client().post("/auth/login", map[string]string{"email": "ada@example.com", "password": password})
+	if res.Status != http.StatusUnauthorized || res.code(t) != gen.Unauthenticated {
+		t.Errorf("password login = %d %s, want the bad-login problem", res.Status, res.Body)
+	}
+	if n := e.count("SELECT count(*) FROM owner_totp"); n != 0 {
+		t.Errorf("second factors = %d, want 0", n)
+	}
+	if n := e.count("SELECT count(*) FROM api_tokens WHERE owner_id = $1 AND revoked_at IS NULL", owner.Id); n != 0 {
+		t.Errorf("active API tokens = %d, want 0 (token %v)", n, token.Id)
 	}
 }
 
@@ -500,9 +524,13 @@ func TestOIDCRefusesAKnownIdentityOfAnOwnerWithASecondFactor(t *testing.T) {
 	e := newEnv(t, withOIDC(p))
 	owner := e.client()
 	owner.signup(totpEmail)
-	// The identity is linked before the owner turns the second factor on.
-	requireLanding(t, signIn{sub: "sub-1", email: totpEmail, verified: true}.run(t, p, e.client()), origin+"/en-US/")
 	owner.enableTotp()
+	// A link through the provider ends the password, so no operation leads to this state. The guard
+	// is for a row that got there another way.
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO owner_identities (id, issuer, subject, owner_id, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, 'sub-1', id, now(), now() FROM owners`, p.server.URL); err != nil {
+		t.Fatal(err)
+	}
 
 	c := e.client()
 	requireLanding(t, signIn{sub: "sub-1", email: totpEmail, verified: true}.run(t, p, c), failure)

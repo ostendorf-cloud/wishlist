@@ -314,7 +314,16 @@ func (s *Service) resolveOwner(ctx context.Context, c idClaims) (*uuid.UUID, str
 			return nil, "the owner has a second factor", nil
 		}
 		identity.OwnerID = existing.ID
-		if err := s.q.CreateOwnerIdentity(ctx, identity); err != nil {
+		err := db.InTx(ctx, s.opts.DB, func(q *sqlcgen.Queries) error {
+			if err := q.CreateOwnerIdentity(ctx, identity); err != nil {
+				return err
+			}
+			if existing.PasswordHash == nil {
+				return nil
+			}
+			return takeOver(ctx, q, existing.ID, now)
+		})
+		if err != nil {
 			return nil, "identity could not be linked", err
 		}
 		return &existing.ID, "", nil
@@ -363,4 +372,27 @@ func logSafe(v string) string {
 		v = v[:64]
 	}
 	return v
+}
+
+// takeOver makes the provider the only way into an account that had a password. Sign-up does not
+// check that the person owns the address, so the password may be one of somebody else who signed up
+// with it first. The password, every session, the second factor and every API token of the account
+// end here; the person the provider vouches for keeps the lists.
+func takeOver(ctx context.Context, q *sqlcgen.Queries, owner uuid.UUID, now time.Time) error {
+	if err := q.ClearOwnerPassword(ctx, sqlcgen.ClearOwnerPasswordParams{ID: owner, Now: now}); err != nil {
+		return fmt.Errorf("clear the password: %w", err)
+	}
+	if err := q.DeleteSessionsOfOwner(ctx, owner); err != nil {
+		return fmt.Errorf("delete the sessions: %w", err)
+	}
+	if _, err := q.DeleteTOTP(ctx, owner); err != nil {
+		return fmt.Errorf("delete the second factor: %w", err)
+	}
+	if err := q.DeleteRecoveryCodes(ctx, owner); err != nil {
+		return fmt.Errorf("delete the recovery codes: %w", err)
+	}
+	if err := q.RevokeApiTokensOfOwner(ctx, sqlcgen.RevokeApiTokensOfOwnerParams{OwnerID: owner, Now: &now}); err != nil {
+		return fmt.Errorf("revoke the API tokens: %w", err)
+	}
+	return nil
 }

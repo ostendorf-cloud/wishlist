@@ -116,7 +116,7 @@ An operator can set one OpenID Connect provider. Owners then sign in through it 
 
 - Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
-- A first sign-in whose address matches an existing owner links to that owner only when the ID token says `email_verified: true`. Without a verified address the sign-in is refused.
+- A first sign-in whose address matches an existing owner links to that owner only when the ID token says `email_verified: true`. Without a verified address the sign-in is refused. Sign-up does not prove that a person owns the address, so a link ends the password, the sessions and the API tokens of that owner and makes the provider the only way in. An owner with a second factor is not linked and cannot sign in through the provider.
 - A first sign-in with no matching owner creates one without a password, also only with a verified address.
 - Signing out ends only the session of the wishlist, not the one at the provider.
 - The privacy policy is an external page, set with `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart). The operator must name the provider there, and the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
