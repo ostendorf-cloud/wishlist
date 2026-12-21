@@ -198,3 +198,77 @@ tests:
         template: templates/serviceaccount-api.yaml
       - equal: { path: spec.template.spec.serviceAccountName, value: default }
         template: templates/deployment-api.yaml
+
+  - it: sets no object store variable by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', any: true, content: { name: WISHLIST_OBJECT_STORE_ENDPOINT } }
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: WISHLIST_OBJECT_STORE_ }
+
+  - it: passes the object store, with the keys from the Secret
+    template: templates/deployment-api.yaml
+    set:
+      objectStore.endpoint: "http://seaweedfs:8333"
+      objectStore.bucket: pictures
+      objectStore.existingSecret: wk-store
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_OBJECT_STORE_ENDPOINT, value: "http://seaweedfs:8333" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_OBJECT_STORE_BUCKET, value: pictures } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OBJECT_STORE_ACCESS_KEY
+            valueFrom: { secretKeyRef: { name: wk-store, key: access-key } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OBJECT_STORE_SECRET_KEY
+            valueFrom: { secretKeyRef: { name: wk-store, key: secret-key } }
+      - notMatchRegex: { path: 'spec.template.spec.containers[0].env[*].name', pattern: WISHLIST_OBJECT_STORE_REGION }
+
+  - it: passes the region and the key names
+    template: templates/deployment-api.yaml
+    set:
+      objectStore.endpoint: "https://s3.example.com"
+      objectStore.region: eu-central-1
+      objectStore.bucket: pictures
+      objectStore.existingSecret: wk-store
+      objectStore.accessKeyKey: ak
+      objectStore.secretKeyKey: sk
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: WISHLIST_OBJECT_STORE_REGION, value: eu-central-1 } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OBJECT_STORE_ACCESS_KEY
+            valueFrom: { secretKeyRef: { name: wk-store, key: ak } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WISHLIST_OBJECT_STORE_SECRET_KEY
+            valueFrom: { secretKeyRef: { name: wk-store, key: sk } }
+
+  - it: fails when the endpoint has no bucket
+    template: templates/deployment-api.yaml
+    set:
+      objectStore.endpoint: "http://seaweedfs:8333"
+      objectStore.existingSecret: wk-store
+    asserts:
+      - failedTemplate: { errorPattern: objectStore.bucket }
+
+  - it: fails when the endpoint has no Secret
+    template: templates/deployment-api.yaml
+    set:
+      objectStore.endpoint: "http://seaweedfs:8333"
+      objectStore.bucket: pictures
+    asserts:
+      - failedTemplate: { errorPattern: objectStore.existingSecret }
+
+  - it: fails when the endpoint is not an http or https URL
+    template: templates/deployment-api.yaml
+    set:
+      objectStore.endpoint: "seaweedfs:8333"
+      objectStore.bucket: pictures
+      objectStore.existingSecret: wk-store
+    asserts:
+      - failedTemplate: {}

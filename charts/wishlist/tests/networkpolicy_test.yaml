@@ -116,3 +116,57 @@ tests:
       networkPolicyPreviewTo: []
     asserts:
       - lengthEqual: { path: spec.egress, count: 2 }
+
+  - it: has no object store rule by default
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+
+  - it: lets the API reach the port of the endpoint, by default on every pod
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 4 }
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 8333, protocol: TCP }] }
+      - equal: { path: 'spec.egress[2].to', value: [{ namespaceSelector: {} }] }
+      - equal: { path: 'spec.egress[3].ports', value: [{ port: 80, protocol: TCP }, { port: 443, protocol: TCP }] }
+
+  - it: uses 443 for https without a port
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "https://s3.example.com", bucket: pictures, existingSecret: s }
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 443, protocol: TCP }] }
+
+  - it: uses 80 for http without a port
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://minio.storage", bucket: pictures, existingSecret: s }
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 80, protocol: TCP }] }
+
+  - it: takes the peers of the object store
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+      networkPolicyObjectStoreTo:
+        - ipBlock: { cidr: 10.1.0.0/16 }
+    asserts:
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 10.1.0.0/16 } }] }
+
+  - it: allows every peer on the port when the peers are empty
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+      networkPolicyObjectStoreTo: []
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 8333, protocol: TCP }] }
+      - notExists: { path: 'spec.egress[2].to' }
+
+  - it: gives the migration no object store rule
+    template: templates/networkpolicy-migrate.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 2 }

@@ -130,3 +130,12 @@ migrate:
       memory: 128Mi
   backoffLimit: 1
   activeDeadlineSeconds: 120
+objectStore:
+  endpoint: "https://s3.example.com"
+  region: "eu-central-1"
+  bucket: "wishlist-pictures"
+  existingSecret: "wishlist-object-store"
+networkPolicyObjectStoreTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: storage
