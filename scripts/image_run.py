@@ -112,10 +112,12 @@ def app_problems(fetch: Fetch, api_url: str) -> list[str]:
 # What an answer of the documentation site has to show: (path, status, a part of the body).
 DOCS_PAGES = (
     ("/healthz", 200, '"ok"'),
-    # The root leads to the first page: the prerendered page names it in its refresh and its link.
-    ("/", 200, "/getting-started/what-is-wishlist"),
+    # The root leads to a language, and a language to the first page. The prerendered page names
+    # the target in its refresh and its link.
+    ("/", 200, "en-US/"),
+    ("/en-US", 200, "/en-US/getting-started/what-is-wishlist"),
     ("/de-DE", 200, "/de-DE/getting-started/what-is-wishlist"),
-    ("/guides/share-a-guest-link", 200, "guest link"),
+    ("/en-US/guides/share-a-guest-link", 200, "guest link"),
     ("/llms.txt", 200, "wishlist"),
     ("/no-such-page", 404, ""),
 )
@@ -301,7 +303,7 @@ def real_steps(compose: str) -> Steps:
             *docs_problems(fetch_docs),
             *page_problems(
                 fetch_docs,
-                "/guides/share-a-guest-link",
+                "/en-US/guides/share-a-guest-link",
                 list(LEGAL_SETTINGS.values()),
                 ["site-config.json"],
             ),

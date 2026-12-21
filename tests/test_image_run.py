@@ -150,9 +150,10 @@ def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
     headers = {**GOOD_HEADERS, "Content-Security-Policy": DOCS_CSP}
     bodies = {
         "/healthz": '{"status":"ok"}',
-        "/": '<a href="/getting-started/what-is-wishlist">',
+        "/": '<a href="en-US/">',
+        "/en-US": '<a href="/en-US/getting-started/what-is-wishlist">',
         "/de-DE": '<a href="/de-DE/getting-started/what-is-wishlist">',
-        "/guides/share-a-guest-link": "the guest link",
+        "/en-US/guides/share-a-guest-link": "the guest link",
         "/llms.txt": "# wishlist",
         "/no-such-page": "not found",
     }

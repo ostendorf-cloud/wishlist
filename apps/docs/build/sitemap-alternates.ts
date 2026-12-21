@@ -5,6 +5,7 @@
 //
 // - The index lists only the languages of the site. The module lists a sitemap for every language
 //   of the theme, and most of them have no address.
+// - An address without a language tag is dropped: the root and the section roots only redirect.
 // - Every address lists the alternate links of all its languages. The module knows only the
 //   languages that the content source pairs, so a page of the API reference has no link to its
 //   German version, while the head of the page has one.
@@ -19,22 +20,22 @@ function plain(loc: string): string {
   return loc.replace(/(\/__ss_base__)+/g, '')
 }
 
-/** Splits an address into the page and its language. The default language has no prefix. */
-export function pageOf(
-  loc: string,
-  locales: string[],
-  defaultLocale: string,
-): { key: string; locale: string } {
-  const address = plain(loc)
-  const match = /^(https?:\/\/[^/]+)(\/[^/]+)?(\/.*)?$/.exec(address)
+/**
+ * Splits an address into the page and its language. Every page lives under the tag of its
+ * language. An address without one is the root or the redirect page of a section, which is no page
+ * and has no place in a sitemap.
+ */
+export function pageOf(loc: string, locales: string[]): { key: string; locale: string } | undefined {
+  const match = /^(https?:\/\/[^/]+)(\/[^/]+)?(\/.*)?$/.exec(plain(loc))
   const first = match?.[2]?.slice(1)
-  if (match && first && locales.includes(first) && first !== defaultLocale) {
-    return { key: `${match[1]}${match[3] ?? ''}`, locale: first }
-  }
-  return { key: address, locale: defaultLocale }
+  if (!match || !first || !locales.includes(first)) return undefined
+  return { key: `${match[1]}${match[3] ?? ''}`, locale: first }
 }
 
-/** Writes the alternate links of every address of the sitemaps of the languages. Returns the new files. */
+/**
+ * Drops the addresses that are no page and writes the alternate links of every other address
+ * of the sitemaps of the languages. Returns the new files.
+ */
 export function withAlternates(
   files: Map<string, string>,
   locales: string[],
@@ -44,11 +45,11 @@ export function withAlternates(
   for (const text of files.values()) {
     for (const block of text.match(urlBlock) ?? []) {
       const loc = locOf.exec(block)?.[1]
-      if (!loc) continue
-      const { key, locale } = pageOf(loc, locales, defaultLocale)
-      const group = groups.get(key) ?? new Map<string, string>()
-      group.set(locale, loc)
-      groups.set(key, group)
+      const page = loc ? pageOf(loc, locales) : undefined
+      if (!loc || !page) continue
+      const group = groups.get(page.key) ?? new Map<string, string>()
+      group.set(page.locale, loc)
+      groups.set(page.key, group)
     }
   }
   const out = new Map<string, string>()
@@ -57,8 +58,9 @@ export function withAlternates(
       name,
       text.replace(urlBlock, (block) => {
         const loc = locOf.exec(block)?.[1]
-        if (!loc) return block
-        const group = groups.get(pageOf(loc, locales, defaultLocale).key)
+        const page = loc ? pageOf(loc, locales) : undefined
+        if (!loc || !page) return ''
+        const group = groups.get(page.key)
         if (!group) return block
         const links = [...locales, 'x-default']
           .map((hreflang) => ({

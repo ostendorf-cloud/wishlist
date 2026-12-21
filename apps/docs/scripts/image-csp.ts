@@ -44,17 +44,19 @@ try {
     }
   })
 
-  // The root of each language leads to the first page of Getting started.
+  // The root of the site and of each language leads to the first page of Getting started.
   const roots: Record<string, string> = {
-    '/': '/getting-started/what-is-wishlist',
+    '/': '/en-US/getting-started/what-is-wishlist',
+    '/en-US': '/en-US/getting-started/what-is-wishlist',
     '/de-DE': '/de-DE/getting-started/what-is-wishlist',
   }
   for (const path of [
     '/',
+    '/en-US',
     '/de-DE',
-    '/guides/share-a-guest-link',
+    '/en-US/guides/share-a-guest-link',
     '/de-DE/concepts/the-owner-never-sees-what-guests-took',
-    '/api/auth/login',
+    '/en-US/api/auth/login',
   ]) {
     const response = await page.goto(at(path), { waitUntil: 'networkidle' })
     if (response?.status() !== 200) problems.push(`${path} answered ${response?.status()}`)
@@ -74,7 +76,7 @@ try {
 
   // The links to the imprint and the privacy policy come from the settings of the running image.
   // The file server writes them into the HTML, and the footer shows them without a script.
-  await page.goto(at('/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
+  await page.goto(at('/en-US/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
   for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
     if (!href) continue
     await page
@@ -107,7 +109,7 @@ try {
   }
 
   // The search runs SQLite as WebAssembly in the page. It has to find a page.
-  await page.goto(at('/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
+  await page.goto(at('/en-US/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
   await page.keyboard.press('Control+k')
   await page.keyboard.type('wish')
   await page.getByRole('dialog').getByText(/wish/i).first().waitFor({ timeout: 10_000 })

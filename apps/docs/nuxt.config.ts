@@ -39,6 +39,7 @@ export default defineNuxtConfig({
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   i18n: {
+    strategy: 'prefix',
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
     detectBrowserLanguage: { fallbackLocale: 'en-US' },
