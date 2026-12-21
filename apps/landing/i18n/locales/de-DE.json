@@ -1,0 +1,101 @@
+{
+  "app": {
+    "name": "my-wishes"
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "meta": {
+    "title": "my-wishes: Wunschlisten, bei denen Geschenke eine Überraschung bleiben",
+    "description": "Lege eine Wunschliste an, teile einen Link und lass deine Gäste einen Wunsch übernehmen oder etwas dazugeben. Du siehst nie, wer was übernommen oder zugesagt hat, so bleibt jedes Geschenk eine Überraschung."
+  },
+  "nav": {
+    "home": "my-wishes, Startseite",
+    "label": "Hauptnavigation",
+    "app": "Zur App"
+  },
+  "preferences": {
+    "languageCurrent": "Sprache: {name}",
+    "theme": "Darstellung",
+    "themeCurrent": "Darstellung: {name}"
+  },
+  "theme": {
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "hero": {
+    "title": "Wunschlisten, bei denen Geschenke eine Überraschung bleiben.",
+    "lead": "Lege eine Liste an, teile einen Link und lass deine Gäste einen Wunsch übernehmen oder etwas dazugeben. Sie sehen, was vergeben ist. Du siehst nie, wer was übernommen hat.",
+    "open": "Zur App",
+    "how": "So funktioniert es",
+    "windowTitle": "Eine Liste, wie deine Gäste sie sehen",
+    "pictureAlt": "Die Seite eines Gastes zur Liste „Ada wird 40“: eine Espressomaschine mit Zusagen, Wanderschuhe, die jemand übernommen hat, ein Backbuch mit einem noch freien Exemplar und eine Picknickdecke."
+  },
+  "how": {
+    "eyebrow": "So funktioniert es",
+    "title": "Drei Schritte vom Wunsch zum Geschenk",
+    "intro": "Du legst die Liste an. Den Rest machen deine Gäste, und du hältst dich raus.",
+    "steps": {
+      "list": {
+        "title": "Liste anlegen",
+        "text": "Füge Wünsche mit Titel, Link, Shop, Preis, Wichtigkeit und Anzahl hinzu. Füge den Link zu einem Produkt ein, und my-wishes trägt ein, was es findet."
+      },
+      "share": {
+        "title": "Link teilen",
+        "text": "Schalte den Gästelink ein und schicke ihn an Familie und Freunde. Deine Gäste brauchen kein Konto. Schalte den Link wieder aus, wenn du aufhören willst."
+      },
+      "take": {
+        "title": "Gäste übernehmen einen Wunsch",
+        "text": "Ein Gast übernimmt einen Wunsch oder gibt Geld für einen dazu. Andere Gäste sehen, dass er vergeben ist oder dass Geld zugesagt ist, damit niemand dasselbe Geschenk zweimal kauft."
+      }
+    }
+  },
+  "features": {
+    "eyebrow": "Was es kann",
+    "title": "Was du damit machen kannst",
+    "intro": "Nur das, was die App heute kann.",
+    "wishes": {
+      "title": "Wünsche mit Details",
+      "text": "Jeder Wunsch hat einen Titel, einen Link, den Shop, den Preis, eine Wichtigkeit, eine Anzahl und ein Bild. Markiere, was du dir am meisten wünschst."
+    },
+    "link": {
+      "title": "Wunsch aus einem Shop-Link füllen",
+      "text": "Füge die Adresse einer Produktseite ein. my-wishes liest Titel, Shop, Preis und Bild aus, und du änderst vor dem Speichern, was du willst."
+    },
+    "take": {
+      "title": "Wunsch übernehmen oder etwas dazugeben",
+      "text": "Ein Gast übernimmt einen Wunsch oder sagt einen Betrag für einen Wunsch mit Preis und der Anzahl eins zu. Später gibt er den Wunsch zurück oder zieht die Zusage zurück."
+    },
+    "blind": {
+      "title": "Du siehst nie, wer was übernommen hat",
+      "text": "Wer die Liste anlegt, sieht keine Übernahme und keine Zusage, nicht einmal, dass es eine gab. Die Überraschung gehört zu my-wishes und ist keine Einstellung."
+    },
+    "comments": {
+      "title": "Privat nachfragen",
+      "text": "Ein Gast kann einen Kommentar zu einem Wunsch schreiben. Er ist ein privater Verlauf zwischen diesem Gast und dir. Du siehst den Namen, den der Gast eingegeben hat, und sonst nichts über ihn."
+    },
+    "totp": {
+      "title": "Ein zweiter Faktor für dein Konto",
+      "text": "Schalte einen zweiten Faktor mit einer Authenticator-App ein. Für den Tag, an dem du das Telefon verlierst, bekommst du Wiederherstellungscodes."
+    }
+  },
+  "cta": {
+    "title": "Starte deine Liste",
+    "text": "Lege ein Konto an, füge deinen ersten Wunsch hinzu und schicke den Link."
+  },
+  "error": {
+    "title": "Diese Seite gibt es nicht",
+    "text": "Die Adresse stimmt nicht oder die Seite ist weg. Wenn du über einen Gästelink gekommen bist, bitte den Besitzer der Liste um einen neuen.",
+    "home": "Zur Startseite"
+  },
+  "footer": {
+    "label": "Fußbereich",
+    "legalLabel": "Rechtliches",
+    "tagline": "Wunschlisten, bei denen Geschenke eine Überraschung bleiben.",
+    "repository": "Quellcode",
+    "imprint": "Impressum",
+    "privacy": "Datenschutz",
+    "newTab": "(öffnet in einem neuen Tab)"
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "app": {
+    "name": "my-wishes"
+  },
+  "a11y": {
+    "skip": "Skip to the content"
+  },
+  "meta": {
+    "title": "my-wishes: wish lists where gifts stay a surprise",
+    "description": "Make a wish list, share one link and let your guests take a wish or chip in for it. You never see who took or pledged what, so every gift stays a surprise."
+  },
+  "nav": {
+    "home": "my-wishes, home",
+    "label": "Main",
+    "app": "Open the app"
+  },
+  "preferences": {
+    "languageCurrent": "Language: {name}",
+    "theme": "Theme",
+    "themeCurrent": "Theme: {name}"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "hero": {
+    "title": "Wish lists where gifts stay a surprise.",
+    "lead": "Make a list, share one link and let your guests take a wish or chip in for it. They see what is taken. You never see who took what.",
+    "open": "Open the app",
+    "how": "See how it works",
+    "windowTitle": "A list as your guests see it",
+    "pictureAlt": "The page of a guest for the list \"Ada turns 40\": an espresso machine with pledges, hiking boots that someone took, a baking book with one copy still open and a picnic blanket."
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "Three steps from a wish to a gift",
+    "intro": "You make the list. Your guests do the rest, and you stay out of it.",
+    "steps": {
+      "list": {
+        "title": "Make a list",
+        "text": "Add wishes with a title, a link, the shop, the price, how much you want it and how many you want. Paste the link to a product and my-wishes fills in what it finds."
+      },
+      "share": {
+        "title": "Share the link",
+        "text": "Turn on the guest link and send it to your family and friends. Your guests need no account. Turn the link off again when you want to stop."
+      },
+      "take": {
+        "title": "Guests take a wish",
+        "text": "A guest takes a wish or chips in money towards one. Other guests see that it is taken or that money is pledged, so nobody buys the same gift twice."
+      }
+    }
+  },
+  "features": {
+    "eyebrow": "What it does",
+    "title": "What you can do with it",
+    "intro": "Only what the app does today.",
+    "wishes": {
+      "title": "Wishes with details",
+      "text": "Each wish has a title, a link, the shop, the price, a priority, a quantity and a picture. Mark what you want most."
+    },
+    "link": {
+      "title": "Fill a wish from a shop link",
+      "text": "Paste the address of a product page. my-wishes reads the title, the shop, the price and the picture, and you change anything before you save."
+    },
+    "take": {
+      "title": "Take a wish or chip in",
+      "text": "A guest takes a wish, or pledges an amount towards a wish that has a price and a quantity of one. Later the guest gives the wish back or withdraws the pledge."
+    },
+    "blind": {
+      "title": "You never see who took what",
+      "text": "The owner of a list sees no reservation and no pledge, and not even that one happened. The surprise is part of how my-wishes works, not a setting."
+    },
+    "comments": {
+      "title": "Ask in private",
+      "text": "A guest can write a comment on a wish. It is a private thread between that guest and you. You see the name the guest typed and nothing else about them."
+    },
+    "totp": {
+      "title": "A second factor for your account",
+      "text": "Turn on a second factor with an authenticator app. You get recovery codes for the day you lose the phone."
+    }
+  },
+  "cta": {
+    "title": "Start your list",
+    "text": "Create an account, add your first wish and send the link."
+  },
+  "error": {
+    "title": "This page does not exist",
+    "text": "The address is wrong or the page is gone. If you came from a guest link, ask the owner of the list for a new one.",
+    "home": "To the start page"
+  },
+  "footer": {
+    "label": "Footer",
+    "legalLabel": "Legal",
+    "tagline": "Wish lists where gifts stay a surprise.",
+    "repository": "Source code",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "newTab": "(opens in a new tab)"
+  }
+}

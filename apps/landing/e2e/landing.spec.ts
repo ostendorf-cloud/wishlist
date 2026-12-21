@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test as base, type Page, type Route } from '@playwright/test'
+
+// The build of the suite uses the default addresses of shared/settings.ts.
+const app = 'https://app.my-wishes.de'
+const repository = 'https://github.com/ostendorf-cloud/wishlist'
+const imprint = 'https://simon-ostendorf.de/imprint'
+const privacy = 'https://simon-ostendorf.de/privacy'
+
+// Every test fails on a console error, a page error or a request to another origin.
+const test = base.extend({
+  page: async ({ page, baseURL }, use) => {
+    const problems: string[] = []
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return
+      // The page of an unknown address: the browser logs the status 404, and Nuxt logs the error it shows.
+      if (/\/(no-such-page|s\/some-token)$/.test(page.url())) return
+      problems.push(message.text())
+    })
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('request', (request) => {
+      const url = request.url()
+      if (
+        !url.startsWith('data:') &&
+        !url.startsWith('blob:') &&
+        new URL(url).origin !== new URL(baseURL!).origin
+      )
+        problems.push(`request to another origin: ${url}`)
+    })
+    await use(page)
+    expect(problems).toEqual([])
+  },
+})
+
+const pages = [
+  { locale: 'en-US', heading: 'Wish lists where gifts stay a surprise.', open: 'Open the app' },
+  {
+    locale: 'de-DE',
+    heading: 'Wunschlisten, bei denen Geschenke eine Überraschung bleiben.',
+    open: 'Zur App',
+  },
+]
+
+for (const { locale, heading, open } of pages) {
+  test.describe(locale, () => {
+    test('renders one h1, the landmarks and the sections', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      await expect(page.locator('html')).toHaveAttribute('lang', locale)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+      await expect(page.getByRole('banner')).toBeVisible()
+      await expect(page.getByRole('main')).toBeVisible()
+      await expect(page.getByRole('contentinfo')).toBeVisible()
+      // How it works, what it does and the closing call to action.
+      await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3)
+      await expect(
+        page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) }),
+      ).toHaveCount(9)
+    })
+
+    test('has the head of a page that search engines read', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      await expect(page).toHaveTitle(/my-wishes/)
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{40,}/)
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        `https://my-wishes.de/${locale}/`,
+      )
+      const alternates = await page
+        .locator('link[rel="alternate"][hreflang]')
+        .evaluateAll((links) =>
+          links.map((link) => [link.getAttribute('hreflang'), link.getAttribute('href')]),
+        )
+      expect(alternates).toEqual([
+        ['en-US', 'https://my-wishes.de/en-US/'],
+        ['de-DE', 'https://my-wishes.de/de-DE/'],
+        ['x-default', 'https://my-wishes.de/en-US/'],
+      ])
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+        'content',
+        `https://my-wishes.de/og/og-${locale}.png`,
+      )
+      await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200')
+      await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '630')
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        'content',
+        'summary_large_image',
+      )
+      const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? '')
+      expect(data['@graph'].map((item: { '@type': string }) => item['@type'])).toEqual([
+        'WebSite',
+        'SoftwareApplication',
+      ])
+      const picture = await page.request.get(`/og/og-${locale}.png`)
+      expect(picture.status()).toBe(200)
+      expect(picture.headers()['content-type']).toBe('image/png')
+      // The text is in the HTML of the build, not made by a script.
+      const html = await (await page.request.get(`/${locale}`)).text()
+      expect(html).toContain(heading)
+    })
+
+    test('links to the settings, not to a fixed address', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      const buttons = page.getByRole('link', { name: open })
+      // The header, the hero and the closing call to action.
+      await expect(buttons).toHaveCount(3)
+      for (const link of await buttons.all()) await expect(link).toHaveAttribute('href', app)
+      const footer = page.getByRole('contentinfo')
+      await expect(footer.getByRole('link', { name: /Source code|Quellcode/ })).toHaveAttribute(
+        'href',
+        repository,
+      )
+      await expect(footer.getByRole('link', { name: /Imprint|Impressum/ })).toHaveAttribute('href', imprint)
+      await expect(footer.getByRole('link', { name: /Privacy|Datenschutz/ })).toHaveAttribute('href', privacy)
+      // The legal pages open in a new tab and send nothing about this page.
+      await expect(footer.getByRole('link', { name: /Imprint|Impressum/ })).toHaveAttribute(
+        'rel',
+        'noopener noreferrer',
+      )
+    })
+
+    test('says what the owner cannot see and has no form and no number', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      await expect(page.locator('form, input')).toHaveCount(0)
+      await expect(
+        page.getByRole('heading', { level: 3, name: /never see who took what|nie, wer was übernommen/ }),
+      ).toBeVisible()
+    })
+
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`has no accessibility finding in ${scheme} at desktop and phone width`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        for (const width of [1440, 360]) {
+          await page.setViewportSize({ width, height: 900 })
+          await page.goto(`/${locale}/`)
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+          const result = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+            .analyze()
+          expect(
+            result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+          ).toEqual([])
+        }
+      })
+    }
+
+    test('has no horizontal scroll at 360 pixels', async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 780 })
+      await page.goto(`/${locale}/`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+    })
+
+    test('sets width and height on every picture, so nothing shifts', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      const sizes = await page
+        .locator('img')
+        .evaluateAll((images) =>
+          images.map((image) => [
+            image.getAttribute('width'),
+            image.getAttribute('height'),
+            image.getAttribute('alt'),
+          ]),
+        )
+      expect(sizes.length).toBe(2)
+      for (const [width, height, alt] of sizes) {
+        expect(Number(width)).toBeGreaterThan(0)
+        expect(Number(height)).toBeGreaterThan(0)
+        expect(alt?.length).toBeGreaterThan(20)
+      }
+    })
+  })
+}
+
+// Loads a page and holds back its scripts. What the page shows now is what the prerendered HTML
+// and the script in the head make of it, before the application runs. The returned function lets
+// the application run.
+async function holdScripts(page: Page, url: string) {
+  const held: Route[] = []
+  // Only the scripts of the build wait. A stylesheet that waits would hold back the scripts after it.
+  let released = false
+  await page.route('**/_nuxt/*.js', (route) => {
+    if (released) void route.continue()
+    else held.push(route)
+  })
+  await page.goto(url, { waitUntil: 'commit' })
+  await page.locator('footer').waitFor({ state: 'attached' })
+  return async () => {
+    released = true
+    for (const route of held) await route.continue()
+    await page.waitForLoadState('networkidle')
+  }
+}
+
+const shownThemeIcons = (page: Page) =>
+  page
+    .locator('[data-theme-icon]:visible')
+    .evaluateAll((icons) => icons.map((i) => i.getAttribute('data-theme-icon')))
+
+test('the language control is the flag named for the current locale and switching keeps the page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  const run = await holdScripts(page, '/de-DE/')
+  // Before the application runs: the server rendered the flag and the name of the locale.
+  const german = page.getByRole('banner').getByRole('button', { name: 'Sprache: Deutsch' })
+  await expect(german).toBeVisible()
+  await expect(german.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+  await expect(german.locator('svg rect[fill="#dd0000"]')).toHaveCount(1)
+  await run()
+
+  await german.click()
+  await page.getByRole('menuitemradio', { name: 'English' }).click()
+  await expect(page).toHaveURL(/\/en-US\/?$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(pages[0]!.heading)
+  const english = page.getByRole('banner').getByRole('button', { name: 'Language: English' })
+  await expect(english).toBeVisible()
+  await english.click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  await expect(page).toHaveURL(/\/de-DE\/?$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(pages[1]!.heading)
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sprache: Deutsch' })).toBeVisible()
+})
+
+test('the language switch stores the choice in the cookie wishlist_locale', async ({ page, context }) => {
+  await page.goto('/en-US/')
+  await page.getByRole('banner').getByRole('button', { name: 'Language: English' }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  await expect(page).toHaveURL(/\/de-DE\/?$/)
+  const cookies = await context.cookies()
+  expect(cookies.find((cookie) => cookie.name === 'wishlist_locale')?.value).toBe('de-DE')
+})
+
+test('the language list marks the current language and names each language in its own words', async ({
+  page,
+}) => {
+  await page.goto('/en-US/')
+  await page.getByRole('banner').getByRole('button', { name: 'Language: English' }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'English' })).toBeChecked()
+  await expect(page.getByRole('menuitemradio', { name: 'Deutsch' })).not.toBeChecked()
+})
+
+for (const choice of ['light', 'dark', 'system'] as const) {
+  test(`the color mode control shows the icon of the stored choice ${choice} before the first script`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ([key, value]) =>
+        value === 'system' ? localStorage.removeItem(key!) : localStorage.setItem(key!, value!),
+      ['ui-color-mode', choice],
+    )
+    const run = await holdScripts(page, '/en-US/')
+    expect(await shownThemeIcons(page)).toEqual([choice])
+    await run()
+    // The application agrees: same icon, and the name of the control names the choice.
+    expect(await shownThemeIcons(page)).toEqual([choice])
+    const name = { light: 'Light', dark: 'Dark', system: 'System' }[choice]
+    await expect(page.getByRole('banner').getByRole('button', { name: `Theme: ${name}` })).toBeVisible()
+  })
+}
+
+test('the color mode control updates at once, changes the page and the picture, and survives a reload', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/en-US/')
+  const html = page.locator('html')
+  const visiblePictures = () =>
+    page.locator('img:visible').evaluateAll((images) => images.map((i) => (i as HTMLImageElement).currentSrc))
+  expect(await shownThemeIcons(page)).toEqual(['system'])
+  await expect(html).not.toHaveClass(/dark/)
+  const light = await visiblePictures()
+  expect(light).toHaveLength(1)
+  expect(light[0]).toContain('-light-')
+
+  const choose = async (name: string) => {
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: /^Theme/ })
+      .click()
+    await page.getByRole('menuitemradio', { name }).click()
+  }
+
+  await choose('Dark')
+  await expect(html).toHaveClass(/dark/)
+  expect(await shownThemeIcons(page)).toEqual(['dark'])
+  const dark = await visiblePictures()
+  expect(dark).toHaveLength(1)
+  expect(dark[0]).toContain('-dark-')
+
+  const run = await holdScripts(page, '/en-US/')
+  expect(await shownThemeIcons(page)).toEqual(['dark'])
+  await run()
+  await expect(html).toHaveClass(/dark/)
+
+  await choose('Light')
+  expect(await shownThemeIcons(page)).toEqual(['light'])
+  await expect(html).not.toHaveClass(/dark/)
+
+  await choose('System')
+  expect(await shownThemeIcons(page)).toEqual(['system'])
+  await expect(html).not.toHaveClass(/dark/)
+})
+
+test('the color mode menu lists light, dark and system and marks the current one', async ({ page }) => {
+  await page.goto('/en-US/')
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: /^Theme/ })
+    .click()
+  await expect(page.getByRole('menuitemradio', { name: 'System' })).toBeChecked()
+  await expect(page.getByRole('menuitemradio')).toHaveCount(3)
+})
+
+test('the header has the language, the color mode and the app, in that order', async ({ page }) => {
+  await page.goto('/en-US/')
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Theme: System' })).toBeVisible()
+  const names = await page
+    .getByRole('banner')
+    .locator('nav a, nav button')
+    .evaluateAll((items) => items.map((i) => i.getAttribute('aria-label') ?? i.textContent?.trim()))
+  expect(names).toEqual(['Language: English', 'Theme: System', 'Open the app'])
+})
+
+test('the system theme follows the preference of the browser', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/de-DE/')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+})
+
+test.describe('the root address', () => {
+  test.use({ locale: 'de-DE' })
+
+  test('sends a browser in German to the German page', async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/de-DE\/?$/)
+  })
+})
+
+test.describe('the root address in another language', () => {
+  test.use({ locale: 'fr-FR' })
+
+  test('sends the rest to English', async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/en-US\/?$/)
+  })
+
+  test('sends a visitor to the stored choice before the language of the browser', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: 'wishlist_locale', value: 'de-DE', url: baseURL! }])
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/de-DE\/?$/)
+  })
+})
+
+test('the root page links both languages without a script', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('my-wishes')
+  await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE/')
+  await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US/')
+  // The page is parsed by the browser: no inline script, no inline style, no style attribute.
+  await expect(page.locator('script:not([src]), style, [style]')).toHaveCount(0)
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+  await context.close()
+})
+
+test('an unknown address answers 404 with the page of the site', async ({ page }) => {
+  const response = await page.goto('/no-such-page')
+  expect(response?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+// The old guest links of the app, /s/<token>, are not redirected. The landing answers them like
+// any unknown address.
+test('an old guest link answers 404 with the 404 page and no redirect', async ({ page }) => {
+  const requests: string[] = []
+  page.on('response', (response) => {
+    if (response.status() >= 300 && response.status() < 400) requests.push(response.url())
+  })
+  const response = await page.goto('/s/some-token')
+  expect(response?.status()).toBe(404)
+  expect(new URL(page.url()).pathname).toBe('/s/some-token')
+  expect(requests).toEqual([])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/This page does not exist/)
+  await expect(page.getByRole('link', { name: 'To the start page' })).toBeVisible()
+})
+
+test('the named addresses answer 200 and the same address without a slash is a redirect', async ({
+  request,
+}) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  const named = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]!)
+  expect(named).toHaveLength(2)
+  for (const address of named) {
+    const path = new URL(address).pathname
+    const answer = await request.get(path, { maxRedirects: 0 })
+    expect(answer.status(), path).toBe(200)
+    const bare = await request.get(path.replace(/\/$/, ''), { maxRedirects: 0 })
+    expect(bare.status(), path).toBe(301)
+    expect(bare.headers()['location'], path).toBe(path)
+    const html = await answer.text()
+    expect(html).toContain(`<link rel="canonical" href="${address}"`)
+    expect(html).toContain(`<meta property="og:url" content="${address}"`)
+  }
+})
+
+test('robots.txt and the sitemap are there', async ({ request }) => {
+  const robots = await request.get('/robots.txt')
+  expect(await robots.text()).toContain('Sitemap: https://my-wishes.de/sitemap.xml')
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  expect(sitemap).toContain('<loc>https://my-wishes.de/en-US/</loc>')
+  expect(sitemap).toContain('<loc>https://my-wishes.de/de-DE/</loc>')
+  expect(sitemap).toContain('hreflang="de-DE" href="https://my-wishes.de/de-DE/"')
+  expect(sitemap).toContain('hreflang="x-default" href="https://my-wishes.de/en-US/"')
+})
+
+test('works with the keyboard: the first stop skips to the content', async ({ page }) => {
+  await page.goto('/en-US/')
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to the content' })
+  await expect(skip).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#main$/)
+})

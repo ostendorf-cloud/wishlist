@@ -1,0 +1,157 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The look of the landing page of my-wishes: warm neutral grays and one coral accent. They override
+ * the tokens of the UI library. The accent is the role `primary`: it marks the main action, the
+ * focus ring, the mark and the small labels. The landing has its own look and does not take the
+ * tokens of the web app. This is the only place of the landing page with color values.
+ */
+:root {
+  --radius: 0.625rem;
+
+  --background: oklch(0.985 0.004 60);
+  --foreground: oklch(0.24 0.012 40);
+  --card: oklch(1 0.002 60);
+  --card-foreground: oklch(0.24 0.012 40);
+  --popover: oklch(1 0.002 60);
+  --popover-foreground: oklch(0.24 0.012 40);
+
+  --primary: oklch(0.52 0.175 32);
+  --primary-foreground: oklch(0.99 0.004 60);
+  --secondary: oklch(0.965 0.007 60);
+  --secondary-foreground: oklch(0.28 0.012 40);
+  --muted: oklch(0.965 0.007 60);
+  --muted-foreground: oklch(0.48 0.014 40);
+  --accent: oklch(0.945 0.012 55);
+  --accent-foreground: oklch(0.24 0.012 40);
+  --destructive: oklch(0.5 0.19 27);
+
+  --border: oklch(0.915 0.008 60);
+  --input: oklch(0.62 0.012 50);
+  --ring: oklch(0.52 0.175 32);
+
+  --sidebar: oklch(0.975 0.005 60);
+  --sidebar-foreground: oklch(0.28 0.012 40);
+  --sidebar-primary: oklch(0.52 0.175 32);
+  --sidebar-primary-foreground: oklch(0.99 0.004 60);
+  --sidebar-accent: oklch(0.945 0.012 55);
+  --sidebar-accent-foreground: oklch(0.24 0.012 40);
+  --sidebar-border: oklch(0.915 0.008 60);
+  --sidebar-ring: oklch(0.52 0.175 32);
+}
+
+.dark {
+  --background: oklch(0.18 0.008 40);
+  --foreground: oklch(0.96 0.006 60);
+  --card: oklch(0.215 0.009 40);
+  --card-foreground: oklch(0.96 0.006 60);
+  --popover: oklch(0.235 0.01 40);
+  --popover-foreground: oklch(0.96 0.006 60);
+
+  --primary: oklch(0.76 0.13 35);
+  --primary-foreground: oklch(0.2 0.03 32);
+  --secondary: oklch(0.27 0.01 40);
+  --secondary-foreground: oklch(0.96 0.006 60);
+  --muted: oklch(0.27 0.01 40);
+  --muted-foreground: oklch(0.73 0.012 50);
+  --accent: oklch(0.31 0.014 40);
+  --accent-foreground: oklch(0.96 0.006 60);
+  --destructive: oklch(0.7 0.16 25);
+
+  --border: oklch(0.31 0.01 40);
+  --input: oklch(0.56 0.012 45);
+  --ring: oklch(0.76 0.13 35);
+
+  --sidebar: oklch(0.215 0.009 40);
+  --sidebar-foreground: oklch(0.96 0.006 60);
+  --sidebar-primary: oklch(0.76 0.13 35);
+  --sidebar-primary-foreground: oklch(0.2 0.03 32);
+  --sidebar-accent: oklch(0.31 0.014 40);
+  --sidebar-accent-foreground: oklch(0.96 0.006 60);
+  --sidebar-border: oklch(0.31 0.01 40);
+  --sidebar-ring: oklch(0.76 0.13 35);
+}
+
+/* The product picture exists in a light and a dark version. The class on the html element, set
+   before the first paint, decides which one shows. */
+.shot-dark {
+  display: none;
+}
+
+.dark .shot-dark {
+  display: block;
+}
+
+.dark .shot-light {
+  display: none;
+}
+
+/* The color mode control has an icon for each choice. The attribute on the html element, set before
+   the first paint from the stored choice, decides which one shows. Without it the choice is system. */
+.theme-icon {
+  display: none;
+}
+
+html:not([data-theme-preference]) .theme-icon-system,
+html[data-theme-preference='system'] .theme-icon-system,
+html[data-theme-preference='light'] .theme-icon-light,
+html[data-theme-preference='dark'] .theme-icon-dark {
+  display: block;
+}
+
+/* A jump to an anchor leaves room for the sticky header. */
+html {
+  scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* The hero has a soft wash of the accent from above. Every color comes from the tokens. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 70% 55% at 50% 0%,
+    color-mix(in oklch, var(--primary) 14%, transparent),
+    transparent 72%
+  );
+}
+
+.dark .hero-backdrop {
+  background: radial-gradient(
+    ellipse 70% 55% at 50% 0%,
+    color-mix(in oklch, var(--primary) 20%, transparent),
+    transparent 72%
+  );
+}
+
+/* Sections have an edge line that fades out to both sides. */
+.section-edge {
+  position: relative;
+}
+
+.section-edge::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklch, var(--primary) 40%, var(--border)) 50%,
+    transparent
+  );
+}
