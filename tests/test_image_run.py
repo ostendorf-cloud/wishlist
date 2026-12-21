@@ -4,6 +4,7 @@
 import socket
 import sys
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -79,6 +80,21 @@ class CheckImageTest(unittest.TestCase):
         fake = FakeSteps()
         self.assertEqual(self.run_check(fake), 0)
         self.assertEqual(fake.calls, ["up", "healthy", "ready", "down"])
+
+    def test_a_landing_browser_problem_fails_and_stops_the_project(self) -> None:
+        fake = FakeSteps()
+        steps = fake.steps()
+        steps.landing_browser = lambda: False
+        self.assertEqual(image_run.check_image(steps, 10, 1, FakeClock().clock, lambda _: None), 1)
+        self.assertEqual(fake.calls[-2:], ["logs", "down"])
+
+    def test_a_landing_page_that_never_answers_fails(self) -> None:
+        fake = FakeSteps()
+        steps = fake.steps()
+        steps.landing_ready = lambda: False
+        clock = FakeClock()
+        self.assertEqual(image_run.check_image(steps, 6, 2, clock.clock, clock.sleep), 1)
+        self.assertEqual(fake.calls[-2:], ["logs", "down"])
 
     def test_a_browser_problem_fails_and_stops_the_project(self) -> None:
         fake = FakeSteps()
@@ -194,6 +210,71 @@ class DocsProblemsTest(unittest.TestCase):
             raise ConnectionRefusedError("refused")
 
         self.assertEqual(len(image_run.docs_problems(fetch)), len(image_run.DOCS_PAGES))
+
+
+def good_landing_fetch(path: str) -> tuple[int, dict[str, str], str]:
+    bodies = {
+        "/healthz": '{"status":"ok"}',
+        "/": '<script src="/choose-language.js"></script>',
+        "/en-US/": "Wish lists where gifts stay a surprise.",
+        "/de-DE/": "Wunschlisten, bei denen Geschenke eine Überraschung bleiben.",
+        "/robots.txt": "Sitemap: https://my-wishes.de/sitemap.xml",
+        "/sitemap.xml": "<urlset></urlset>",
+    }
+    status = 200 if path in bodies else 404
+    return status, dict(GOOD_HEADERS), bodies.get(path, "not found")
+
+
+class LandingProblemsTest(unittest.TestCase):
+    def test_a_good_landing_page_has_no_problems(self) -> None:
+        self.assertEqual(image_run.landing_problems(good_landing_fetch), [])
+
+    def test_a_missing_page_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_landing_fetch(path)
+            return (404 if path == "/de-DE/" else status), headers, body
+
+        self.assertEqual(image_run.landing_problems(fetch), ["/de-DE/: status 404, want 200"])
+
+    def test_a_page_that_answers_with_a_redirect_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_landing_fetch(path)
+            return (301 if path == "/en-US/" else status), headers, body
+
+        self.assertEqual(image_run.landing_problems(fetch), ["/en-US/: status 301, want 200"])
+
+    def test_the_landing_pages_are_the_addresses_that_answer_200(self) -> None:
+        paths = [path for path, status, _ in image_run.LANDING_PAGES if status == 200]
+        self.assertIn("/en-US/", paths)
+        self.assertIn("/de-DE/", paths)
+
+    def test_the_landing_fetch_does_not_follow_a_redirect(self) -> None:
+        request = urllib.request.Request("http://127.0.0.1/en-US")
+        handler = image_run.NoRedirect()
+        self.assertIsNone(
+            handler.redirect_request(request, None, 301, "Moved", {}, "http://127.0.0.1/en-US/")
+        )
+
+    def test_an_old_guest_link_that_is_redirected_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_landing_fetch(path)
+            return (302 if path == "/s/some-token" else status), headers, body
+
+        self.assertEqual(image_run.landing_problems(fetch), ["/s/some-token: status 302, want 404"])
+
+    def test_unsafe_code_in_the_policy_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_landing_fetch(path)
+            headers["Content-Security-Policy"] += "; script-src 'unsafe-inline'"
+            return status, headers, body
+
+        self.assertEqual(len(image_run.landing_problems(fetch)), len(image_run.LANDING_PAGES))
+
+    def test_a_connection_error_is_reported(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            raise ConnectionRefusedError("refused")
+
+        self.assertEqual(len(image_run.landing_problems(fetch)), len(image_run.LANDING_PAGES))
 
 
 class PageProblemsTest(unittest.TestCase):

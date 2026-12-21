@@ -2,8 +2,10 @@
 #
 # The local environment. The credentials below are for local use only, and so are the keys in
 # build/seaweedfs/s3.json that the object store reads.
-# Ports are bound to 127.0.0.1: PostgreSQL 5432, object store 8333, API 8080, metrics 9090, app 3000, docs 3100.
-# Open the app at http://localhost:3000. Use localhost for the app and the API, so the browser treats
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, object store 8333, API 8080, metrics 9090, app 3000,
+# landing page 3001, docs 3100.
+# Open the app at http://localhost:3000, the landing page at http://localhost:3001 and the docs at
+# http://localhost:3100. Use localhost for the app and the API, so the browser treats
 # both as one site. The cookie settings below are for plain http on localhost only: the server refuses
 # them for any other address.
 
@@ -165,6 +167,36 @@ services:
     read_only: true
     ports:
       - "127.0.0.1:${DOCS_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  landing:
+    profiles: [app]
+    image: wishlist-landing:local
+    build:
+      context: .
+      dockerfile: build/landing/Containerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        REVISION: ${REVISION:-unknown}
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3001"
+      # The addresses of the page are settings of the running image. Locally they name the
+      # published ports. Empty means no link.
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3001}
+      STATIC_SERVER_VAR_APP_URL: http://localhost:${APP_PORT:-3000}
+      STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/wishlist}
+      # The legal pages keep the defaults of the image when the variable is not set. A variable that is
+      # set and empty removes the link.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${LANDING_PORT:-3001}:3001"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s

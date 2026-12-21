@@ -2,12 +2,13 @@
 """Starts the built image the way it ships and waits until it is healthy.
 
 Runs the Compose profile `app` in a project of its own on free ports, waits
-until the health checks of the api, app and docs images succeed inside their
+until the health checks of the api, app, docs and landing images succeed inside their
 containers, until `/readyz` answers on the metrics port and until the app answers
 `/healthz`, `/config.json` and `/en-US/login` with its security headers, until the
-documentation site answers its pages and until Chromium loads the login page and the
-documentation without a policy violation. Then it stops everything and removes the volumes.
-It runs next to `task dev` and `task up`.
+documentation site answers its pages, until the landing page answers both languages with the
+addresses of the settings in its HTML and a 404 for an unknown path, and until Chromium loads
+the login page, the documentation and the landing page without a policy violation. Then it
+stops everything and removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -45,7 +46,15 @@ def free_port() -> int:
 
 # The ports that compose.yaml publishes, by the name of their variable. The check gives each of them
 # a free port, so it runs next to `task dev` and `task up`.
-PORT_VARIABLES = ("API_PORT", "APP_PORT", "DOCS_PORT", "METRICS_PORT", "POSTGRES_PORT", "S3_PORT")
+PORT_VARIABLES = (
+    "API_PORT",
+    "APP_PORT",
+    "DOCS_PORT",
+    "LANDING_PORT",
+    "METRICS_PORT",
+    "POSTGRES_PORT",
+    "S3_PORT",
+)
 
 
 def free_ports(pick: Callable[[], int] = free_port) -> dict[str, int]:
@@ -138,6 +147,33 @@ LEGAL_SETTINGS = {
 }
 
 
+# What an answer of the landing page has to show. static-server serves it in the mode site: an
+# unknown path, an old guest link among them, answers 404 and is no redirect.
+LANDING_PAGES = (
+    ("/healthz", 200, '"ok"'),
+    ("/", 200, "choose-language.js"),
+    ("/en-US/", 200, "Wish lists where gifts stay a surprise."),
+    ("/de-DE/", 200, "Wunschlisten, bei denen Geschenke eine Überraschung bleiben."),
+    ("/robots.txt", 200, "Sitemap:"),
+    ("/sitemap.xml", 200, "<urlset"),
+    ("/s/some-token", 404, ""),
+    ("/no-such-page", 404, ""),
+)
+
+# The settings of the running landing image that the check sets, besides the legal addresses.
+LANDING_SETTINGS = {
+    **LEGAL_SETTINGS,
+    "repository_url": "https://git.example.test/org/wishlist",
+}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Does not follow a redirect, so the answer with its status reaches the caller."""
+
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
 def settings_problems(fetch: Fetch, path: str, want: dict[str, str]) -> list[str]:
     """Reads the generated settings file of an image and compares it with what the check set."""
     try:
@@ -188,6 +224,33 @@ def docs_problems(fetch: Fetch) -> list[str]:
     return problems
 
 
+def landing_problems(fetch: Fetch) -> list[str]:
+    """Calls the landing page and returns what is wrong with its answers.
+
+    The fetch function returns the status of an error answer too. The page runs its scripts from
+    files only, so its policy has no unsafe-inline and no unsafe-eval.
+    """
+    problems: list[str] = []
+    for path, want_status, body_part in LANDING_PAGES:
+        try:
+            status, headers, body = fetch(path)
+        except OSError as error:
+            problems.append(f"{path}: {error}")
+            continue
+        lowered = {key.lower(): value for key, value in headers.items()}
+        if status != want_status:
+            problems.append(f"{path}: status {status}, want {want_status}")
+        if body_part not in body:
+            problems.append(f"{path}: the body lacks {body_part}")
+        for name, part in APP_HEADERS:
+            if part not in lowered.get(name.lower(), ""):
+                problems.append(f"{path}: the header {name} lacks {part}")
+        csp = lowered.get("content-security-policy", "")
+        if "unsafe-inline" in csp or "unsafe-eval" in csp:
+            problems.append(f"{path}: the policy allows unsafe code")
+    return problems
+
+
 def page_problems(fetch: Fetch, path: str, parts: list[str], absent: list[str]) -> list[str]:
     """Reads a page of a site and looks for the settings static-server wrote into it.
 
@@ -221,6 +284,9 @@ class Steps:
     docs_ready: Callable[[], bool] = field(default=lambda: True)
     # Loads the documentation site in a browser. True when it saw no policy violation.
     docs_browser: Callable[[], bool] = field(default=lambda: True)
+    # The landing page answers as it should, and loads in a browser without a policy violation.
+    landing_ready: Callable[[], bool] = field(default=lambda: True)
+    landing_browser: Callable[[], bool] = field(default=lambda: True)
 
 
 def check_image(
@@ -245,6 +311,10 @@ def check_image(
             print("image_run: the documentation site did not answer as it should", file=sys.stderr)
             steps.logs()
             return 1
+        if not wait_until(steps.landing_ready, timeout, interval, clock, sleep):
+            print("image_run: the landing page did not answer as it should", file=sys.stderr)
+            steps.logs()
+            return 1
         if not steps.browser():
             print("image_run: the browser found a problem with the app", file=sys.stderr)
             steps.logs()
@@ -254,6 +324,10 @@ def check_image(
                 "image_run: the browser found a problem with the documentation site",
                 file=sys.stderr,
             )
+            steps.logs()
+            return 1
+        if not steps.landing_browser():
+            print("image_run: the browser found a problem with the landing page", file=sys.stderr)
             steps.logs()
             return 1
         print("image_run: the image is healthy and ready")
@@ -267,13 +341,14 @@ def real_steps(compose: str) -> Steps:
     base = compose_command(compose, f"wishlist-image-run-{os.getpid()}")
     ports = free_ports()
     api_port, app_port, metrics_port = ports["API_PORT"], ports["APP_PORT"], ports["METRICS_PORT"]
-    docs_port = ports["DOCS_PORT"]
+    docs_port, landing_port = ports["DOCS_PORT"], ports["LANDING_PORT"]
     env = {
         **os.environ,
         **{name: str(port) for name, port in ports.items()},
         # The settings of the running app image. The browser script expects the links they make.
         "IMPRINT_URL": LEGAL_SETTINGS["imprint_url"],
         "PRIVACY_URL": LEGAL_SETTINGS["privacy_url"],
+        "REPOSITORY_URL": LANDING_SETTINGS["repository_url"],
     }
     ready_url = f"http://127.0.0.1:{metrics_port}/readyz"
     api_url = f"http://localhost:{api_port}"
@@ -320,6 +395,45 @@ def real_steps(compose: str) -> Steps:
         ]  # fmt: skip
         return subprocess.run(command, check=False, env=env).returncode == 0
 
+    # A redirect is an answer of its own: the pages of the landing page are named by the address
+    # that answers 200, so the fetch must not follow one.
+    landing_opener = urllib.request.build_opener(NoRedirect)
+
+    def fetch_landing(path: str) -> tuple[int, dict[str, str], str]:
+        try:
+            with landing_opener.open(  # noqa: S310
+                f"http://127.0.0.1:{landing_port}{path}", timeout=3
+            ) as response:
+                return response.status, dict(response.headers), response.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, dict(error.headers), error.read().decode()
+
+    def landing_ready() -> bool:
+        # The file server writes the settings into the page: the links are in the HTML. The
+        # button to the app names the app of this run.
+        problems = [
+            *landing_problems(fetch_landing),
+            *page_problems(
+                fetch_landing,
+                "/en-US/",
+                [*LANDING_SETTINGS.values(), f"http://localhost:{app_port}"],
+                [],
+            ),
+        ]
+        for problem in problems:
+            print(f"image_run: {problem}", file=sys.stderr)
+        return not problems
+
+    def landing_browser() -> bool:
+        # Chromium loads both languages, switches the language and the theme, and reports policy
+        # violations and requests to other origins.
+        command = [
+            "pnpm", "--filter", "@wishlist/landing", "exec",
+            "node", "scripts/image-csp.ts", f"http://localhost:{landing_port}",
+        ]  # fmt: skip
+        landing_env = {**env, "APP_URL": f"http://localhost:{app_port}"}
+        return subprocess.run(command, check=False, env=landing_env).returncode == 0
+
     def host_ready() -> bool:
         try:
             with urllib.request.urlopen(ready_url, timeout=3) as response:  # noqa: S310
@@ -352,11 +466,14 @@ def real_steps(compose: str) -> Steps:
             run(["exec", "-T", "api", "/server", "healthcheck"]).returncode == 0
             and run(["exec", "-T", "app", "/static-server", "healthcheck"]).returncode == 0
             and run(["exec", "-T", "docs", "/static-server", "healthcheck"]).returncode == 0
+            and run(["exec", "-T", "landing", "/static-server", "healthcheck"]).returncode == 0
         ),
         ready=host_ready,
         docs_ready=docs_ready,
         browser=browser,
         docs_browser=docs_browser,
+        landing_ready=landing_ready,
+        landing_browser=landing_browser,
         logs=lambda: subprocess.run([*base, "logs"], check=False, env=env),
         down=lambda: subprocess.run([*base, "down", "--volumes"], check=False, env=env),
     )
