@@ -8,7 +8,7 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const port = Number(process.env.E2E_APP_PORT ?? 4173)
-const apiUrl = process.env.E2E_API_URL ?? 'http://127.0.0.1:8787'
+const apiUrl = process.env.E2E_API_URL ?? `http://127.0.0.1:${process.env.E2E_API_PORT ?? 8787}`
 const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 
 const types: Record<string, string> = {

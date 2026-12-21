@@ -273,6 +273,36 @@ export interface paths {
         patch: operations["updateWish"];
         trace?: never;
     };
+    "/wishes/{wish_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the picture of a wish
+         * @description The bytes of the picture of a wish of the owner. The answer carries an `ETag`, and a request with a matching `If-None-Match` gets `304`. A wish without a picture, a wish of another owner and a missing object give the same `404`.
+         */
+        get: operations["getWishPicture"];
+        /**
+         * Set the picture of a wish
+         * @description Stores the body as the picture of the wish and replaces the one it had. The body is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type. The server ignores the type of the request and decides from the bytes. Answers `503` with `pictures_off` when the server runs without an object store.
+         */
+        put: operations["setWishPicture"];
+        post?: never;
+        /**
+         * Remove the picture of a wish
+         * @description Removes the picture. A wish without a picture answers the same, so a repeated call is safe.
+         */
+        delete: operations["deleteWishPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lists/{list_id}/comments": {
         parameters: {
             query?: never;
@@ -445,6 +475,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shared/{token}/wishes/{wish_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the picture of a shared wish
+         * @description The bytes of the picture of a wish on a shared list. It sets no cookie, reads no guest key and does not look at reservations, so a taken wish and a free wish give the same answer. A token that opens nothing, a wish of another list, an archived wish, a wish without a picture and a missing object all give the same `404`.
+         */
+        get: operations["getSharedWishPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}/images/{image_id}": {
         parameters: {
             query?: never;
@@ -554,9 +608,9 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "preview_failed" | "payload_too_large" | "rate_limited" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         /** @enum {string} */
-        FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range";
+        FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range" | "unsupported_type";
         FieldError: {
             field: string;
             code: components["schemas"]["FieldErrorCode"];
@@ -726,6 +780,8 @@ export interface components {
             archived: boolean;
             /** Format: uuid */
             image_id: string | null;
+            /** @description Whether the wish has an uploaded picture, which the picture operations serve. The object key is never sent. The picture that `previewWish` stored is `image_id`. A wish shows the uploaded picture first. */
+            has_picture: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -756,6 +812,8 @@ export interface components {
             image_id: string | null;
             /** @description How many pieces nobody has taken. */
             available: number;
+            /** @description Whether the wish has a picture. It is the same for a taken and a free wish. */
+            has_picture: boolean;
             /** @description The reservation of the viewer, or `null`. */
             mine: components["schemas"]["SharedMine"] | null;
             /**
@@ -835,6 +893,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description The picture. The type is one of `image/jpeg`, `image/png`, `image/gif` and `image/webp`. */
+        Picture: {
+            headers: {
+                /** @description A tag derived from the object key. It changes when the picture is replaced. */
+                ETag?: string;
+                /** @description Always `private, no-cache`, so a client asks again. */
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "image/*": string;
+            };
+        };
+        /** @description The picture is the one the client holds. */
+        PictureNotModified: {
+            headers: {
+                ETag?: string;
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
         /** @description An error. The `code` is stable. */
         Problem: {
             headers: {
@@ -860,6 +940,8 @@ export interface components {
         ImageId: string;
         /** @description The share token of a list. */
         ShareToken: string;
+        /** @description The `ETag` of a picture the client holds. */
+        IfNoneMatch: string;
     };
     requestBodies: never;
     headers: never;
@@ -1378,6 +1460,94 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    getWishPicture: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of a picture the client holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Picture"];
+            304: components["responses"]["PictureNotModified"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setWishPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /** @description The picture, at most 5 MiB. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The wish with its new picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wish"];
+                };
+            };
+            /** @description The file is no accepted picture. The field `picture` says why. `required` is an empty body, `unsupported_type` a type that is not accepted, `invalid_format` a file that cannot be read, `out_of_range` a side over 6000 pixels or more than 24,000,000 pixels in all. A body over 5 MiB answers `413` instead. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteWishPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wish without a picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wish"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     listComments: {
         parameters: {
             query?: never;
@@ -1608,6 +1778,28 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+        };
+    };
+    getSharedWishPicture: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of a picture the client holds. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description The share token of a list. */
+                token: components["parameters"]["ShareToken"];
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Picture"];
+            304: components["responses"]["PictureNotModified"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getSharedImage: {

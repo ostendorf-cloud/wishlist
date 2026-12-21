@@ -4,7 +4,7 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits
 until the health checks of the api and app images succeed inside their
 containers, until `/readyz` answers on the metrics port and until the app answers
-`/healthz`, `/config.json` and `/en/login` with its security headers and until
+`/healthz`, `/config.json` and `/en-US/login` with its security headers and until
 Chromium loads the login page without a policy violation. Then it
 stops everything and removes the volumes. It runs next to `task dev` and
 `task up`.
@@ -43,6 +43,16 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
+# The ports that compose.yaml publishes, by the name of their variable. The check gives each of them
+# a free port, so it runs next to `task dev` and `task up`.
+PORT_VARIABLES = ("API_PORT", "APP_PORT", "METRICS_PORT", "POSTGRES_PORT", "S3_PORT")
+
+
+def free_ports(pick: Callable[[], int] = free_port) -> dict[str, int]:
+    """Returns a free port for every published port of compose.yaml, by variable name."""
+    return {name: pick() for name in PORT_VARIABLES}
+
+
 def wait_until(
     check: Callable[[], bool],
     timeout: float,
@@ -78,7 +88,7 @@ def app_problems(fetch: Fetch, api_url: str) -> list[str]:
     for path, body_part in (
         ("/healthz", '"ok"'),
         ("/config.json", api_url),
-        ("/en/login", "__nuxt"),
+        ("/en-US/login", "__nuxt"),
     ):
         try:
             status, headers, body = fetch(path)
@@ -173,15 +183,11 @@ def check_image(
 def real_steps(compose: str) -> Steps:
     """The steps against a real container engine, on free ports."""
     base = compose_command(compose, f"wishlist-image-run-{os.getpid()}")
-    api_port = free_port()
-    app_port = free_port()
-    metrics_port = free_port()
+    ports = free_ports()
+    api_port, app_port, metrics_port = ports["API_PORT"], ports["APP_PORT"], ports["METRICS_PORT"]
     env = {
         **os.environ,
-        "API_PORT": str(api_port),
-        "APP_PORT": str(app_port),
-        "METRICS_PORT": str(metrics_port),
-        "POSTGRES_PORT": str(free_port()),
+        **{name: str(port) for name, port in ports.items()},
         # The settings of the running app image. The browser script expects the links they make.
         "IMPRINT_URL": LEGAL_SETTINGS["imprint_url"],
         "PRIVACY_URL": LEGAL_SETTINGS["privacy_url"],

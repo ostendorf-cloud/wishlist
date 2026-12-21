@@ -6,9 +6,11 @@ import {
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
+  expectPicture,
   listWithWish,
   signUp,
   test,
+  tinyPng,
 } from './fixtures'
 
 test('a guest takes a wish and gives it back, and the owner sees nothing of it', async ({
@@ -26,7 +28,7 @@ test('a guest takes a wish and gives it back, and the owner sees nothing of it',
 
   // The bare link goes to the page in the language of the visitor.
   await guest.goto(link)
-  await expect(guest).toHaveURL(/\/en\/s\/[0-9a-f]{32}$/)
+  await expect(guest).toHaveURL(/\/en-US\/s\/[0-9a-f]{32}$/)
   await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
   await expect(guest.getByText('2 still open')).toBeVisible()
   await expect(guest.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
@@ -242,12 +244,12 @@ test.describe('an unknown link', () => {
   test.use({ allowStatuses: [404] })
 
   test('shows that the list is not available', async ({ page }) => {
-    await page.goto('/en/s/0000000000000000')
+    await page.goto('/en-US/s/0000000000000000')
     await expect(page.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
     await expectAccessible(page)
 
     await page.goto('/s/0000000000000000')
-    await expect(page).toHaveURL(/\/en\/s\/0000000000000000$/)
+    await expect(page).toHaveURL(/\/en-US\/s\/0000000000000000$/)
   })
 })
 
@@ -261,7 +263,7 @@ test('the guest page is German in a browser that asks for German, accessible, an
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 360, height: 740 } })
   const guest = await context.newPage()
   await guest.goto(link)
-  await expect(guest).toHaveURL(/\/de\/s\//)
+  await expect(guest).toHaveURL(/\/de-DE\/s\//)
   await expect(guest.getByText('Noch 1 offen')).toBeVisible()
   await expect(guest.getByText('149,90')).toBeVisible()
   await expectAccessible(guest)
@@ -278,5 +280,35 @@ test('the guest page is German in a browser that asks for German, accessible, an
   await guest.getByRole('button', { name: /Darstellung: System/ }).click()
   await guest.getByRole('button', { name: /Darstellung: Hell/ }).click()
   await expectAccessible(guest)
+  await context.close()
+})
+
+test('a guest sees the picture of a wish, and it does not change when the wish is taken', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await expectPicture(page, 'Espresso machine')
+
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 } })
+  const guest = await context.newPage()
+  const pictures: string[] = []
+  guest.on('response', (response) => {
+    if (response.url().endsWith('/picture')) pictures.push(`${response.status()} ${response.url()}`)
+  })
+  await guest.goto(link)
+  await expectPicture(guest, 'Espresso machine')
+  await expectAccessible(guest)
+  await expectNoSidewaysScroll(guest)
+  // The guest asks the API for it, below the share link, and the request carries no wish of the owner.
+  expect(
+    pictures.some((entry) => /^200 .*\/api\/shared\/[0-9a-f]{32}\/wishes\/[^/]+\/picture$/.test(entry)),
+  ).toBe(true)
+
+  await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
+  await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
+  await expect(guest.getByText('All taken')).toBeVisible()
+  await expectPicture(guest, 'Espresso machine')
   await context.close()
 })

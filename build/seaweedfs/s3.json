@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "wishlist",
+      "credentials": [{ "accessKey": "wishlist", "secretKey": "wishlist-local-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

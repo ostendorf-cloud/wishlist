@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
 	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
 	"github.com/ostendorf-cloud/wishlist/internal/owner"
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
@@ -71,9 +72,13 @@ type env struct {
 
 type option func(*config.Config)
 
-func newEnv(t *testing.T, opts ...option) *env {
+// newEnv starts the API with pictures off.
+func newEnv(t *testing.T, opts ...option) *env { return newEnvWithPictures(t, nil, opts...) }
+
+// newEnvWithPictures starts the API with the given object store. A nil store turns pictures off.
+func newEnvWithPictures(t *testing.T, pictures picture.Store, opts ...option) *env {
 	t.Helper()
-	return newEnvWith(t, nil, opts...)
+	return newEnvFull(t, nil, pictures, opts...)
 }
 
 // fakePreviewer answers a preview with what a test sets, and counts the calls.
@@ -95,6 +100,12 @@ func (f *fakePreviewer) Fetch(_ context.Context, rawURL string) (preview.Result,
 
 // newEnvWith is newEnv with a previewer in place of the real client.
 func newEnvWith(t *testing.T, previewer owner.Previewer, opts ...option) *env {
+	t.Helper()
+	return newEnvFull(t, previewer, nil, opts...)
+}
+
+// newEnvFull starts the API with a previewer and an object store. Either may be nil.
+func newEnvFull(t *testing.T, previewer owner.Previewer, pictures picture.Store, opts ...option) *env {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
 	pool, err := db.Connect(t.Context(), url)
@@ -118,7 +129,7 @@ func newEnvWith(t *testing.T, previewer owner.Previewer, opts ...option) *env {
 	clk := &clock{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)}
 	metrics := httpserver.NewMetrics()
 	a, err := app.New(app.Options{
-		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Now: clk.Now,
+		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Pictures: pictures, Now: clk.Now,
 		Previewer: previewer,
 	})
 	if err != nil {
@@ -165,19 +176,30 @@ func (r response) code(t *testing.T) gen.ErrorCode {
 func (c *client) do(method, path string, body any) response {
 	c.env.t.Helper()
 	var reader io.Reader
+	contentType := ""
 	if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			c.env.t.Fatalf("marshal: %v", err)
 		}
 		reader = bytes.NewReader(raw)
+		contentType = "application/json"
 	}
+	return c.send(method, path, reader, contentType, nil)
+}
+
+// send sends one request. header is added to it.
+func (c *client) send(method, path string, reader io.Reader, contentType string, header http.Header) response {
+	c.env.t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), method, c.env.server.URL+"/api"+path, reader)
 	if err != nil {
 		c.env.t.Fatalf("request: %v", err)
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	for name, values := range header {
+		req.Header[name] = values
 	}
 	if method != http.MethodGet {
 		o := c.origin
@@ -209,6 +231,18 @@ func (c *client) do(method, path string, body any) response {
 		}
 	}
 	return response{Status: res.StatusCode, Header: res.Header, Body: raw}
+}
+
+// putRaw sends a raw body, as the upload of a picture does.
+func (c *client) putRaw(path, contentType string, body []byte) response {
+	c.env.t.Helper()
+	return c.send(http.MethodPut, path, bytes.NewReader(body), contentType, nil)
+}
+
+// getWith sends a GET request with extra headers.
+func (c *client) getWith(path string, header http.Header) response {
+	c.env.t.Helper()
+	return c.send(http.MethodGet, path, nil, "", header)
 }
 
 func (c *client) get(path string) response          { return c.do(http.MethodGet, path, nil) }

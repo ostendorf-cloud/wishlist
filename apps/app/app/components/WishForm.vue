@@ -20,9 +20,11 @@ const emit = defineEmits<{
       quantity: number
       image_id: string | null
     },
+    picture: PictureChange,
   ]
 }>()
 const { t } = useI18n()
+const { $settings } = useNuxtApp()
 
 const title = ref(props.wish?.title ?? '')
 const description = ref(props.wish?.description ?? '')
@@ -34,6 +36,8 @@ const priority = ref(String(props.wish?.priority ?? 1))
 const quantity = ref(String(props.wish?.quantity ?? 1))
 const priceInvalid = ref(false)
 const imageId = ref<string | null>(props.wish?.image_id ?? null)
+const file = ref<File | null>(null)
+const removeCurrent = ref(false)
 
 const imageSrc = useImageUrl()
 const { mutateAsync: readLink, isLoading: reading } = useWishPreview()
@@ -45,6 +49,8 @@ let pending: { fields: Partial<FillFields>; image: string | null } | null = null
 
 function apply(fields: Partial<FillFields>, image: string | null) {
   imageId.value = image
+  // A picture of the page takes the place of an uploaded one, and so does a file chosen below.
+  if (image !== null && props.wish?.has_picture) removeCurrent.value = true
   title.value = fields.title ?? title.value
   shop.value = fields.shop ?? shop.value
   url.value = fields.url ?? url.value
@@ -83,6 +89,31 @@ function confirmReplace() {
   pending = null
 }
 
+// The picture is a separate request. The form only says what the owner chose.
+const pictureId = useId()
+const pictureProblemKey = ref<string | null>(null)
+const currentSrc = computed(() =>
+  props.wish?.has_picture ? ownerPictureUrl($settings.api_url, props.wish.id, props.wish.updated_at) : null,
+)
+const pictureError = computed(
+  () =>
+    pictureProblemKey.value ??
+    (props.failure?.code === 'payload_too_large' ? 'wishForm.pictureTooBig' : undefined) ??
+    props.failure?.fields.picture,
+)
+function pick(event: Event) {
+  const input = event.target as HTMLInputElement
+  const chosen = input.files?.[0] ?? null
+  pictureProblemKey.value = chosen ? pictureProblem(chosen) : null
+  if (pictureProblemKey.value) {
+    input.value = ''
+    file.value = null
+    return
+  }
+  file.value = chosen
+  if (chosen) removeCurrent.value = false
+}
+
 const priorities = computed(() => [
   { value: '0', label: t('wishForm.priorityIdea') },
   { value: '1', label: t('wishForm.priorityNormal') },
@@ -93,17 +124,21 @@ function submit() {
   const cents = inputToCents(price.value)
   priceInvalid.value = cents === undefined
   if (cents === undefined) return
-  emit('submit', {
-    title: title.value.trim(),
-    description: description.value.trim(),
-    url: url.value.trim(),
-    shop: shop.value.trim(),
-    price_cents: cents,
-    currency: currency.value.trim().toUpperCase() || 'EUR',
-    priority: Number(priority.value),
-    quantity: Math.max(1, Math.min(999, Math.trunc(Number(quantity.value)) || 1)),
-    image_id: imageId.value,
-  })
+  emit(
+    'submit',
+    {
+      title: title.value.trim(),
+      description: description.value.trim(),
+      url: url.value.trim(),
+      shop: shop.value.trim(),
+      price_cents: cents,
+      currency: currency.value.trim().toUpperCase() || 'EUR',
+      priority: Number(priority.value),
+      quantity: Math.max(1, Math.min(999, Math.trunc(Number(quantity.value)) || 1)),
+      image_id: imageId.value,
+    },
+    { file: file.value, remove: removeCurrent.value },
+  )
 }
 const priceError = computed(() =>
   priceInvalid.value ? 'errors.field.invalid_format' : failure_(props.failure, 'price_cents'),
@@ -219,6 +254,45 @@ function failure_(failure: Failure | null, field: string): string | undefined {
         :error="failure?.fields.quantity"
       />
     </div>
+    <UiField :data-invalid="!!pictureError">
+      <UiFieldLabel :for="pictureId">{{ t('fields.picture') }}</UiFieldLabel>
+      <WishPicture v-if="currentSrc && !removeCurrent" :src="currentSrc" :title="wish?.title ?? ''" />
+      <p v-if="removeCurrent" class="text-sm" role="status">{{ t('wishForm.pictureRemoved') }}</p>
+      <!-- A plain input: the library input binds its value, which a file input refuses. -->
+      <input
+        :id="pictureId"
+        type="file"
+        :accept="pictureAccept"
+        :aria-invalid="!!pictureError"
+        :aria-describedby="`${pictureId}-hint${pictureError ? ` ${pictureId}-error` : ''}`"
+        class="border-input file:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:ring-3 md:text-sm"
+        @change="pick"
+      />
+      <UiFieldDescription :id="`${pictureId}-hint`">{{ t('fields.pictureHint') }}</UiFieldDescription>
+      <UiFieldError :id="`${pictureId}-error`" :errors="pictureError ? [t(pictureError)] : []" />
+      <div v-if="currentSrc" class="flex flex-wrap gap-2">
+        <UiButton
+          v-if="!removeCurrent"
+          type="button"
+          variant="outline"
+          size="sm"
+          class="min-h-11 md:min-h-8"
+          @click="removeCurrent = true"
+        >
+          {{ t('wishForm.pictureRemove') }}
+        </UiButton>
+        <UiButton
+          v-else
+          type="button"
+          variant="outline"
+          size="sm"
+          class="min-h-11 md:min-h-8"
+          @click="removeCurrent = false"
+        >
+          {{ t('wishForm.pictureKeep') }}
+        </UiButton>
+      </div>
+    </UiField>
     <div class="flex flex-wrap gap-3">
       <UiButton type="submit" :disabled="busy" class="min-h-11 md:min-h-9">
         {{ busy ? t('common.saving') : t('common.save') }}

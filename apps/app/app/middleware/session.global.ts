@@ -12,8 +12,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const token = bareSharePath(to.path, locales)
   if (token !== null) {
-    const stored = useCookie('wishlist_locale').value
-    const wanted = locales.find((code) => code === stored) ?? browserLocale(locales) ?? $i18n.defaultLocale
+    const wanted = pickLocale(
+      useCookie('wishlist_locale').value,
+      navigator.languages,
+      locales,
+      $i18n.defaultLocale,
+    )
     return navigateTo(`/${wanted}/s/${encodeURIComponent(token)}`, { replace: true })
   }
 
@@ -28,12 +32,3 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if ('redirect' in result) return navigateTo(result.redirect)
   throw createError({ fatal: true, statusCode: 503, statusMessage: 'unreachable' })
 })
-
-function browserLocale(locales: readonly string[]): string | undefined {
-  for (const language of navigator.languages) {
-    const code = language.toLowerCase().split('-')[0]
-    const hit = locales.find((candidate) => candidate === code)
-    if (hit) return hit
-  }
-  return undefined
-}

@@ -12,7 +12,7 @@ import {
 } from '../scripts/i18n-check-lib'
 
 const en = {
-  name: 'en',
+  name: 'en-US',
   messages: flatten({ a: { b: 'Hello {name}', c: '{n} wish | {n} wishes' }, d: 'Text' }),
 }
 
@@ -22,7 +22,7 @@ describe('the i18n check', () => {
   })
 
   it('finds a missing key, a changed placeholder, a changed plural and an extra key', () => {
-    const de = { name: 'de', messages: flatten({ a: { b: 'Hallo {who}', c: '{n} Wunsch' }, extra: 'x' }) }
+    const de = { name: 'de-DE', messages: flatten({ a: { b: 'Hallo {who}', c: '{n} Wunsch' }, extra: 'x' }) }
     const findings = compareLocales(en, [de]).map((f) => `${f.kind}:${f.detail.split(':')[0]}`)
     expect(findings).toEqual(
       expect.arrayContaining(['placeholders:a.b', 'plural:a.c', 'missing:d', 'unknown:extra']),
@@ -30,7 +30,7 @@ describe('the i18n check', () => {
   })
 
   it('finds an empty text', () => {
-    const empty = { name: 'de', messages: { ...en.messages, d: ' ' } }
+    const empty = { name: 'de-DE', messages: { ...en.messages, d: ' ' } }
     expect(compareLocales(en, [empty]).map((f) => f.kind)).toContain('empty')
   })
 

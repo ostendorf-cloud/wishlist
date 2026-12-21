@@ -5,14 +5,16 @@ import {
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
+  expectPicture,
   listWithWish,
   signUp,
   test,
+  tinyPng,
 } from './fixtures'
 
 test('without a session every page goes to the login page and back after the sign-in', async ({ page }) => {
-  await page.goto('/en/lists/new')
-  await expect(page).toHaveURL(/\/en\/login\?return_to=(%2F|\/)en(%2F|\/)lists(%2F|\/)new/)
+  await page.goto('/en-US/lists/new')
+  await expect(page).toHaveURL(/\/en-US\/login\?return_to=(%2F|\/)en-US(%2F|\/)lists(%2F|\/)new/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
@@ -224,7 +226,7 @@ test.describe('refused sign-ins', () => {
 
 test('the owner views are accessible and fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.goto('/en/login')
+  await page.goto('/en-US/login')
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
   await signUp(page)
@@ -241,10 +243,10 @@ test('the owner views are accessible and fit a phone', async ({ page }) => {
 })
 
 test('the language switch keeps the page and the theme switch sets the theme', async ({ page }) => {
-  await page.goto('/en/signup')
+  await page.goto('/en-US/signup')
   await page.getByRole('button', { name: /^Language: English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/\/de\/signup$/)
+  await expect(page).toHaveURL(/\/de-DE\/signup$/)
   await expect(page.getByRole('heading', { name: 'Konto anlegen' })).toBeVisible()
 
   await page.getByRole('button', { name: /^Darstellung: System/ }).click()
@@ -255,7 +257,7 @@ test('the language switch keeps the page and the theme switch sets the theme', a
 })
 
 test('the footer links to the imprint and the privacy page of the operator', async ({ page }) => {
-  await page.goto('/en/login')
+  await page.goto('/en-US/login')
   const imprint = page.getByRole('link', { name: 'Imprint' })
   await expect(imprint).toHaveAttribute('href', 'https://simon-ostendorf.de/imprint')
   await expect(imprint).toHaveAttribute('target', '_blank')
@@ -264,4 +266,74 @@ test('the footer links to the imprint and the privacy page of the operator', asy
     'href',
     'https://simon-ostendorf.de/privacy',
   )
+})
+
+test('an owner adds a picture to a wish, replaces it and removes it', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await expectPicture(page, 'Espresso machine')
+
+  // The edit form shows the current picture, and a new file replaces it.
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await expect(page.getByRole('img', { name: 'Picture of the wish Espresso machine' })).toBeVisible()
+  await page.getByLabel('Picture', { exact: true }).setInputFiles({ ...tinyPng, name: 'other.png' })
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expectPicture(page, 'Espresso machine')
+
+  // Remove: the picture stays until the form is saved.
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await page.getByRole('button', { name: 'Remove the picture' }).click()
+  await expect(page.getByText('The picture will be removed when you save.')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Picture of the wish Espresso machine' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Picture of the wish/ })).toHaveCount(0)
+})
+
+test('a wrong or too large file shows the error of the field and keeps the old picture', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  const field = page.getByLabel('Picture', { exact: true })
+
+  // The browser checks the type and the size before it sends a byte.
+  await field.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await expect(page.getByText('Use a JPEG, PNG, GIF or WebP picture.')).toBeVisible()
+  await field.setInputFiles({
+    name: 'big.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(6 * 1024 * 1024),
+  })
+  await expect(page.getByText('This picture is larger than 5 MB.')).toBeVisible()
+  await expectAccessible(page)
+})
+
+test.describe('a refused picture', () => {
+  test.use({ allowStatuses: [400] })
+
+  test('a text file renamed to .png is refused by the server and shown on the field', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+    await page
+      .getByLabel('Picture', { exact: true })
+      .setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('this is text') })
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Use a JPEG, PNG, GIF or WebP picture.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Edit wish' })).toBeVisible()
+  })
+})
+
+test('the views with a picture are accessible and fit a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await signUp(page)
+  await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await expectPicture(page, 'Espresso machine')
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await expect(page.getByLabel('Picture', { exact: true })).toBeVisible()
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
 })
