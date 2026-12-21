@@ -133,7 +133,7 @@ async function signedIn(page: Page, apiOrigin: string) {
     return answer({ type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' }, 404)
   })
 
-  await page.goto(at('/en'), { waitUntil: 'networkidle' })
+  await page.goto(at('/en-US'), { waitUntil: 'networkidle' })
   const check = async (label: string, probe: () => Promise<unknown>) => {
     try {
       await probe()

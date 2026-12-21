@@ -75,7 +75,7 @@ export async function guardSession(
   deps: GuardDeps,
 ): Promise<GuardResult> {
   const below = pathBelowLocale(to.path, deps.locales)
-  // A path outside the locales is forwarded to a locale before this runs. It needs no session.
+  // A path outside the locales is the bare share link or a missing page. Neither needs a session.
   if (below === null) return null
   // A guest page never asks the API who the visitor is.
   if (below.startsWith('/s/')) return null
@@ -95,7 +95,7 @@ export async function guardSession(
   return { redirect: `${loginPath(deps.locale)}${query}` }
 }
 
-/** The language part of a locale code: `en-US` gives `en`. The old paths and the old cookie used it. */
+/** The language part of a locale code: `en-US` gives `en`. A browser language like `de-AT` is matched on it. */
 function languagePart(code: string): string {
   return code.toLowerCase().split('-')[0] ?? ''
 }
