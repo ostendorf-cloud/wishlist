@@ -75,6 +75,8 @@ type Config struct {
 	AuthAttempts int
 	// AuthWindow is the window of AuthAttempts.
 	AuthWindow time.Duration
+	// ObjectStore is the S3 compatible store of the wish pictures. It is off when its endpoint is empty.
+	ObjectStore ObjectStore
 	// TOTPKey is the 32 byte key that encrypts the TOTP secrets in the database. The server needs it
 	// to serve, see ValidateServe.
 	TOTPKey Secret
@@ -82,6 +84,23 @@ type Config struct {
 
 // TOTPKeyBytes is the length of the key of the TOTP secrets.
 const TOTPKeyBytes = 32
+
+// ObjectStore holds the settings of the object store. Only the endpoint is optional: once it is set,
+// the bucket and both keys are required.
+type ObjectStore struct {
+	// Endpoint is the address of the store without a bucket, for example http://seaweedfs:8333. Empty
+	// turns pictures off.
+	Endpoint string
+	// Region is part of the signature of every request.
+	Region string
+	// Bucket holds the objects. It must exist.
+	Bucket    string
+	AccessKey Secret
+	SecretKey Secret
+}
+
+// Enabled reports whether pictures are on.
+func (o ObjectStore) Enabled() bool { return o.Endpoint != "" }
 
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
@@ -136,6 +155,8 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.TOTPKey = Secret(r.totpKey())
 	cfg.ShutdownDrainDelay = r.duration("SHUTDOWN_DRAIN_DELAY", "0s", 0, MaxDrainDelay)
 	cfg.DatabaseWait = r.duration("DATABASE_WAIT", "60s", 0, MaxDatabaseWait)
+
+	cfg.ObjectStore = r.objectStore()
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -248,6 +269,33 @@ func (r *reader) totpKey() string {
 		return ""
 	}
 	return v
+}
+
+// objectStore reads the settings of the object store. Without an endpoint the other settings are not
+// read, and pictures are off.
+func (r *reader) objectStore() ObjectStore {
+	o := ObjectStore{Endpoint: r.value("OBJECT_STORE_ENDPOINT", "")}
+	if o.Endpoint == "" {
+		return o
+	}
+	if u, err := url.Parse(o.Endpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		r.fail("OBJECT_STORE_ENDPOINT", errors.New("must be a URL like http://seaweedfs:8333, without credentials, query or fragment"))
+	}
+	o.Region = r.value("OBJECT_STORE_REGION", "us-east-1")
+	o.Bucket = r.value("OBJECT_STORE_BUCKET", "")
+	o.AccessKey = Secret(r.secret("OBJECT_STORE_ACCESS_KEY"))
+	o.SecretKey = Secret(r.secret("OBJECT_STORE_SECRET_KEY"))
+	if o.Bucket == "" {
+		r.fail("OBJECT_STORE_BUCKET", errors.New("is required when OBJECT_STORE_ENDPOINT is set"))
+	}
+	if o.AccessKey == "" {
+		r.fail("OBJECT_STORE_ACCESS_KEY", errors.New("is required when OBJECT_STORE_ENDPOINT is set"))
+	}
+	if o.SecretKey == "" {
+		r.fail("OBJECT_STORE_SECRET_KEY", errors.New("is required when OBJECT_STORE_ENDPOINT is set"))
+	}
+	return o
 }
 
 // secret reads NAME or, when it is not set, the file named in NAME_FILE. Setting both is an error.

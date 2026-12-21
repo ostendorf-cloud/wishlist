@@ -15,11 +15,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/wishlist/internal/picture"
 )
 
 const (
 	// MaxBodyBytes is the largest request body the server reads.
 	MaxBodyBytes = 1 << 20
+	// MaxPictureBodyBytes is the largest body of a picture upload. It is one byte over the picture
+	// limit, so the handler can tell a picture of exactly the limit from one over it and answer 413.
+	MaxPictureBodyBytes = picture.MaxBytes + 1
 
 	headerRequestID = "X-Request-ID"
 	headerCSRF      = "X-CSRF-Token"
@@ -320,11 +325,29 @@ func originMiddleware(origins []string) Middleware {
 	}
 }
 
-// bodyLimitMiddleware caps the request body.
+// isPictureUpload reports whether the request is the upload of a wish picture, the one route with a
+// larger body.
+func isPictureUpload(r *http.Request) bool {
+	if r.Method != http.MethodPut {
+		return false
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, APIBasePath+"/wishes/")
+	if !ok {
+		return false
+	}
+	id, ok := strings.CutSuffix(rest, "/picture")
+	return ok && id != "" && !strings.Contains(id, "/")
+}
+
+// bodyLimitMiddleware caps the request body: 1 MiB, and for the upload of a picture the picture limit.
 func bodyLimitMiddleware() Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+			limit := int64(MaxBodyBytes)
+			if isPictureUpload(r) {
+				limit = MaxPictureBodyBytes
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
 	}

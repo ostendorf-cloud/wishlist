@@ -6,9 +6,11 @@ import {
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
+  expectPicture,
   listWithWish,
   signUp,
   test,
+  tinyPng,
 } from './fixtures'
 
 test('a guest takes a wish and gives it back, and the owner sees nothing of it', async ({
@@ -278,5 +280,35 @@ test('the guest page is German in a browser that asks for German, accessible, an
   await guest.getByRole('button', { name: /Darstellung: System/ }).click()
   await guest.getByRole('button', { name: /Darstellung: Hell/ }).click()
   await expectAccessible(guest)
+  await context.close()
+})
+
+test('a guest sees the picture of a wish, and it does not change when the wish is taken', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await expectPicture(page, 'Espresso machine')
+
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 } })
+  const guest = await context.newPage()
+  const pictures: string[] = []
+  guest.on('response', (response) => {
+    if (response.url().endsWith('/picture')) pictures.push(`${response.status()} ${response.url()}`)
+  })
+  await guest.goto(link)
+  await expectPicture(guest, 'Espresso machine')
+  await expectAccessible(guest)
+  await expectNoSidewaysScroll(guest)
+  // The guest asks the API for it, below the share link, and the request carries no wish of the owner.
+  expect(
+    pictures.some((entry) => /^200 .*\/api\/shared\/[0-9a-f]{32}\/wishes\/[^/]+\/picture$/.test(entry)),
+  ).toBe(true)
+
+  await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
+  await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
+  await expect(guest.getByText('All taken')).toBeVisible()
+  await expectPicture(guest, 'Espresso machine')
   await context.close()
 })
