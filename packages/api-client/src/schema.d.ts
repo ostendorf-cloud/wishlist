@@ -314,7 +314,7 @@ export interface paths {
         };
         /**
          * List the comments on a list
-         * @description The comments on the wishes of the list with their answers, the oldest first.
+         * @description The comments on the wishes of the list with their answers, the oldest first. At most 1000 comments; `truncated` is true when there are more.
          */
         get: operations["listComments"];
         put?: never;
@@ -566,7 +566,7 @@ export interface paths {
         put?: never;
         /**
          * Comment on a wish
-         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `conflict`.
+         * @description Adds a comment that only this guest and the owner of the list read. Mints the guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50 comments on one wish, then the answer is `conflict`. A wish holds at most 200 comments of all guests, then the answer is `conflict`.
          */
         post: operations["commentWish"];
         delete?: never;
@@ -881,6 +881,8 @@ export interface components {
         };
         CommentPage: {
             items: components["schemas"]["Comment"][];
+            /** @description True when the list holds more comments than `items`. The newest ones are left out. */
+            truncated: boolean;
         };
         SharedComment: {
             /** Format: uuid */

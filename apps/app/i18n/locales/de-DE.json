@@ -191,6 +191,7 @@
   "comments": {
     "heading": "Kommentare",
     "empty": "Noch keine Kommentare",
+    "truncated": "Diese Liste hat mehr als 1000 Kommentare. Nur die ältesten 1000 werden angezeigt. Lösche gelesene Kommentare, um neuere zu sehen.",
     "noName": "Ohne Namen",
     "yourAnswer": "Deine Antwort, {date}",
     "answerLabel": "Deine Antwort an {author}",

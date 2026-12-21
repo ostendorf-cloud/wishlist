@@ -25,7 +25,8 @@ const (
 	maxBodyRune   = 1000
 )
 
-// ListComments returns the comments on the wishes of a list with their answers, the oldest first.
+// ListComments returns the comments on the wishes of a list with their answers: at most
+// maxComments, the oldest first. Truncated says that more exist.
 func (s *Service) ListComments(ctx context.Context, req gen.ListCommentsRequestObject) (gen.ListCommentsResponseObject, error) {
 	owner, err := ownerID(ctx)
 	if err != nil {
@@ -36,9 +37,13 @@ func (s *Service) ListComments(ctx context.Context, req gen.ListCommentsRequestO
 	} else if err != nil {
 		return nil, internal("get list", err)
 	}
-	comments, err := s.q.ListListComments(ctx, sqlcgen.ListListCommentsParams{ListID: req.ListId, OwnerID: owner, MaxRows: maxComments})
+	comments, err := s.q.ListListComments(ctx, sqlcgen.ListListCommentsParams{ListID: req.ListId, OwnerID: owner, MaxRows: maxComments + 1})
 	if err != nil {
 		return nil, internal("list comments", err)
+	}
+	truncated := len(comments) > maxComments
+	if truncated {
+		comments = comments[:maxComments]
 	}
 	answers, err := s.q.ListListAnswers(ctx, sqlcgen.ListListAnswersParams{ListID: req.ListId, OwnerID: owner, MaxRows: maxAnswerRows})
 	if err != nil {
@@ -58,7 +63,7 @@ func (s *Service) ListComments(ctx context.Context, req gen.ListCommentsRequestO
 			Id: c.ID, WishId: c.WishID, Name: c.Name, Body: c.Body, CreatedAt: c.CreatedAt.UTC(), Answers: replies,
 		})
 	}
-	return gen.ListComments200JSONResponse{Items: items}, nil
+	return gen.ListComments200JSONResponse{Items: items, Truncated: truncated}, nil
 }
 
 // AnswerComment adds an answer of the owner to a comment on one of their lists.

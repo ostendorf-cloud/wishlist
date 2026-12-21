@@ -21,6 +21,9 @@ const (
 	// maxMyComments caps the comments of one guest key on one wish. It bounds one key. The limiter
 	// of the guest writes bounds how fast new keys can write.
 	maxMyComments = 50
+	// maxWishComments caps all comments on one wish, so many guest keys together cannot grow the
+	// table without a bound.
+	maxWishComments = 200
 	// maxAnswers is the cap on the answers to one comment, which the owner side enforces.
 	maxAnswers = 50
 	// maxListComments and maxListAnswers bound what one answer for a whole list holds.
@@ -78,7 +81,7 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 		return nil, problem.ErrInternal.WithCause(err)
 	}
 	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
-		// The lock makes two comments of one guest at the same moment wait for each other, so the cap holds.
+		// The lock makes two comments on one wish at the same moment wait for each other, so both caps hold.
 		if _, err := q.LockSharedWish(ctx, sqlcgen.LockSharedWishParams{WishID: req.WishId, ShareToken: ptr(req.Token)}); db.IsNoRows(err) {
 			return problem.ErrNotFound
 		} else if err != nil {
@@ -89,6 +92,13 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 			return internal("count comments", err)
 		}
 		if n >= maxMyComments {
+			return problem.ErrConflict
+		}
+		total, err := q.CountWishComments(ctx, req.WishId)
+		if err != nil {
+			return internal("count wish comments", err)
+		}
+		if total >= maxWishComments {
 			return problem.ErrConflict
 		}
 		if _, err := q.CreateComment(ctx, sqlcgen.CreateCommentParams{

@@ -139,6 +139,11 @@ SELECT count(*)::int
 FROM comments
 WHERE wish_id = @wish_id AND guest_key_hash = @guest_key_hash;
 
+-- name: CountWishComments :one
+SELECT count(*)::int
+FROM comments
+WHERE wish_id = @wish_id;
+
 -- name: CreateComment :one
 INSERT INTO comments (id, wish_id, guest_key_hash, name, body, created_at, updated_at)
 VALUES (@id, @wish_id, @guest_key_hash, @name, @body, @now, @now)

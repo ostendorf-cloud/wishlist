@@ -191,6 +191,7 @@
   "comments": {
     "heading": "Comments",
     "empty": "No comments yet",
+    "truncated": "This list has more than 1000 comments. Only the oldest 1000 are shown. Delete comments you have read to see newer ones.",
     "noName": "Without a name",
     "yourAnswer": "Your answer, {date}",
     "answerLabel": "Your answer to {author}",

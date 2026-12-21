@@ -44,7 +44,7 @@ export function useListComments(listId: () => string) {
       const { data } = await $api.GET('/lists/{list_id}/comments', {
         params: { path: { list_id: listId() } },
       })
-      return data?.items ?? []
+      return { items: data?.items ?? [], truncated: data?.truncated ?? false }
     },
   })
 }

@@ -58,8 +58,8 @@ info:
     and the owner of the list read the thread. Other guests see neither the comments nor the
     answers. The name is typed for the comment and is never taken from a reservation. A guest
     deletes their own comments and cannot edit them. At most 50 comments of one guest on one wish
-    and at most 50 answers to one comment are kept: past that the answer is `conflict`. Comments
-    also work on a list that is closed for reservations.
+    and at most 50 answers to one comment are kept: past that the answer is `conflict`. One wish
+    holds at most 200 comments of all guests, with the same answer. Comments also work on a list that is closed for reservations.
 
     ## What the owner never sees
 
@@ -72,7 +72,8 @@ info:
     The owner sees the text of a comment and the name the guest typed for it, and answers it. The
     owner never sees the key of a guest, and nothing links a comment to a reservation or a pledge:
     two comments carry the same fields whether or not their author took or pledged for a wish. The
-    owner deletes any comment on their lists, with its answers.
+    owner deletes any comment on their lists, with its answers. The owner reads at most 1000
+    comments of a list, the oldest first, and is told when more exist.
 
     ## Pictures
 
@@ -552,7 +553,8 @@ paths:
       operationId: listComments
       tags: [owner]
       summary: List the comments on a list
-      description: The comments on the wishes of the list with their answers, the oldest first.
+      description: The comments on the wishes of the list with their answers, the oldest first. At
+        most 1000 comments; `truncated` is true when there are more.
       security:
         - session: []
       responses:
@@ -822,7 +824,8 @@ paths:
       summary: Comment on a wish
       description: Adds a comment that only this guest and the owner of the list read. Mints the
         guest key like `reserveWish`. A closed list accepts comments. One guest has at most 50
-        comments on one wish, then the answer is `conflict`.
+        comments on one wish, then the answer is `conflict`. A wish holds at most 200 comments of
+        all guests, then the answer is `conflict`.
       requestBody:
         description: The text of the comment, with an optional name that the owner reads.
         required: true
@@ -1291,11 +1294,14 @@ components:
           items: { $ref: "#/components/schemas/Answer" }
     CommentPage:
       type: object
-      required: [items]
+      required: [items, truncated]
       properties:
         items:
           type: array
           items: { $ref: "#/components/schemas/Comment" }
+        truncated:
+          type: boolean
+          description: True when the list holds more comments than `items`. The newest ones are left out.
     SharedComment:
       type: object
       required: [id, name, body, created_at, answers]
