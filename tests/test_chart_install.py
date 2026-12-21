@@ -100,11 +100,18 @@ class InstallArgumentsTest(unittest.TestCase):
         joined = " ".join(chart_install.install_arguments())
         self.assertIn("api.image.repository=localhost/wishlist-api", joined)
         self.assertIn("app.image.repository=localhost/wishlist-app", joined)
-        self.assertEqual(joined.count("image.pullPolicy=Never"), 2)
+        self.assertIn("docs.image.repository=localhost/wishlist-docs", joined)
+        self.assertEqual(joined.count("image.pullPolicy=Never"), 3)
 
     def test_switches_on_what_production_has(self) -> None:
         joined = " ".join(chart_install.install_arguments())
-        for part in ("networkPolicyEnabled=true", "ingress.enabled=true", "host=example.test"):
+        for part in (
+            "networkPolicyEnabled=true",
+            "ingress.enabled=true",
+            "host=example.test",
+            "docs.enabled=true",
+            "docs.host=docs.example.test",
+        ):
             self.assertIn(part, joined)
 
     def test_reads_the_database_from_a_secret_by_name(self) -> None:
@@ -135,7 +142,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 3)
+        self.assertEqual(len(imports), 4)
         self.assertTrue(all(i < install for i in imports))
 
     def test_installs_with_the_flags_that_make_the_hook_count(self) -> None:
@@ -201,7 +208,7 @@ class AddressesTest(unittest.TestCase):
         run.go()
         loads = [c for c in run.flat() if "get --raw" in c]
         self.assertEqual(len(loads), len(chart_install.ADDRESSES))
-        for service in ("app:http", "api-metrics:metrics"):
+        for service in ("app:http", "docs:http", "api-metrics:metrics"):
             self.assertTrue(any(f"services/wishlist-{service}/proxy" in c for c in loads))
 
     def test_a_page_without_the_address_fails_the_check(self) -> None:

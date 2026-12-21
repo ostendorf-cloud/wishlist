@@ -8,8 +8,9 @@ The wishlist API server and web app on one host. PostgreSQL is not part of the c
 
 - The API (`wishlist-api`) with its Service, a Service for its metrics port and a ServiceAccount.
 - The web app (`wishlist-app`, served by static-server) with the same three resources.
+- On request (`docs.enabled`): the documentation site (`wishlist-docs`, served by static-server) with the same three resources. It is off by default.
 - A migration Job that runs `migrate` before every install and upgrade, as a Helm hook.
-- NetworkPolicies for the API, the app and the migration, on by default.
+- NetworkPolicies for the API, the app, the docs and the migration, on by default.
 - On request: an Ingress or a Gateway API HTTPRoute, PodDisruptionBudgets and ServiceMonitors.
 
 The chart does not install PostgreSQL, a Gateway or an ingress controller.
@@ -61,13 +62,31 @@ Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy s
 
 The pictures of wishes live in an S3 compatible object store. The chart does not install one and does not create its Secret. Set `objectStore.endpoint`, `objectStore.bucket` and `objectStore.existingSecret` (keys `access-key` and `secret-key` by default) to turn them on. The bucket must exist. Without `objectStore.endpoint` pictures are off and every picture request answers `503`. The migration does not use the store.
 
+## Documentation site
+
+With `docs.enabled` the chart runs the image `wishlist-docs`, the user documentation in English and German with the API reference. The docs live on a host of their own, `docs.host`, for example `docs.example.com`. The cookies of the app do not reach it and it sets none. An empty `docs.host` creates no Ingress and no HTTPRoute, and the pod gets no public address.
+
+- `ingress.enabled`, `ingress.className`, `httpRoute.enabled` and `httpRoute.parentRefs` apply to the docs too. The annotations and the TLS blocks of the docs Ingress are `docs.ingress.annotations` and `docs.ingress.tls`.
+- `docs.path` serves the site below a path, for example `/docs`. No route rewrites it.
+- `legal.imprintUrl` and `legal.privacyUrl` are the footer links of the docs too.
+- `docs.apiUrl` is the origin the "try it" page of the API reference may call. It is empty by default, so the content security policy of the docs allows no API origin. The CORS rules of the API allow only the origin of the app, so a call from the docs host fails in the browser even with the value set.
+
+```sh
+helm upgrade --install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+  --namespace wishlist \
+  --version <version> \
+  --reuse-values \
+  --set docs.enabled=true \
+  --set docs.host=docs.example.com
+```
+
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API and the app accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
+With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
 
 ## Test
 
-`helm test <release>` starts a pod that requests the app `/healthz` and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
+`helm test <release>` starts a pod that requests the app `/healthz`, the docs `/healthz` when they are on, and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
 
 ## Source Code
 
@@ -139,15 +158,45 @@ Kubernetes: `>=1.30.0-0`
 | app.tolerations | list | `[]` | Tolerations of the app pods. |
 | database.existingSecret | string | `""` | Name of an existing Secret that holds the PostgreSQL connection string (`WISHLIST_DATABASE_URL`). Required. The chart does not create it. |
 | database.secretKey | string | `"database-url"` | Key in that Secret. |
+| docs.affinity | object | `{}` | Affinity of the docs pods. |
+| docs.apiUrl | string | `""` | Public origin of the API as the browser reaches it (`STATIC_SERVER_VAR_API_URL`), for example `https://wishlist.example.com`. The "try it" page of the API reference calls it, so the content security policy of the docs allows it. Empty means no API origin in the policy. The API allows only the origin of the app in its CORS rules, so a call from the docs host fails in the browser even when this is set. |
+| docs.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| docs.enabled | bool | `false` | Deploy the documentation site. It is the docs image, built on static-server. Off by default. |
+| docs.extraEnv | list | `[]` | More environment variables of the docs container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| docs.hardeningEnabled | bool | `true` | Harden the docs pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
+| docs.host | string | `""` | Host of the docs Ingress and HTTPRoute, for example `docs.example.com`. The docs live on a host of their own, not on `host`. Empty creates no Ingress and no HTTPRoute, and the docs pod gets no public address. |
+| docs.image.digest | string | `""` | Digest of the docs image, for example `sha256:...`. It replaces the tag. |
+| docs.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the docs image. |
+| docs.image.repository | string | `"ghcr.io/ostendorf-cloud/wishlist-docs"` | Repository of the docs image. |
+| docs.image.tag | string | `""` | Tag of the docs image. Empty means the `appVersion` of the chart. |
+| docs.ingress.annotations | object | `{}` | Annotations of the docs Ingress. |
+| docs.ingress.tls | list | `[]` | TLS blocks of the docs Ingress, for example `[{secretName: docs-tls, hosts: [docs.example.com]}]`. Empty adds none. |
+| docs.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| docs.nodeSelector | object | `{}` | Node selector of the docs pods. |
+| docs.path | string | `""` | Path prefix of the docs on their host, for example `/docs`. Empty means the root. The site serves itself below this path, so no route rewrites it. |
+| docs.pdb | object | `{"enabled":false,"maxUnavailable":1}` | PodDisruptionBudget of the docs. |
+| docs.pdb.enabled | bool | `false` | Create a PodDisruptionBudget. |
+| docs.pdb.maxUnavailable | int | `1` | Pods that may be unavailable during a voluntary disruption. |
+| docs.podAnnotations | object | `{}` | Annotations of the docs pods. |
+| docs.podLabels | object | `{}` | Labels of the docs pods. |
+| docs.podSecurityContext | object | `{}` | Security context of the docs pod. Used only with `hardeningEnabled: false`. |
+| docs.replicaCount | int | `1` | Number of docs pods. The site is stateless. |
+| docs.resources | object | `{}` | Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
+| docs.securityContext | object | `{}` | Security context of the docs container. Used only with `hardeningEnabled: false`. |
+| docs.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the docs. |
+| docs.serviceAccount.annotations | object | `{}` | Annotations of the ServiceAccount. |
+| docs.serviceAccount.create | bool | `true` | Create the ServiceAccount. |
+| docs.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
+| docs.tolerations | list | `[]` | Tolerations of the docs pods. |
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
 | host | string | `""` | The one host name of the app and the API, for example `wishlist.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required. |
 | httpRoute.annotations | object | `{}` | Annotations of the HTTPRoute. |
-| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. The chart does not create the Gateway. |
+| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. The chart does not create the Gateway. |
 | httpRoute.parentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | ingress.annotations | object | `{}` | Annotations of the Ingress. |
 | ingress.className | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
-| ingress.enabled | bool | `false` | Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. |
+| ingress.enabled | bool | `false` | Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on. |
 | ingress.tls | list | `[]` | TLS blocks of the Ingress, for example `[{secretName: wishlist-tls, hosts: [wishlist.example.com]}]`. Empty adds none. |
 | legal.imprintUrl | string | `""` | Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. |
 | legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. |
@@ -156,7 +205,7 @@ Kubernetes: `>=1.30.0-0`
 | migrate.resources | object | `{}` | Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyDatabaseTo | list | `[{"namespaceSelector":{}}]` | Peers the API and the migration may reach on port 5432, in the form of `NetworkPolicy` `to` entries, for example the namespace of PostgreSQL or an `ipBlock` for a database outside the cluster. The default is every pod of the cluster. DNS is always allowed. |
-| networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app and the migration. The policy of the app limits ingress. The policies of the API and the migration limit ingress and egress. |
+| networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app, the docs and the migration. The policies of the app and the docs limit ingress. The policies of the API and the migration limit ingress and egress. |
 | networkPolicyHttpFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
 | networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
@@ -168,7 +217,7 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.region | string | `""` | Region of the store (`WISHLIST_OBJECT_STORE_REGION`). Empty uses the server default `us-east-1`. |
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
-| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API and the app. It needs the CRD of the Prometheus Operator. |
+| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app and the docs. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |

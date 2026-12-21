@@ -9,6 +9,13 @@ api:
     fsGroup: 65532
   securityContext:
     readOnlyRootFilesystem: true
+docs:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
 app:
   hardeningEnabled: false
   podSecurityContext:

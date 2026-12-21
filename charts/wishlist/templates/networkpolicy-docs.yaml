@@ -1,0 +1,39 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if and .Values.docs.enabled (.Values.networkPolicyEnabled) }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wishlist.selectorLabels" $ctx | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    # The pod of `helm test` reaches the HTTP port.
+    - ports:
+        - port: http
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "wishlist.selectorLabels" (dict "root" . "component" "test") | nindent 14 }}
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicyHttpFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- with .Values.networkPolicyMetricsFrom }}
+    - ports:
+        - port: metrics
+          protocol: TCP
+      from:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+{{- end }}

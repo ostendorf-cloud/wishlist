@@ -170,6 +170,72 @@ app:
     # -- Pods that may be unavailable during a voluntary disruption.
     maxUnavailable: 1
 
+docs:
+  # -- Deploy the documentation site. It is the docs image, built on static-server. Off by default.
+  enabled: false
+  # -- Host of the docs Ingress and HTTPRoute, for example `docs.example.com`. The docs live on a host of their own, not on `host`. Empty creates no Ingress and no HTTPRoute, and the docs pod gets no public address.
+  host: ""
+  # -- Path prefix of the docs on their host, for example `/docs`. Empty means the root. The site serves itself below this path, so no route rewrites it.
+  path: ""
+  # -- Public origin of the API as the browser reaches it (`STATIC_SERVER_VAR_API_URL`), for example `https://wishlist.example.com`. The "try it" page of the API reference calls it, so the content security policy of the docs allows it. Empty means no API origin in the policy. The API allows only the origin of the app in its CORS rules, so a call from the docs host fails in the browser even when this is set.
+  apiUrl: ""
+  image:
+    # -- Repository of the docs image.
+    repository: "ghcr.io/ostendorf-cloud/wishlist-docs"
+    # -- Tag of the docs image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the docs image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the docs image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of docs pods. The site is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  ingress:
+    # -- Annotations of the docs Ingress.
+    annotations: {}
+    # -- TLS blocks of the docs Ingress, for example `[{secretName: docs-tls, hosts: [docs.example.com]}]`. Empty adds none.
+    tls: []
+
+  # -- Create a ServiceAccount for the docs.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the docs container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the docs pods.
+  podAnnotations: {}
+  # -- Labels of the docs pods.
+  podLabels: {}
+  # -- Harden the docs pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the docs pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the docs container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the docs pods.
+  nodeSelector: {}
+  # -- Tolerations of the docs pods.
+  tolerations: []
+  # -- Affinity of the docs pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the docs.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
 migrate:
   # -- Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`.
   resources: {}
@@ -184,7 +250,7 @@ service:
   type: "ClusterIP"
 
 ingress:
-  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app.
+  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on.
   enabled: false
   # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
   className: ""
@@ -194,14 +260,14 @@ ingress:
   tls: []
 
 httpRoute:
-  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. The chart does not create the Gateway.
+  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. The chart does not create the Gateway.
   enabled: false
   # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
   parentRefs: []
   # -- Annotations of the HTTPRoute.
   annotations: {}
 
-# -- Create a NetworkPolicy for the API, the app and the migration. The policy of the app limits ingress. The policies of the API and the migration limit ingress and egress.
+# -- Create a NetworkPolicy for the API, the app, the docs and the migration. The policies of the app and the docs limit ingress. The policies of the API and the migration limit ingress and egress.
 networkPolicyEnabled: true
 # -- Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source.
 networkPolicyHttpFrom: []
@@ -218,7 +284,7 @@ networkPolicyPreviewTo:
   - ipBlock: { cidr: 0.0.0.0/0 }
   - ipBlock: { cidr: "::/0" }
 
-# -- Create a ServiceMonitor for the API and the app. It needs the CRD of the Prometheus Operator.
+# -- Create a ServiceMonitor for the API, the app and the docs. It needs the CRD of the Prometheus Operator.
 serviceMonitorEnabled: false
 # -- Scrape interval.
 serviceMonitorInterval: "30s"

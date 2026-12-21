@@ -5,6 +5,8 @@ templates:
   - templates/service-api-metrics.yaml
   - templates/deployment-api.yaml
   - templates/deployment-app.yaml
+  - templates/deployment-docs.yaml
+  - templates/service-docs-metrics.yaml
   - templates/service-api.yaml
   - templates/pdb-api.yaml
   - templates/pdb-app.yaml
@@ -20,6 +22,7 @@ chart:
 tests:
   - it: keeps every name within 63 characters for a long release name
     set:
+      docs.enabled: true
       fullnameOverride: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     asserts:
       - matchRegex: { path: metadata.name, pattern: "^.{1,63}$" }
@@ -30,6 +33,10 @@ tests:
         template: templates/deployment-api.yaml
       - matchRegex: { path: metadata.name, pattern: "-migrate$" }
         template: templates/job-migrate.yaml
+      - matchRegex: { path: metadata.name, pattern: "^.{1,63}$" }
+        template: templates/deployment-docs.yaml
+      - matchRegex: { path: metadata.name, pattern: "^.{1,63}$" }
+        template: templates/service-docs-metrics.yaml
 
   - it: keeps the full release name
     asserts:
