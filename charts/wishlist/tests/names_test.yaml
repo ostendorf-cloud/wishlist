@@ -7,11 +7,16 @@ templates:
   - templates/deployment-app.yaml
   - templates/deployment-docs.yaml
   - templates/service-docs-metrics.yaml
+  - templates/deployment-landing.yaml
+  - templates/service-landing.yaml
+  - templates/service-landing-metrics.yaml
   - templates/service-api.yaml
   - templates/pdb-api.yaml
   - templates/pdb-app.yaml
+  - templates/pdb-landing.yaml
   - templates/servicemonitor-api.yaml
   - templates/servicemonitor-app.yaml
+  - templates/servicemonitor-landing.yaml
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -92,3 +97,38 @@ tests:
         template: templates/servicemonitor-api.yaml
       - hasDocuments: { count: 0 }
         template: templates/servicemonitor-app.yaml
+
+  - it: names the landing resources like the other components and keeps them within 63 characters
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: metadata.name, value: wk-wishlist-landing }
+        template: templates/deployment-landing.yaml
+      - equal: { path: metadata.name, value: wk-wishlist-landing-metrics }
+        template: templates/service-landing-metrics.yaml
+      - equal: { path: spec.selector, value: { app.kubernetes.io/name: wishlist, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+        template: templates/service-landing.yaml
+
+  - it: keeps every landing name within 63 characters for a long release name
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      fullnameOverride: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    asserts:
+      - matchRegex: { path: metadata.name, pattern: "^.{1,63}$" }
+        template: templates/deployment-landing.yaml
+      - matchRegex: { path: metadata.name, pattern: "-landing-metrics$" }
+        template: templates/service-landing-metrics.yaml
+      - matchRegex: { path: metadata.name, pattern: "^.{1,63}$" }
+        template: templates/service-landing-metrics.yaml
+
+  - it: creates no landing PodDisruptionBudget and no landing ServiceMonitor by default
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/pdb-landing.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-landing.yaml

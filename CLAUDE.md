@@ -17,12 +17,13 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 - `internal/auth` sign-up, login, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/mcp` the MCP endpoint `/api/mcp` behind API tokens (owner side, calls `internal/owner`). `internal/httpserver` the middleware and the routing.
 - TOTP secrets are encrypted with `WISHLIST_TOTP_KEY` (AES-256-GCM) and recovery codes are stored only as hashes.
 - `apps/docs` is the Nuxt site of the user documentation (duxt), `docs/` holds its pages in English and `docs/de/` in German, and `build/docs` is its image. The API reference is built from `api/openapi.yaml`. `task check:docs-*` are its checks.
-- `charts/wishlist` is the Helm chart of the API, the app and, when `docs.enabled`, the docs. Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
+- `apps/landing` is the public landing page of my-wishes, a prerendered Nuxt site, and `build/landing` is its image on static-server. Its locales are `en-US` and `de-DE` and its cookie is `wishlist_locale`. It links to the app and knows no path of it: `/s/<token>` answers 404 there. Its pictures in `public/screenshots` and `public/og` are made by `task landing:screenshots` and `task landing:og-images`.
+- `charts/wishlist` is the Helm chart of the API, the app and, when enabled, the docs (`docs.enabled`) and the landing page (`landing.enabled`, on its own host). Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
 - Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf` and `__Host-wishlist_guest`. Only hashes of tokens are stored.
 - Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.
-- The app has the locales `de-DE` and `en-US`. Every text is a message key in `apps/app/i18n/locales`. Colors live in `apps/app/app/assets/css/app.css` only.
+- The app has the locales `de-DE` and `en-US`, and so has the landing page. Every text is a message key in `apps/app/i18n/locales` or `apps/landing/i18n/locales`. Colors live in `apps/app/app/assets/css/app.css` and, for the landing page, `apps/landing/app/assets/css/landing.css` only.
 
 ## Commands
 
-- `task dev` runs PostgreSQL and SeaweedFS (the object store of the pictures), the API with reload and the app with reload. `task up` runs the built images.
+- `task dev` runs PostgreSQL and SeaweedFS (the object store of the pictures), the API with reload, the app with reload and the landing page with reload (`task dev:landing`). `task up` runs the built images.
 - `task check` runs every check, `task check:<name>` one.

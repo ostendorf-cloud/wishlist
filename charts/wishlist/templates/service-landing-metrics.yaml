@@ -1,0 +1,21 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- /* The metrics port has its own Service, so an operator who publishes the HTTP Service never publishes it. */}}
+{{- if .Values.landing.enabled }}
+{{- $ctx := dict "root" . "component" "landing" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wishlist.componentName" (dict "root" . "component" "landing-metrics") }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+    wishlist.dev/role: metrics
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "wishlist.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9091
+      targetPort: metrics
+      protocol: TCP
+{{- end }}

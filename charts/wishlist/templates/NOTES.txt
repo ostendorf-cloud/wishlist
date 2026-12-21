@@ -3,8 +3,13 @@ wishlist {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Rele
 The app and the API answer on one host: https://{{ include "wishlist.host" . }}
 The API is below {{ include "wishlist.apiPath" . }}, the app is everywhere else.
 
+{{- if .Values.landing.enabled }}
+The landing page answers on its own host: https://{{ include "wishlist.landingHost" . }}
+It is never served on the host of the app, so route {{ include "wishlist.landingHost" . }} to the Service {{ include "wishlist.componentName" (dict "root" . "component" "landing") }}.
+{{- end }}
+
 Wait for the deployments:
-  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "wishlist.componentName" (dict "root" . "component" "api") }} deployment/{{ include "wishlist.componentName" (dict "root" . "component" "app") }}
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "wishlist.componentName" (dict "root" . "component" "api") }} deployment/{{ include "wishlist.componentName" (dict "root" . "component" "app") }}{{ if .Values.landing.enabled }} deployment/{{ include "wishlist.componentName" (dict "root" . "component" "landing") }}{{ end }}
 
 Check the Services from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

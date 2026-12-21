@@ -9,15 +9,16 @@ all, so a start-up that fails in that gap passes on kind and fails in production
 The check loads the images that `task image` built, starts a PostgreSQL pod from a fixture in the
 namespace `wishlist-database` behind a NetworkPolicy that allows only the namespace `wishlist`,
 proves that the policy blocks a pod of another namespace, creates the Secret the chart reads, and
-installs the chart with the NetworkPolicy and the Ingress on. The install runs with `--wait`,
-`--wait-for-jobs` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4), so the
-migration Job must pass. The check then runs `helm test`, which calls the app and the API through
-their Services, loads the pages of the app, the health endpoints of the docs and of the API
-through the Services, and upgrades twice, with a changed log level and with the container hardening
-switched off (`ci/hardening-off.yaml`). Each upgrade runs the migration hook again, and `helm test`
-runs after each. A test that did not run, or did not pass, fails the check. The cluster is deleted
-at the end, also after a failure. A failure prints the pods, the events and the logs of the
-migration Job, the API and the database.
+installs the chart with the NetworkPolicy, the Ingress, the docs and the landing page on. The
+install runs with `--wait`, `--wait-for-jobs` and `--rollback-on-failure` (the new name of
+`--atomic` in Helm 4), so the migration Job must pass. The check then runs `helm test`, which
+calls the app, the API and the landing page through their Services, loads the pages of the app and
+the landing page, the health endpoints of the docs and of the API through the Services, and
+upgrades twice, with a changed log level and with the container hardening switched off
+(`ci/hardening-off.yaml`). Each upgrade runs the migration hook again, and `helm test` runs after
+each. A test that did not run, or did not pass, fails the check. The cluster is deleted at the
+end, also after a failure. A failure prints the pods, the events and the logs of the migration
+Job, the API and the database.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -57,6 +58,7 @@ BUILT_IMAGES = (
     "wishlist-api:local",
     "wishlist-app:local",
     "wishlist-docs:local",
+    "wishlist-landing:local",
 )
 POSTGRES_IMAGE = "wishlist-ci-postgres:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, POSTGRES_IMAGE))
@@ -95,6 +97,9 @@ ADDRESSES = (
     ("app", "http", "/", "<html"),
     ("app", "http", "/config.json", "https://legal.example.test/imprint"),
     ("docs", "http", "/healthz", '"ok"'),
+    # The landing page links the app on the host of the chart and the legal pages of the chart.
+    ("landing", "http", "/en-US", "https://example.test"),
+    ("landing", "http", "/en-US", "https://legal.example.test/privacy"),
     ("api-metrics", "metrics", "/healthz", '"status":"ok"'),
 )
 
@@ -142,6 +147,11 @@ def install_arguments() -> list[str]:
         "docs.image.repository": "localhost/wishlist-docs",
         "docs.image.tag": "local",
         "docs.image.pullPolicy": "Never",
+        "landing.enabled": "true",
+        "landing.host": "my-wishes.example.test",
+        "landing.image.repository": "localhost/wishlist-landing",
+        "landing.image.tag": "local",
+        "landing.image.pullPolicy": "Never",
         "networkPolicyEnabled": "true",
         "ingress.enabled": "true",
         "legal.imprintUrl": "https://legal.example.test/imprint",
@@ -337,6 +347,8 @@ def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str
         [*mine, "logs", "--selector", "app.kubernetes.io/component=migrate", "--prefix",
          "--all-containers", "--ignore-errors", "--tail=50"],
         [*mine, "logs", "--selector", "app.kubernetes.io/component=api", "--prefix",
+         "--all-containers", "--ignore-errors", "--tail=50"],
+        [*mine, "logs", "--selector", "app.kubernetes.io/component=landing", "--prefix",
          "--all-containers", "--ignore-errors", "--tail=50"],
         [*database, "logs", "pod/postgres", "--tail=30"],
         [*mine, "describe", "pods"],

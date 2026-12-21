@@ -33,4 +33,33 @@ spec:
       backendRefs:
         - name: {{ include "wishlist.componentName" $ctx }}
           port: 3000
+{{- if .Values.landing.enabled }}
+---
+# The landing page has a host of its own, never the host of the app and the API.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "wishlist.componentName" (dict "root" . "component" "landing") }}
+  labels:
+    {{- include "wishlist.labels" (dict "root" . "component" "landing") | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.httpRoute.parentRefs }}
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  hostnames:
+    - {{ include "wishlist.landingHost" . | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "wishlist.componentName" (dict "root" . "component" "landing") }}
+          port: 3000
+{{- end }}
 {{- end }}

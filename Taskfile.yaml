@@ -39,6 +39,12 @@ tasks:
       - check:go-vuln
       - check:image-build
       - check:image-run
+      - check:landing-build
+      - check:landing-e2e
+      - check:landing-i18n
+      - check:landing-lint
+      - check:landing-test
+      - check:landing-typecheck
       - check:license-headers
       - check:license-spdx
       - check:scripts-lint
@@ -172,6 +178,41 @@ tasks:
     deps: [install:web-browsers]
     cmds:
       - python scripts/image_run.py "{{.COMPOSE}}"
+
+  check:landing-build:
+    desc: The landing page builds as static files
+    cmds:
+      - task: build:landing
+
+  check:landing-e2e:
+    desc: Browser tests of the static build of the landing page, with axe and a phone width
+    deps: [build:landing, install:web-browsers]
+    cmds:
+      - python scripts/web_e2e.py --landing {{.CLI_ARGS}}
+
+  check:landing-i18n:
+    desc: Missing, unknown and unused message keys and fixed text in the templates of the landing page
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec node scripts/check-i18n.ts
+
+  check:landing-lint:
+    desc: ESLint of the landing page
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec eslint .
+
+  check:landing-test:
+    desc: Vitest tests of the landing page
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec vitest run
+
+  check:landing-typecheck:
+    desc: Type check of the landing page
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec vue-tsc --noEmit
 
   check:scripts-lint:
     desc: Lint and format check of the Python scripts
@@ -318,6 +359,7 @@ tasks:
   build:
     desc: Build every component
     deps:
+      - build:landing
       - build:server
       - build:web
       - build:docs
@@ -334,11 +376,19 @@ tasks:
     cmds:
       - pnpm --filter @wishlist/app exec nuxt generate
 
+  build:landing:
+    desc: Build the landing page as static files in apps/landing/.output/public
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec nuxt generate
+
   image:
     desc: Build every container image through Compose
     deps:
       - image:api
       - image:app
+      - image:landing
       - image:docs
 
   image:api:
@@ -350,6 +400,11 @@ tasks:
     desc: Build the image of the web app on static-server
     cmds:
       - "{{.COMPOSE}} --profile app build app"
+
+  image:landing:
+    desc: Build the image of the landing page on static-server
+    cmds:
+      - "{{.COMPOSE}} --profile app build landing"
 
   build:docs:
     desc: Build the documentation site as static files in apps/docs/.output/public
@@ -364,8 +419,8 @@ tasks:
       - "{{.COMPOSE}} --profile app build docs"
 
   dev:
-    desc: PostgreSQL, the object store and the migrations through Compose, the API on the host with reload, the web app with reload. Open http://localhost:3000
-    deps: [dev:api, dev:web]
+    desc: PostgreSQL, the object store and the migrations through Compose, the API on the host with reload, the web app and the landing page with reload. Open http://localhost:3000 and http://localhost:3001
+    deps: [dev:api, dev:web, dev:landing]
 
   dev:api:
     desc: PostgreSQL, the object store and the migrations through Compose, then the API on the host with reload
@@ -405,6 +460,14 @@ tasks:
     cmds:
       - pnpm --filter @wishlist/docs exec nuxt dev --host 127.0.0.1 --port {{.DOCS_PORT}}
 
+  dev:landing:
+    desc: Start the landing page with reload on 127.0.0.1. Open http://localhost:3001
+    deps: [install:web]
+    vars:
+      LANDING_PORT: '{{.LANDING_PORT | default "3001"}}'
+    cmds:
+      - pnpm --filter @wishlist/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
   up:
     desc: Build the images and run the whole application through Compose
     cmds:
@@ -423,7 +486,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf bin dist tmp apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report apps/docs/.output apps/docs/.nuxt apps/docs/.data
+      - rm -rf bin dist tmp apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report
 
   release:next:
     desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.
@@ -442,7 +505,7 @@ tasks:
       - python scripts/release.py verify-release
 
   release:image:
-    desc: Build one release image for amd64 and arm64. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    desc: Build one release image (IMAGE is api, app, docs or landing) for amd64 and arm64. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
     vars:
       IMAGE: '{{.IMAGE | default "api"}}'
       PUBLISH: '{{.PUBLISH | default "false"}}'
@@ -475,6 +538,7 @@ tasks:
     cmds:
       - pnpm install --frozen-lockfile
       - task: prepare:web
+      - task: prepare:landing
 
   prepare:web:
     desc: Generate the types and the ESLint config of the web app
@@ -488,6 +552,24 @@ tasks:
     deps: [install:web]
     cmds:
       - pnpm --filter @wishlist/docs exec nuxt prepare
+
+  prepare:landing:
+    desc: Generate the types and the ESLint config of the landing page
+    run: once
+    cmds:
+      - pnpm --filter @wishlist/landing exec nuxt prepare
+
+  landing:screenshots:
+    desc: Take the pictures of the hero from the real web app and its mock API, in both languages and themes. It picks free ports.
+    deps: [build:web, install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec node scripts/screenshots.ts
+
+  landing:og-images:
+    desc: Cut the pictures for link previews from the screenshots. Run task landing:screenshots first.
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @wishlist/landing exec node scripts/og-image.ts
 
   install:web-browsers:
     desc: Install the browser of the end to end tests, with its system packages in CI

@@ -69,6 +69,37 @@ and both follow the host, so the chart needs it always.
 {{- required "set host: the one host name of the app and the API" .Values.host -}}
 {{- end }}
 
+{{/*
+The own host of the landing page. The landing page is never served on the host of the app and the API: the `__Host-`
+cookies of the app belong to that host. Used only when `landing.enabled` is true.
+*/}}
+{{- define "wishlist.landingHost" -}}
+{{- $host := required "set landing.host: the own host name of the landing page, for example my-wishes.de" .Values.landing.host -}}
+{{- if eq $host .Values.host -}}
+{{- fail "landing.host must differ from host: the landing page is never served on the host of the app and the API" -}}
+{{- end -}}
+{{- $host -}}
+{{- end }}
+
+{{/*
+The addresses of the landing page for static-server. The link to the app is `landing.appUrl`, else `https://` plus
+`host`, else the default of the image. The link to the repository is set only when `landing.repositoryUrl` is set.
+*/}}
+{{- define "wishlist.landingEnv" -}}
+{{- $app := .Values.landing.appUrl -}}
+{{- if and (not $app) .Values.host -}}
+{{- $app = printf "https://%s" .Values.host -}}
+{{- end -}}
+{{- with $app }}
+- name: STATIC_SERVER_VAR_APP_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.landing.repositoryUrl }}
+- name: STATIC_SERVER_VAR_REPOSITORY_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
 {{/* The path of the API on the host, without a trailing slash. */}}
 {{- define "wishlist.apiPath" -}}
 {{- trimSuffix "/" (default "/api" .Values.apiPath) -}}
@@ -166,8 +197,8 @@ reaches it through the pod address. It has its own Service and the chart never p
 {{- end }}
 
 {{/*
-The links to the imprint and the privacy policy for static-server of the app. A value that is empty gives no
-variable, so the page shows no link.
+The links to the imprint and the privacy policy for static-server of the app and the landing page. A value that is empty gives no
+variable, so the app shows no link and the landing page keeps the link of its image.
 */}}
 {{- define "wishlist.legalEnv" -}}
 {{- with .Values.legal.imprintUrl }}

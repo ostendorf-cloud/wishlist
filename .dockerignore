@@ -13,6 +13,7 @@
 !api/openapi.yaml
 !packages
 !build/app/static-server.yaml
+!build/landing/static-server.yaml
 !build/docs/static-server.yaml
 **/node_modules
 **/.nuxt

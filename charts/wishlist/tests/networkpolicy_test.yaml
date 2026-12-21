@@ -4,6 +4,7 @@ templates:
   - templates/networkpolicy-api.yaml
   - templates/networkpolicy-app.yaml
   - templates/networkpolicy-docs.yaml
+  - templates/networkpolicy-landing.yaml
   - templates/networkpolicy-migrate.yaml
 values:
   - ../ci/minimal-values.yaml
@@ -124,6 +125,44 @@ tests:
       networkPolicyPreviewTo: []
     asserts:
       - lengthEqual: { path: spec.egress, count: 2 }
+
+  - it: creates a policy for the landing page only when it is enabled
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-landing.yaml
+
+  - it: selects the pods of the landing page, limits ingress and lets the test pod reach the HTTP port
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress] }
+      - equal: { path: spec.podSelector.matchLabels, value: { app.kubernetes.io/name: wishlist, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - equal: { path: 'spec.ingress[1].ports[0].port', value: http }
+      - notExists: { path: 'spec.ingress[1].from' }
+
+  - it: creates no policy for the landing page when the policies are off
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      networkPolicyEnabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: limits the HTTP port of the landing page and opens its metrics port to the named peers
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      networkPolicyHttpFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }]
+      networkPolicyMetricsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+    asserts:
+      - equal: { path: 'spec.ingress[1].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: ingress }
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+      - equal: { path: 'spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: monitoring }
 
   - it: has no object store rule by default
     template: templates/networkpolicy-api.yaml

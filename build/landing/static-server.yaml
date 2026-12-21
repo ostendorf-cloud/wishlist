@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+mode: site
+
+variables:
+  # The web app. The buttons that open the app link to it.
+  app_url: {type: url}
+  repository_url: {type: url}
+  # The imprint and the privacy policy, hosted by the operator. Empty means no link.
+  imprint_url: {type: url}
+  privacy_url: {type: url}
+
+cache:
+  immutable: [_nuxt/]
+  revalidate: [_nuxt/builds/]

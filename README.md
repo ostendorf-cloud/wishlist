@@ -40,7 +40,7 @@ The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The fir
 
 ## 🚧 Status
 
-There is no release yet. You run it from this repository with `task up`. A release publishes the two images and the Helm chart below.
+There is no release yet. You run it from this repository with `task up`. A release publishes the four images and the Helm chart below.
 
 ## 📋 What you need
 
@@ -54,13 +54,13 @@ mise install
 task up
 ```
 
-Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the guest link. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep wishlist_` lists the counters of the server.
+Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the guest link. The landing page of the product runs next to it at <http://localhost:3001>. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep wishlist_` lists the counters of the server.
 
 `task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
 
-To change the code, run `task dev` instead. It starts PostgreSQL and the object store (SeaweedFS) through Compose, the API with reload and the app with reload, and the app opens at the same address.
+To change the code, run `task dev` instead. It starts PostgreSQL and the object store (SeaweedFS) through Compose, the API with reload, the app with reload and the landing page with reload, and they open at the same addresses. `task dev:landing` starts only the landing page.
 
-Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090 and the app 3000.
+Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090, the app 3000 and the landing page 3001.
 
 ## 🔌 API tokens and MCP
 
@@ -105,13 +105,25 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
+The landing page of the product, `apps/landing`, is a prerendered Nuxt site in English and German with its own image on static-server. It links to the app and describes what the product does. Old guest links of the form `/s/<token>` are not redirected there: the landing page answers them with its 404 page. Its image reads these variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `STATIC_SERVER_PUBLIC_URL` | `https://my-wishes.de` | Public address of the landing page. |
+| `STATIC_SERVER_VAR_APP_URL` | `https://app.my-wishes.de` | Address that the buttons "Open the app" open. It is only a link. |
+| `STATIC_SERVER_VAR_REPOSITORY_URL` | `https://github.com/ostendorf-cloud/wishlist` | Address of the source code in the footer. |
+| `STATIC_SERVER_VAR_IMPRINT_URL` | `https://simon-ostendorf.de/imprint` | Address of the imprint. The footer shows no link while it is set to an empty value. |
+| `STATIC_SERVER_VAR_PRIVACY_URL` | `https://simon-ostendorf.de/privacy` | Address of the privacy policy. The footer shows no link while it is set to an empty value. |
+
+The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. `task landing:og-images` cuts the pictures for link previews from them. Both files are committed, so run the tasks again when the look of the app changes.
+
 The API fetches shop pages for the wish form, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed` and everything else works.
 
 The server exposes six counters on the metrics port: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total`, `wishlist_wishes_reserved_total` and `wishlist_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `invalid`, `failed` and `limited`.
 
 ## ☸️ Install with Helm
 
-The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It can also run the documentation site (`docs.enabled`). It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
+The chart `charts/wishlist` installs the API, the app and a migration Job that runs before every install and upgrade. It can also run the documentation site (`docs.enabled`) and the landing page (`landing.enabled`). It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`WISHLIST_TOTP_KEY`).
 
 ```sh
 kubectl create namespace wishlist
@@ -140,7 +152,7 @@ kubectl --namespace wishlist create secret generic wishlist-object-store \
   --set objectStore.existingSecret=wishlist-object-store
 ```
 
-The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. Values, network policies, the signature of the chart and `helm test` are in [charts/wishlist/README.md](charts/wishlist/README.md).
+The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. The landing page is off by default. Turn it on with `--set landing.enabled=true --set landing.host=my-wishes.de`. It needs a host of its own and is never served on `host`, because the `__Host-` cookies of the app belong to that host. With `ingress.enabled` the Ingress gets a second rule for `landing.host`, and with `httpRoute.enabled` a second HTTPRoute. The values `landing.appUrl`, `landing.repositoryUrl` and `legal.*` set the links of the page, and the buttons open `https://` plus `host` when `landing.appUrl` is empty. Add `landing.host` to `ingress.tls` for a certificate. Values, network policies, the signature of the chart and `helm test` are in [charts/wishlist/README.md](charts/wishlist/README.md).
 
 ## 📚 Documentation
 
