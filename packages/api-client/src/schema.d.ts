@@ -424,6 +424,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the API tokens
+         * @description The tokens of the owner that are not revoked, the newest first. Never the token itself.
+         */
+        get: operations["listApiTokens"];
+        put?: never;
+        /**
+         * Create an API token
+         * @description Creates a token for the MCP endpoint. The answer holds the token, and no other call ever does. An owner has at most 20 tokens that are not revoked, past that the answer is `conflict`.
+         */
+        post: operations["createApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: components["parameters"]["TokenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API token
+         * @description The token stops working at once.
+         */
+        delete: operations["revokeApiToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/refusals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the refused MCP calls
+         * @description The newest 100 calls that the MCP endpoint refused for a valid token of the owner, the newest first. A call with a missing, unknown or revoked token has no owner and is not listed.
+         */
+        get: operations["listMcpRefusals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}": {
         parameters: {
             query?: never;
@@ -787,6 +853,63 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description What a token may do. `read` reads lists and wishes, `write` also creates and changes them.
+         * @enum {string}
+         */
+        ApiTokenScope: "read" | "write";
+        ApiTokenCreate: {
+            name: string;
+            scope: components["schemas"]["ApiTokenScope"];
+        };
+        ApiToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scope: components["schemas"]["ApiTokenScope"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the token was last used, at the precision of a minute. `null` while it was never used.
+             */
+            last_used_at: string | null;
+        };
+        ApiTokenCreated: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scope: components["schemas"]["ApiTokenScope"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The token for the `Authorization` header. It is shown here once. */
+            token: string;
+        };
+        ApiTokenPage: {
+            items: components["schemas"]["ApiToken"][];
+        };
+        McpRefusal: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The token of the call, or `null` once it is deleted.
+             */
+            token_id: string | null;
+            token_name: string;
+            /** @description The name of the MCP tool. */
+            tool: string;
+            /**
+             * @description Why the call was refused. `scope` is a write tool with a read token, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
+             * @example scope
+             */
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        McpRefusalPage: {
+            items: components["schemas"]["McpRefusal"][];
+        };
         SharedList: {
             title: string;
             occasion: string;
@@ -940,6 +1063,7 @@ export interface components {
         WishId: string;
         CommentId: string;
         ImageId: string;
+        TokenId: string;
         /** @description The share token of a list. */
         ShareToken: string;
         /** @description The `ETag` of a picture the client holds. */
@@ -1691,6 +1815,106 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    listApiTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenPage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    createApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The name and the scope of the new token. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Notes agent",
+                 *       "scope": "read"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ApiTokenCreate"];
+            };
+        };
+        responses: {
+            /** @description The new token, with its secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenCreated"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    revokeApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: components["parameters"]["TokenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token is revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listMcpRefusals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The refused calls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpRefusalPage"];
+                };
+            };
+            401: components["responses"]["Problem"];
         };
     };
     getSharedList: {

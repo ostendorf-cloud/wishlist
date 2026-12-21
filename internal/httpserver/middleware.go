@@ -309,13 +309,20 @@ func corsMiddleware(origins []string) Middleware {
 }
 
 // originMiddleware rejects a writing request without an allowed Origin header. Every browser sends
-// Origin on a writing request, so a missing header is not a browser.
+// Origin on a writing request, so a missing header is not a browser. The MCP endpoint is the one
+// exception: its clients are programs with a bearer token, and they send no Origin. A request there
+// that does carry one must still name an allowed origin, which keeps a web page that a DNS rebinding
+// attack points at the server out.
 func originMiddleware(origins []string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
 			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-				if !slices.Contains(origins, strings.ToLower(r.Header.Get("Origin"))) {
+				origin := r.Header.Get("Origin")
+				if r.URL.Path == MCPPath && origin == "" {
+					break
+				}
+				if !slices.Contains(origins, strings.ToLower(origin)) {
 					WriteProblem(w, r, ErrOriginNotAllowed)
 					return
 				}

@@ -14,8 +14,10 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/auth"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/guest"
 	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+	"github.com/ostendorf-cloud/wishlist/internal/mcp"
 	"github.com/ostendorf-cloud/wishlist/internal/metrics"
 	"github.com/ostendorf-cloud/wishlist/internal/owner"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
@@ -75,6 +77,7 @@ func New(opts Options) (*App, error) {
 		ClientIPHeader:  cfg.ClientIPHeader,
 		AccountsCreated: domain.AccountsCreated,
 		TOTPKey:         cfg.TOTPKeyValue(),
+		TokenFailures:   domain.McpAuthFailures,
 		Now:             opts.Now,
 	})
 	if err != nil {
@@ -86,6 +89,9 @@ func New(opts Options) (*App, error) {
 	}
 	ownerService := owner.New(owner.Options{
 		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
+	})
+	mcpServer := mcp.NewServer(mcp.Options{
+		Owner: ownerService, Q: sqlcgen.New(opts.Pool), Logger: opts.Logger, Refused: domain.McpRefusals, Now: opts.Now,
 	})
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         opts.Logger,
@@ -103,6 +109,7 @@ func New(opts Options) (*App, error) {
 			}),
 		},
 		Sessions:  authService,
+		MCP:       mcpServer.Handler(authService, httpserver.WriteProblem),
 		Lifecycle: opts.Lifecycle,
 	})
 	if err != nil {

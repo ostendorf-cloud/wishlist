@@ -50,6 +50,8 @@ type Options struct {
 	AccountsCreated prometheus.Counter
 	// TOTPKey is the key of 32 bytes that encrypts the TOTP secrets.
 	TOTPKey []byte
+	// TokenFailures counts the requests with a bad API token. Nil counts nothing.
+	TokenFailures prometheus.Counter
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -198,7 +200,7 @@ func CheckCSRF(r *http.Request, s Session) error {
 	return nil
 }
 
-// RunCleanup deletes expired sessions every interval until ctx ends.
+// RunCleanup deletes expired sessions and the refused calls older than 90 days every interval until ctx ends.
 func (s *Service) RunCleanup(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -214,6 +216,14 @@ func (s *Service) RunCleanup(ctx context.Context, interval time.Duration) {
 			}
 			if n > 0 {
 				s.opts.Logger.InfoContext(ctx, "expired sessions deleted", "count", n)
+			}
+			n, err = s.q.DeleteOldMcpRefusals(ctx, s.opts.Now().Add(-refusalRetention))
+			if err != nil && !errors.Is(err, context.Canceled) {
+				s.opts.Logger.ErrorContext(ctx, "delete old refused calls", "error", err)
+				continue
+			}
+			if n > 0 {
+				s.opts.Logger.InfoContext(ctx, "old refused calls deleted", "count", n)
 			}
 		}
 	}

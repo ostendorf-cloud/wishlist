@@ -15,7 +15,10 @@ type Domain struct {
 	ShareTokensSet  prometheus.Counter
 	WishesReserved  prometheus.Counter
 	// WishPreviews counts the previews of shop links by result: ok, invalid, failed or limited.
-	WishPreviews *prometheus.CounterVec
+	WishPreviews    *prometheus.CounterVec
+	APITokens       prometheus.Counter
+	McpRefusals     prometheus.Counter
+	McpAuthFailures prometheus.Counter
 }
 
 // New creates the counters and registers them on reg.
@@ -39,5 +42,8 @@ func New(reg prometheus.Registerer) *Domain {
 		WishesCreated:   counter("wishlist_wishes_created_total", "Wishes created."),
 		ShareTokensSet:  counter("wishlist_share_tokens_set_total", "Share tokens set or rotated."),
 		WishesReserved:  counter("wishlist_wishes_reserved_total", "Wishes reserved or bought by a guest."),
+		APITokens:       counter("wishlist_api_tokens_created_total", "API tokens created."),
+		McpRefusals:     counter("wishlist_mcp_refusals_total", "MCP calls refused for a valid token."),
+		McpAuthFailures: counter("wishlist_mcp_auth_failures_total", "MCP requests with a missing, unknown or revoked token."),
 	}
 }
