@@ -2,8 +2,8 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds, signs
-# and publishes the api, app and docs images and the Helm chart. Only when all of them are there
-# does it make the release public. Nobody runs a release by hand.
+# and publishes the api, app, docs and landing images and the Helm chart. Only when all of them are
+# there does it make the release public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
@@ -13,9 +13,9 @@
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# The images are ghcr.io/ostendorf-cloud/wishlist-api, wishlist-app and wishlist-docs, the chart is
-# ghcr.io/ostendorf-cloud/charts/wishlist. After the first release make the packages wishlist-api,
-# wishlist-app, wishlist-docs and charts/wishlist public in the settings of GitHub.
+# The images are ghcr.io/ostendorf-cloud/wishlist-api, wishlist-app, wishlist-docs and wishlist-landing, the
+# chart is ghcr.io/ostendorf-cloud/charts/wishlist. After the first release make the packages wishlist-api,
+# wishlist-app, wishlist-docs, wishlist-landing and charts/wishlist public in the settings of GitHub.
 name: release
 
 on:
@@ -154,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, app, docs]
+        image: [api, app, docs, landing]
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}

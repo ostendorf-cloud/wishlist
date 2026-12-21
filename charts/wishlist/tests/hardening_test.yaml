@@ -4,6 +4,7 @@ templates:
   - templates/deployment-api.yaml
   - templates/deployment-app.yaml
   - templates/deployment-docs.yaml
+  - templates/deployment-landing.yaml
   - templates/job-migrate.yaml
   - templates/tests/test-health.yaml
 values:
@@ -126,3 +127,49 @@ tests:
     asserts:
       - equal: { path: 'spec.containers[0].securityContext', value: { runAsUser: 1000 } }
       - equal: { path: 'spec.containers[1].securityContext.readOnlyRootFilesystem', value: true }
+
+  - it: hardens the landing pod and container by default
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: 'spec.template.spec.containers[0].securityContext'
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: ignores the security context values of the landing page while the hardening is on
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.podSecurityContext: { runAsUser: 1000 }
+      landing.securityContext: { privileged: true }
+    asserts:
+      - equal: { path: spec.template.spec.securityContext.runAsUser, value: 65532 }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext.privileged' }
+
+  - it: passes the security context values of the landing page through with the hardening off
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.hardeningEnabled: false
+      landing.podSecurityContext: { runAsUser: 1000, fsGroup: 2000 }
+      landing.securityContext: { readOnlyRootFilesystem: false }
+    asserts:
+      - equal: { path: spec.template.spec.securityContext, value: { runAsUser: 1000, fsGroup: 2000 } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { readOnlyRootFilesystem: false } }
+
+  - it: sets no security context for the landing page with the hardening off and no values
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.hardeningEnabled: false
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }

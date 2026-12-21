@@ -191,13 +191,41 @@ Kubernetes: `>=1.30.0-0`
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
 | host | string | `""` | The one host name of the app and the API, for example `wishlist.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required. |
 | httpRoute.annotations | object | `{}` | Annotations of the HTTPRoute. |
-| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. The chart does not create the Gateway. |
+| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. With the landing page enabled, a second HTTPRoute sends `/` on `landing.host` to the landing page. The chart does not create the Gateway. |
 | httpRoute.parentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | ingress.annotations | object | `{}` | Annotations of the Ingress. |
 | ingress.className | string | `""` | Ingress class, for example `nginx` or `traefik`. Empty uses the default class. |
-| ingress.enabled | bool | `false` | Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on. |
+| ingress.enabled | bool | `false` | Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on. With the landing page enabled, a second rule sends `/` on `landing.host` to the landing page. |
 | ingress.tls | list | `[]` | TLS blocks of the Ingress, for example `[{secretName: wishlist-tls, hosts: [wishlist.example.com]}]`. Empty adds none. |
+| landing.affinity | object | `{}` | Affinity of the landing pods. |
+| landing.appUrl | string | `""` | Address the buttons of the landing page open, for example `https://app.my-wishes.de` (`STATIC_SERVER_VAR_APP_URL`). Empty means `https://` plus `host` when `host` is set, else the default of the image. |
+| landing.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| landing.enabled | bool | `false` | Run the landing page of the product, a static site on its own host. It needs `host` of its own, `landing.host`. |
+| landing.extraEnv | list | `[]` | More environment variables of the landing container, in the form of a container `env` list. An entry may use `valueFrom`. |
+| landing.hardeningEnabled | bool | `true` | Harden the landing pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. |
+| landing.host | string | `""` | The own host name of the landing page, for example `my-wishes.de` (`STATIC_SERVER_PUBLIC_URL` is `https://` plus this host). The landing page is never served on `host`, the `__Host-` cookies of the app belong to that host. Required when the landing page is enabled, and it must differ from `host`. |
+| landing.image.digest | string | `""` | Digest of the landing image, for example `sha256:...`. It replaces the tag. |
+| landing.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the landing image. |
+| landing.image.repository | string | `"ghcr.io/ostendorf-cloud/wishlist-landing"` | Repository of the landing image. |
+| landing.image.tag | string | `""` | Tag of the landing image. Empty means the `appVersion` of the chart. |
+| landing.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`). |
+| landing.nodeSelector | object | `{}` | Node selector of the landing pods. |
+| landing.pdb | object | `{"enabled":false,"maxUnavailable":1}` | PodDisruptionBudget of the landing page. |
+| landing.pdb.enabled | bool | `false` | Create a PodDisruptionBudget. |
+| landing.pdb.maxUnavailable | int | `1` | Pods that may be unavailable during a voluntary disruption. |
+| landing.podAnnotations | object | `{}` | Annotations of the landing pods. |
+| landing.podLabels | object | `{}` | Labels of the landing pods. |
+| landing.podSecurityContext | object | `{}` | Security context of the landing pod. Used only with `hardeningEnabled: false`. |
+| landing.replicaCount | int | `1` | Number of landing pods. The landing page is stateless. |
+| landing.repositoryUrl | string | `""` | Address of the source repository (`STATIC_SERVER_VAR_REPOSITORY_URL`). Empty keeps the default of the image. |
+| landing.resources | object | `{}` | Resources of the landing container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`. |
+| landing.securityContext | object | `{}` | Security context of the landing container. Used only with `hardeningEnabled: false`. |
+| landing.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the landing page. |
+| landing.serviceAccount.annotations | object | `{}` | Annotations of the ServiceAccount. |
+| landing.serviceAccount.create | bool | `true` | Create the ServiceAccount. |
+| landing.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
+| landing.tolerations | list | `[]` | Tolerations of the landing pods. |
 | legal.imprintUrl | string | `""` | Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. |
 | legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. |
 | migrate.activeDeadlineSeconds | int | `240` |  |
@@ -205,7 +233,7 @@ Kubernetes: `>=1.30.0-0`
 | migrate.resources | object | `{}` | Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyDatabaseTo | list | `[{"namespaceSelector":{}}]` | Peers the API and the migration may reach on port 5432, in the form of `NetworkPolicy` `to` entries, for example the namespace of PostgreSQL or an `ipBlock` for a database outside the cluster. The default is every pod of the cluster. DNS is always allowed. |
-| networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app, the docs and the migration. The policies of the app and the docs limit ingress. The policies of the API and the migration limit ingress and egress. |
+| networkPolicyEnabled | bool | `true` | Create a NetworkPolicy for the API, the app, the docs, the landing page and the migration. The policies of the app, the docs and the landing page limit ingress. The policies of the API and the migration limit ingress and egress. |
 | networkPolicyHttpFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
 | networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
@@ -217,7 +245,7 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.region | string | `""` | Region of the store (`WISHLIST_OBJECT_STORE_REGION`). Empty uses the server default `us-east-1`. |
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
-| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app and the docs. It needs the CRD of the Prometheus Operator. |
+| serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |

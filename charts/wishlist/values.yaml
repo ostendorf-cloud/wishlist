@@ -236,6 +236,66 @@ docs:
     # -- Pods that may be unavailable during a voluntary disruption.
     maxUnavailable: 1
 
+landing:
+  # -- Run the landing page of the product, a static site on its own host. It needs `host` of its own, `landing.host`.
+  enabled: false
+  # -- The own host name of the landing page, for example `my-wishes.de` (`STATIC_SERVER_PUBLIC_URL` is `https://` plus this host). The landing page is never served on `host`, the `__Host-` cookies of the app belong to that host. Required when the landing page is enabled, and it must differ from `host`.
+  host: ""
+  # -- Address the buttons of the landing page open, for example `https://app.my-wishes.de` (`STATIC_SERVER_VAR_APP_URL`). Empty means `https://` plus `host` when `host` is set, else the default of the image.
+  appUrl: ""
+  # -- Address of the source repository (`STATIC_SERVER_VAR_REPOSITORY_URL`). Empty keeps the default of the image.
+  repositoryUrl: ""
+  image:
+    # -- Repository of the landing image.
+    repository: "ghcr.io/ostendorf-cloud/wishlist-landing"
+    # -- Tag of the landing image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the landing image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the landing image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of landing pods. The landing page is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  # -- Create a ServiceAccount for the landing page.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the landing container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the landing container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the landing pods.
+  podAnnotations: {}
+  # -- Labels of the landing pods.
+  podLabels: {}
+  # -- Harden the landing pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`.
+  hardeningEnabled: true
+  # -- Security context of the landing pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the landing container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the landing pods.
+  nodeSelector: {}
+  # -- Tolerations of the landing pods.
+  tolerations: []
+  # -- Affinity of the landing pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the landing page.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
 migrate:
   # -- Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`.
   resources: {}
@@ -250,7 +310,7 @@ service:
   type: "ClusterIP"
 
 ingress:
-  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on.
+  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on. With the landing page enabled, a second rule sends `/` on `landing.host` to the landing page.
   enabled: false
   # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
   className: ""
@@ -260,14 +320,14 @@ ingress:
   tls: []
 
 httpRoute:
-  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. The chart does not create the Gateway.
+  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. With the landing page enabled, a second HTTPRoute sends `/` on `landing.host` to the landing page. The chart does not create the Gateway.
   enabled: false
   # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
   parentRefs: []
   # -- Annotations of the HTTPRoute.
   annotations: {}
 
-# -- Create a NetworkPolicy for the API, the app, the docs and the migration. The policies of the app and the docs limit ingress. The policies of the API and the migration limit ingress and egress.
+# -- Create a NetworkPolicy for the API, the app, the docs, the landing page and the migration. The policies of the app, the docs and the landing page limit ingress. The policies of the API and the migration limit ingress and egress.
 networkPolicyEnabled: true
 # -- Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source.
 networkPolicyHttpFrom: []
@@ -284,7 +344,7 @@ networkPolicyPreviewTo:
   - ipBlock: { cidr: 0.0.0.0/0 }
   - ipBlock: { cidr: "::/0" }
 
-# -- Create a ServiceMonitor for the API, the app and the docs. It needs the CRD of the Prometheus Operator.
+# -- Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator.
 serviceMonitorEnabled: false
 # -- Scrape interval.
 serviceMonitorInterval: "30s"

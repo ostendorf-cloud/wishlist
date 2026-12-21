@@ -1,0 +1,22 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if and .Values.landing.enabled .Values.serviceMonitorEnabled }}
+{{- $ctx := dict "root" . "component" "landing" }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "wishlist.componentName" $ctx }}
+  labels:
+    {{- include "wishlist.labels" $ctx | nindent 4 }}
+    {{- with .Values.serviceMonitorLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "wishlist.selectorLabels" $ctx | nindent 6 }}
+      wishlist.dev/role: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.serviceMonitorInterval }}
+{{- end }}

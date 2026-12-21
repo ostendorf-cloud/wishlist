@@ -4,6 +4,7 @@ templates:
   - templates/ingress.yaml
   - templates/httproute.yaml
   - templates/deployment-api.yaml
+  - templates/deployment-landing.yaml
   - templates/tests/test-health.yaml
 values:
   - ../ci/minimal-values.yaml
@@ -97,3 +98,105 @@ tests:
       - matchRegex: { path: 'spec.containers[1].args[0]', pattern: "http://wk-wishlist-api:8080/api/me" }
       - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: test }
       - equal: { path: 'spec.containers[0].image', value: "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c" }
+
+  - it: adds no landing rule and no landing route while the landing page is off
+    set:
+      ingress.enabled: true
+      httpRoute.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - lengthEqual: { path: spec.rules, count: 1 }
+        template: templates/ingress.yaml
+      - hasDocuments: { count: 1 }
+        template: templates/httproute.yaml
+
+  - it: sends the own host of the landing page to the landing Service through the Ingress
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - lengthEqual: { path: spec.rules, count: 2 }
+      - equal: { path: 'spec.rules[1].host', value: my-wishes.example.com }
+      - lengthEqual: { path: 'spec.rules[1].http.paths', count: 1 }
+      - equal: { path: 'spec.rules[1].http.paths[0].path', value: / }
+      - equal: { path: 'spec.rules[1].http.paths[0].pathType', value: Prefix }
+      - equal: { path: 'spec.rules[1].http.paths[0].backend.service.name', value: wk-wishlist-landing }
+      - equal: { path: 'spec.rules[1].http.paths[0].backend.service.port.name', value: http }
+      - equal: { path: 'spec.rules[0].host', value: wishlist.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[1].backend.service.name', value: wk-wishlist-app }
+
+  - it: keeps the app and the API on their host and the landing page on its own
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - lengthEqual: { path: 'spec.rules[0].http.paths', count: 2 }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-wishlist-api }
+      - equal: { path: 'spec.rules[0].http.paths[1].backend.service.name', value: wk-wishlist-app }
+      - equal: { path: 'spec.rules[1].http.paths[0].backend.service.name', value: wk-wishlist-landing }
+
+  - it: keeps the TLS list of the Ingress as it is set
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.tls: [{ secretName: wishlist-tls, hosts: [wishlist.example.com, my-wishes.example.com] }]
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - lengthEqual: { path: spec.tls, count: 1 }
+      - equal: { path: 'spec.tls[0].hosts', value: [wishlist.example.com, my-wishes.example.com] }
+
+  - it: sends the own host of the landing page to the landing Service through a second HTTPRoute
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: [{ name: gateway, namespace: infra }]
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    documentIndex: 1
+    asserts:
+      - equal: { path: metadata.name, value: wk-wishlist-landing }
+      - equal: { path: spec.hostnames, value: [my-wishes.example.com] }
+      - equal: { path: 'spec.parentRefs[0].name', value: gateway }
+      - lengthEqual: { path: spec.rules, count: 1 }
+      - equal: { path: 'spec.rules[0].matches[0].path', value: { type: PathPrefix, value: / } }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: wk-wishlist-landing, port: 3000 } }
+
+  - it: keeps the first HTTPRoute on the host of the app
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    documentIndex: 0
+    asserts:
+      - equal: { path: spec.hostnames, value: [wishlist.example.com] }
+      - lengthEqual: { path: spec.rules, count: 2 }
+
+  - it: creates two HTTPRoutes with the landing page and one without
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - hasDocuments: { count: 2 }
+
+  - it: tests the landing page through its Service when it is enabled
+    template: templates/tests/test-health.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - lengthEqual: { path: spec.containers, count: 3 }
+      - equal: { path: 'spec.containers[2].name', value: landing }
+      - matchRegex: { path: 'spec.containers[2].args[0]', pattern: "http://wk-wishlist-landing:3000/healthz" }
+
+  - it: tests no landing page while it is off
+    template: templates/tests/test-health.yaml
+    asserts:
+      - lengthEqual: { path: spec.containers, count: 2 }

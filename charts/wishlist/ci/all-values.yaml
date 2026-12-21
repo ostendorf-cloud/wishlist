@@ -20,7 +20,7 @@ ingress:
     example.com/annotation: "value"
   tls:
     - secretName: wishlist-tls
-      hosts: ["wishlist.example.com"]
+      hosts: ["wishlist.example.com", "my-wishes.example.com"]
 httpRoute:
   enabled: true
   parentRefs:
@@ -167,6 +167,35 @@ migrate:
       memory: 128Mi
   backoffLimit: 1
   activeDeadlineSeconds: 120
+landing:
+  enabled: true
+  host: "my-wishes.example.com"
+  appUrl: "https://wishlist.example.com"
+  repositoryUrl: "https://git.example.com/org/wishlist"
+  image:
+    digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  replicaCount: 2
+  behindTlsProxy: true
+  logLevel: "debug"
+  extraEnv:
+    - name: EXAMPLE
+      value: "value"
+  serviceAccount:
+    annotations:
+      example.com/role: "landing"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+  podAnnotations:
+    example.com/note: "landing"
+  podLabels:
+    example: "landing"
+  pdb:
+    enabled: true
+    maxUnavailable: 1
 objectStore:
   endpoint: "https://s3.example.com"
   region: "eu-central-1"

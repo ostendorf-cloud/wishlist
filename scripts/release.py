@@ -41,7 +41,7 @@ CHART_NAME = "wishlist"
 CHART_FILE = ROOT / "charts" / CHART_NAME / "Chart.yaml"
 REGISTRY = "ghcr.io"
 IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
-IMAGES = ("api", "app", "docs")
+IMAGES = ("api", "app", "docs", "landing")
 
 WORKFLOW = "release"
 # The scanner of the build writes one SBOM attestation per platform into the image index. The

@@ -101,7 +101,14 @@ class InstallArgumentsTest(unittest.TestCase):
         self.assertIn("api.image.repository=localhost/wishlist-api", joined)
         self.assertIn("app.image.repository=localhost/wishlist-app", joined)
         self.assertIn("docs.image.repository=localhost/wishlist-docs", joined)
-        self.assertEqual(joined.count("image.pullPolicy=Never"), 3)
+        self.assertIn("landing.image.repository=localhost/wishlist-landing", joined)
+        self.assertEqual(joined.count("image.pullPolicy=Never"), 4)
+
+    def test_switches_the_landing_page_on_with_a_host_of_its_own(self) -> None:
+        joined = " ".join(chart_install.install_arguments())
+        self.assertIn("landing.enabled=true", joined)
+        self.assertIn("landing.host=my-wishes.example.test", joined)
+        self.assertNotIn("landing.host=example.test", joined)
 
     def test_switches_on_what_production_has(self) -> None:
         joined = " ".join(chart_install.install_arguments())
@@ -142,7 +149,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 4)
+        self.assertEqual(len(imports), 5)
         self.assertTrue(all(i < install for i in imports))
 
     def test_installs_with_the_flags_that_make_the_hook_count(self) -> None:

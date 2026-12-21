@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: landing page
+templates:
+  - templates/deployment-landing.yaml
+  - templates/service-landing.yaml
+  - templates/service-landing-metrics.yaml
+  - templates/serviceaccount-landing.yaml
+  - templates/pdb-landing.yaml
+  - templates/servicemonitor-landing.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/deployment-landing.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/service-landing.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/service-landing-metrics.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/serviceaccount-landing.yaml
+
+  - it: needs a host of its own when it is enabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: "landing.host" }
+
+  - it: is never served on the host of the app and the API
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: wishlist.example.com
+    asserts:
+      - failedTemplate: { errorPattern: "landing.host must differ from host" }
+
+  - it: runs the landing image of the app version
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: metadata.name, value: wk-wishlist-landing }
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: 'spec.template.spec.containers[0].name', value: landing }
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-landing:9.9.9" }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/component"]', value: landing }
+      - equal: { path: spec.selector.matchLabels, value: { app.kubernetes.io/name: wishlist, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+
+  - it: lets a digest replace the tag
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.image.digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/wishlist-landing@sha256:2222222222222222222222222222222222222222222222222222222222222222" }
+
+  - it: serves the public address of its own host and links the app on the host of the chart
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://my-wishes.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_APP_URL, value: "https://wishlist.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LISTEN_ADDR, value: ":3000" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_METRICS_LISTEN_ADDR, value: "0.0.0.0:9091" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LOG_LEVEL, value: "info" } }
+
+  - it: takes the address of the app from landing.appUrl before the host
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.appUrl: "https://app.my-wishes.example.com"
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.my-wishes.example.com" } }
+
+  - it: keeps the image default for the app address when neither is set
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      host: ""
+    asserts:
+      # The listen addresses, the public address, the TLS proxy switch and the log level only.
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 5 }
+
+  - it: keeps the defaults of the image for the repository and the legal links when the values are empty
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      # The two listen addresses, the public address, the app address, the TLS proxy switch and the log level only.
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 6 }
+
+  - it: passes the repository and the legal addresses when they are set
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.repositoryUrl: "https://git.example.com/org/wishlist"
+      legal.imprintUrl: "https://legal.example.com/imprint"
+      legal.privacyUrl: "https://legal.example.com/privacy"
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_REPOSITORY_URL, value: "https://git.example.com/org/wishlist" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://legal.example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://legal.example.com/privacy" } }
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 9 }
+
+  - it: hardens the pod and the container and mounts no token
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: spec.template.spec.securityContext.runAsNonRoot, value: true }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true } }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: probes the health endpoint on the HTTP port
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: http } }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet', value: { path: /healthz, port: http } }
+
+  - it: takes a replica count, resources, scheduling and extra variables
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.replicaCount: 2
+      landing.logLevel: debug
+      landing.behindTlsProxy: false
+      landing.resources: { limits: { memory: 64Mi } }
+      landing.nodeSelector: { disk: ssd }
+      landing.extraEnv: [{ name: EXAMPLE, value: value }]
+    asserts:
+      - equal: { path: spec.replicas, value: 2 }
+      - equal: { path: 'spec.template.spec.containers[0].resources.limits.memory', value: 64Mi }
+      - equal: { path: spec.template.spec.nodeSelector.disk, value: ssd }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LOG_LEVEL, value: "debug" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "false" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: EXAMPLE, value: "value" } }
+
+  - it: gives the HTTP port a Service and the metrics port a Service of its own
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: metadata.name, value: wk-wishlist-landing }
+        template: templates/service-landing.yaml
+      - equal: { path: 'spec.ports[0].port', value: 3000 }
+        template: templates/service-landing.yaml
+      - equal: { path: metadata.name, value: wk-wishlist-landing-metrics }
+        template: templates/service-landing-metrics.yaml
+      - equal: { path: 'spec.ports[0].port', value: 9091 }
+        template: templates/service-landing-metrics.yaml
+      - equal: { path: spec.type, value: ClusterIP }
+        template: templates/service-landing-metrics.yaml
+
+  - it: creates a ServiceAccount that mounts no token, unless told not to create one
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: automountServiceAccountToken, value: false }
+        template: templates/serviceaccount-landing.yaml
+
+  - it: creates no ServiceAccount when told not to
+    template: templates/serviceaccount-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.serviceAccount.create: false
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: creates a PodDisruptionBudget and a ServiceMonitor only when asked
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/pdb-landing.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/servicemonitor-landing.yaml
+
+  - it: creates a PodDisruptionBudget and a ServiceMonitor for the landing page
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      landing.pdb.enabled: true
+      serviceMonitorEnabled: true
+    asserts:
+      - equal: { path: spec.maxUnavailable, value: 1 }
+        template: templates/pdb-landing.yaml
+      - equal: { path: 'spec.selector.matchLabels["app.kubernetes.io/component"]', value: landing }
+        template: templates/servicemonitor-landing.yaml
+      - equal: { path: 'spec.selector.matchLabels["wishlist.dev/role"]', value: metrics }
+        template: templates/servicemonitor-landing.yaml
