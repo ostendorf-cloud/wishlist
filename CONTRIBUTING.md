@@ -38,7 +38,8 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 
 - `check:go-test` needs PostgreSQL. It starts one through Compose. Set `WISHLIST_TEST_POSTGRES_URL` to a database that is already running to skip that. It also runs the guards of the blind owner view in `internal/blindness`.
 - `check:web-e2e` runs the static build in Chromium against a mock API in `apps/app/e2e/mock-api.ts`, with axe and a phone width. `task install:web-browsers` installs the browser.
-- `check:image-run` starts the built images as they ship and loads the app in Chromium under its content security policy.
+- `check:image-run` starts the built images as they ship and loads the app and the docs in Chromium under their content security policy.
+- `check:docs-links` builds the documentation site and runs `duxt report` on it. `check:docs-i18n` fails when `docs/` and `docs/de/` differ in pages, front matter, headings, code blocks or links. A change that alters what a user sees changes the pages in both languages.
 - `check:generate` and `check:web-generate` fail when the generated code is stale. `task generate` writes it again.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again. Add own lines below the region, with a comment that says why.
 

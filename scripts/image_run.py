@@ -2,12 +2,12 @@
 """Starts the built image the way it ships and waits until it is healthy.
 
 Runs the Compose profile `app` in a project of its own on free ports, waits
-until the health checks of the api and app images succeed inside their
+until the health checks of the api, app and docs images succeed inside their
 containers, until `/readyz` answers on the metrics port and until the app answers
-`/healthz`, `/config.json` and `/en-US/login` with its security headers and until
-Chromium loads the login page without a policy violation. Then it
-stops everything and removes the volumes. It runs next to `task dev` and
-`task up`.
+`/healthz`, `/config.json` and `/en-US/login` with its security headers, until the
+documentation site answers its pages and until Chromium loads the login page and the
+documentation without a policy violation. Then it stops everything and removes the volumes.
+It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -45,7 +45,7 @@ def free_port() -> int:
 
 # The ports that compose.yaml publishes, by the name of their variable. The check gives each of them
 # a free port, so it runs next to `task dev` and `task up`.
-PORT_VARIABLES = ("API_PORT", "APP_PORT", "METRICS_PORT", "POSTGRES_PORT", "S3_PORT")
+PORT_VARIABLES = ("API_PORT", "APP_PORT", "DOCS_PORT", "METRICS_PORT", "POSTGRES_PORT", "S3_PORT")
 
 
 def free_ports(pick: Callable[[], int] = free_port) -> dict[str, int]:
@@ -109,7 +109,26 @@ def app_problems(fetch: Fetch, api_url: str) -> list[str]:
     return problems
 
 
-# The settings of the running app image that the check sets. The browser script reads the two legal
+# What an answer of the documentation site has to show: (path, status, a part of the body).
+DOCS_PAGES = (
+    ("/healthz", 200, '"ok"'),
+    # The root leads to the first page: the prerendered page names it in its refresh and its link.
+    ("/", 200, "/getting-started/what-is-wishlist"),
+    ("/de-DE", 200, "/de-DE/getting-started/what-is-wishlist"),
+    ("/guides/share-a-guest-link", 200, "guest link"),
+    ("/llms.txt", 200, "wishlist"),
+    ("/no-such-page", 404, ""),
+)
+DOCS_HEADERS = (
+    ("Content-Security-Policy", "script-src 'self' 'wasm-unsafe-eval'"),
+    ("Content-Security-Policy", "frame-ancestors 'none'"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "same-origin"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+)
+
+
+# The settings of the running images that the check sets. The browser scripts read the two legal
 # addresses from the same environment variables.
 LEGAL_SETTINGS = {
     "imprint_url": "https://legal.example.test/imprint",
@@ -139,6 +158,52 @@ def settings_problems(fetch: Fetch, path: str, want: dict[str, str]) -> list[str
     return problems
 
 
+def docs_problems(fetch: Fetch) -> list[str]:
+    """Calls the documentation site and returns what is wrong with its answers.
+
+    The fetch function returns the status of an error answer too. The site has to answer
+    an unknown page with 404 and has to keep unsafe-inline and unsafe-eval out of its policy.
+    WebAssembly is allowed for the search, through 'wasm-unsafe-eval'.
+    """
+    problems: list[str] = []
+    for path, want_status, body_part in DOCS_PAGES:
+        try:
+            status, headers, body = fetch(path)
+        except OSError as error:
+            problems.append(f"{path}: {error}")
+            continue
+        lowered = {key.lower(): value for key, value in headers.items()}
+        if status != want_status:
+            problems.append(f"{path}: status {status}, want {want_status}")
+        if body_part not in body:
+            problems.append(f"{path}: the body lacks {body_part}")
+        for name, part in DOCS_HEADERS:
+            if part not in lowered.get(name.lower(), ""):
+                problems.append(f"{path}: the header {name} lacks {part}")
+        csp = lowered.get("content-security-policy", "").replace("'wasm-unsafe-eval'", "")
+        if "unsafe-inline" in csp or "unsafe-eval" in csp:
+            problems.append(f"{path}: the policy allows unsafe code")
+    return problems
+
+
+def page_problems(fetch: Fetch, path: str, parts: list[str], absent: list[str]) -> list[str]:
+    """Reads a page of a site and looks for the settings static-server wrote into it.
+
+    The page has to hold every text in parts and none in absent. No placeholder of
+    static-server may be left.
+    """
+    try:
+        status, _headers, body = fetch(path)
+    except OSError as error:
+        return [f"{path}: {error}"]
+    problems = [] if status == 200 else [f"{path}: status {status}"]
+    problems += [f"{path}: the body lacks {part}" for part in parts if part not in body]
+    problems += [f"{path}: the body has {part}" for part in absent if part in body]
+    if "__ss_" in body:
+        problems.append(f"{path}: a placeholder is left in the body")
+    return problems
+
+
 @dataclass
 class Steps:
     """What the check does to the outside world, replaceable in a test."""
@@ -150,6 +215,10 @@ class Steps:
     down: Callable[[], None]
     # Loads the app in a browser. True when it saw no policy violation.
     browser: Callable[[], bool] = field(default=lambda: True)
+    # The documentation site answers its pages as it should.
+    docs_ready: Callable[[], bool] = field(default=lambda: True)
+    # Loads the documentation site in a browser. True when it saw no policy violation.
+    docs_browser: Callable[[], bool] = field(default=lambda: True)
 
 
 def check_image(
@@ -170,8 +239,19 @@ def check_image(
             print("image_run: the server did not become healthy", file=sys.stderr)
             steps.logs()
             return 1
+        if not wait_until(steps.docs_ready, timeout, interval, clock, sleep):
+            print("image_run: the documentation site did not answer as it should", file=sys.stderr)
+            steps.logs()
+            return 1
         if not steps.browser():
             print("image_run: the browser found a problem with the app", file=sys.stderr)
+            steps.logs()
+            return 1
+        if not steps.docs_browser():
+            print(
+                "image_run: the browser found a problem with the documentation site",
+                file=sys.stderr,
+            )
             steps.logs()
             return 1
         print("image_run: the image is healthy and ready")
@@ -185,6 +265,7 @@ def real_steps(compose: str) -> Steps:
     base = compose_command(compose, f"wishlist-image-run-{os.getpid()}")
     ports = free_ports()
     api_port, app_port, metrics_port = ports["API_PORT"], ports["APP_PORT"], ports["METRICS_PORT"]
+    docs_port = ports["DOCS_PORT"]
     env = {
         **os.environ,
         **{name: str(port) for name, port in ports.items()},
@@ -205,6 +286,37 @@ def real_steps(compose: str) -> Steps:
             f"http://127.0.0.1:{app_port}{path}", timeout=3
         ) as response:
             return response.status, dict(response.headers), response.read().decode()
+
+    def fetch_docs(path: str) -> tuple[int, dict[str, str], str]:
+        try:
+            with urllib.request.urlopen(  # noqa: S310
+                f"http://127.0.0.1:{docs_port}{path}", timeout=3
+            ) as response:
+                return response.status, dict(response.headers), response.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, dict(error.headers), error.read().decode()
+
+    def docs_ready() -> bool:
+        problems = [
+            *docs_problems(fetch_docs),
+            *page_problems(
+                fetch_docs,
+                "/guides/share-a-guest-link",
+                list(LEGAL_SETTINGS.values()),
+                ["site-config.json"],
+            ),
+        ]
+        for problem in problems:
+            print(f"image_run: {problem}", file=sys.stderr)
+        return not problems
+
+    def docs_browser() -> bool:
+        # Chromium loads the site, searches it and reports policy violations and other origins.
+        command = [
+            "pnpm", "--filter", "@wishlist/docs", "exec",
+            "node", "scripts/image-csp.ts", f"http://localhost:{docs_port}",
+        ]  # fmt: skip
+        return subprocess.run(command, check=False, env=env).returncode == 0
 
     def host_ready() -> bool:
         try:
@@ -237,9 +349,12 @@ def real_steps(compose: str) -> Steps:
         healthy=lambda: (
             run(["exec", "-T", "api", "/server", "healthcheck"]).returncode == 0
             and run(["exec", "-T", "app", "/static-server", "healthcheck"]).returncode == 0
+            and run(["exec", "-T", "docs", "/static-server", "healthcheck"]).returncode == 0
         ),
         ready=host_ready,
+        docs_ready=docs_ready,
         browser=browser,
+        docs_browser=docs_browser,
         logs=lambda: subprocess.run([*base, "logs"], check=False, env=env),
         down=lambda: subprocess.run([*base, "down", "--volumes"], check=False, env=env),
     )

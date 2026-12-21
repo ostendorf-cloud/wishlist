@@ -17,3 +17,6 @@ overrides:
   readdir-glob>minimatch: '>=11.0.8'
 allowBuilds:
   esbuild: true
+  # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
+  # and pnpm refuses the install when a build script is not allowed.
+  vue-demi: true
