@@ -4,9 +4,8 @@
 // client reads the lists and wishes of the owner, and with a token of the scope write it changes them.
 //
 // The endpoint is as blind as the rest of the owner side: it never learns what guests took or
-// pledged. The package calls the owner service, which holds no guest query, and imports nothing of
-// the guest side except the SDK, the owner service, the sign-in package and the token queries of
-// sqlcgen. No tool result names a reservation or a pledge, and the schemas of the tools are checked
+// pledged. The package calls the owner service, which holds no guest query, and imports no guest
+// package. No tool result names a reservation or a pledge, and the schemas of the tools are checked
 // for it. Tests in package blindness enforce all of it.
 package mcp
 
