@@ -69,9 +69,18 @@ type Owner struct {
 	ID           uuid.UUID
 	Email        string
 	EmailKey     string
-	PasswordHash string
+	PasswordHash *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type OwnerIdentity struct {
+	ID        uuid.UUID
+	Issuer    string
+	Subject   string
+	OwnerID   uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type OwnerRecoveryCode struct {

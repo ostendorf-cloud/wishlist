@@ -54,6 +54,8 @@ type Options struct {
 	TokenFailures prometheus.Counter
 	// Now is the clock. It is time.Now when nil.
 	Now func() time.Time
+	// OIDC sets up the sign-in through an OpenID Connect provider. Nil means off.
+	OIDC *OIDCOptions
 }
 
 // Service holds the sessions and implements the operations signup, login and logout.
@@ -63,6 +65,7 @@ type Service struct {
 	// dummyHash is verified when a login names no account, so the answer takes as long as for a wrong password.
 	dummyHash string
 	box       *SecretBox
+	oidc      *oidcFlow
 }
 
 // New returns a Service.
@@ -81,7 +84,13 @@ func New(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("make the box of the TOTP secrets: %w", err)
 	}
-	return &Service{opts: opts, q: sqlcgen.New(opts.DB), dummyHash: dummy, box: box}, nil
+	s := &Service{opts: opts, q: sqlcgen.New(opts.DB), dummyHash: dummy, box: box}
+	if opts.OIDC != nil {
+		if s.oidc, err = newOIDCFlow(*opts.OIDC); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 // Cookies returns the cookie settings, which the guest handlers share.
@@ -105,7 +114,7 @@ func (s *Service) Signup(ctx context.Context, req gen.SignupRequestObject) (gen.
 		return nil, problem.ErrInternal.WithCause(err)
 	}
 	owner, err := s.q.CreateOwner(ctx, sqlcgen.CreateOwnerParams{
-		ID: id, Email: email, EmailKey: key, PasswordHash: hash, Now: s.opts.Now(),
+		ID: id, Email: email, EmailKey: key, PasswordHash: &hash, Now: s.opts.Now(),
 	})
 	if db.IsUniqueViolation(err, "owners_email_key_key") {
 		return nil, problem.ErrEmailTaken
@@ -142,7 +151,12 @@ func (s *Service) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	case err != nil:
 		return nil, problem.ErrInternal.WithCause(fmt.Errorf("get owner: %w", err))
 	}
-	ok, err := VerifyPassword(owner.PasswordHash, req.Body.Password)
+	if owner.PasswordHash == nil {
+		// An owner who signed in through a provider has no password. Take as long as for a wrong one.
+		_, _ = VerifyPassword(s.dummyHash, req.Body.Password)
+		return nil, problem.ErrBadLogin
+	}
+	ok, err := VerifyPassword(*owner.PasswordHash, req.Body.Password)
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
 	}
@@ -275,10 +289,10 @@ func validateCredentials(body *gen.SignupJSONRequestBody) (email, key, password 
 	}
 	var fields []gen.FieldError
 	email = strings.TrimSpace(body.Email)
-	switch addr, parseErr := mail.ParseAddress(email); {
+	switch {
 	case email == "":
 		fields = append(fields, problem.Field("email", gen.Required))
-	case len(email) > maxEmailLength || parseErr != nil || addr.Address != email || !strings.Contains(email[strings.LastIndex(email, "@"):], "."):
+	case !validEmail(email):
 		fields = append(fields, problem.Field("email", gen.InvalidFormat))
 	}
 	switch n := utf8.RuneCountInString(body.Password); {
@@ -293,4 +307,11 @@ func validateCredentials(body *gen.SignupJSONRequestBody) (email, key, password 
 		return "", "", "", problem.Invalid(fields...)
 	}
 	return email, emailKey(email), body.Password, nil
+}
+
+// validEmail reports whether email is a plain address like ada@example.com.
+func validEmail(email string) bool {
+	addr, err := mail.ParseAddress(email)
+	return err == nil && len(email) <= maxEmailLength && addr.Address == email &&
+		strings.Contains(email[strings.LastIndex(email, "@"):], ".")
 }

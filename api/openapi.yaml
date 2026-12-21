@@ -161,6 +161,77 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /auth/oidc:
+    get:
+      operationId: getOidcSettings
+      tags: [auth]
+      summary: Get the OpenID Connect settings
+      description: Tells the login page whether the operator set up a provider, and how to name it.
+      responses:
+        "200":
+          description: The settings. The name is empty when OpenID Connect is off.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OidcSettings" }
+  /auth/oidc/login:
+    get:
+      operationId: startOidcLogin
+      tags: [auth]
+      summary: Start the sign-in at the provider
+      description: |
+        Starts the authorization code flow with PKCE and answers with a redirect to the provider. The
+        login page links here, the browser navigates, and no script calls it. The state of the flow
+        lives in a short-lived cookie.
+      parameters:
+        - name: locale
+          in: query
+          required: false
+          description: The language the browser returns to. Any other value means `en`.
+          schema: { type: string, enum: [de, en] }
+      responses:
+        "303":
+          description: Redirect to the authorization URL of the provider.
+          headers:
+            Location:
+              description: The authorization URL.
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/oidc/callback:
+    get:
+      operationId: finishOidcLogin
+      tags: [auth]
+      summary: Finish the sign-in at the provider
+      description: |
+        The provider returns the browser here. The answer is always a redirect into the app: to the
+        start page with the cookies of a session, or to the login page with `?error=oidc`. One
+        owner is found, linked or created by the issuer and the subject. An address links to an
+        existing owner, or creates one, only when the provider says it is verified.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: The authorization code.
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          description: The state of the flow.
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          description: The error of the provider, when the sign-in did not work there.
+          schema: { type: string }
+      responses:
+        "303":
+          description: Redirect into the app.
+          headers:
+            Location:
+              description: The page of the app.
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /auth/logout:
     post:
       operationId: logout
@@ -1058,6 +1129,12 @@ components:
         - totp_not_pending
         - totp_enabled
         - internal
+    OidcSettings:
+      type: object
+      required: [enabled, name]
+      properties:
+        enabled: { type: boolean }
+        name: { type: string, description: The name of the provider for the button. Empty when off., example: Authentik }
     FieldErrorCode:
       type: string
       enum: [required, invalid_format, too_long, too_short, out_of_range, unsupported_type]

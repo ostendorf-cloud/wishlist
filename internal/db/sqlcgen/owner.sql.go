@@ -23,7 +23,7 @@ type CreateOwnerParams struct {
 	ID           uuid.UUID
 	Email        string
 	EmailKey     string
-	PasswordHash string
+	PasswordHash *string
 	Now          time.Time
 }
 
@@ -45,6 +45,30 @@ func (q *Queries) CreateOwner(ctx context.Context, arg CreateOwnerParams) (Creat
 	var i CreateOwnerRow
 	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
 	return i, err
+}
+
+const createOwnerIdentity = `-- name: CreateOwnerIdentity :exec
+INSERT INTO owner_identities (id, issuer, subject, owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+`
+
+type CreateOwnerIdentityParams struct {
+	ID      uuid.UUID
+	Issuer  string
+	Subject string
+	OwnerID uuid.UUID
+	Now     time.Time
+}
+
+func (q *Queries) CreateOwnerIdentity(ctx context.Context, arg CreateOwnerIdentityParams) error {
+	_, err := q.db.Exec(ctx, createOwnerIdentity,
+		arg.ID,
+		arg.Issuer,
+		arg.Subject,
+		arg.OwnerID,
+		arg.Now,
+	)
+	return err
 }
 
 const createSession = `-- name: CreateSession :exec
@@ -120,7 +144,7 @@ type GetOwnerByEmailKeyRow struct {
 	ID           uuid.UUID
 	Email        string
 	EmailKey     string
-	PasswordHash string
+	PasswordHash *string
 	CreatedAt    time.Time
 	TotpEnabled  bool
 }
@@ -137,6 +161,23 @@ func (q *Queries) GetOwnerByEmailKey(ctx context.Context, emailKey string) (GetO
 		&i.TotpEnabled,
 	)
 	return i, err
+}
+
+const getOwnerIDByIdentity = `-- name: GetOwnerIDByIdentity :one
+SELECT owner_id FROM owner_identities
+WHERE issuer = $1 AND subject = $2
+`
+
+type GetOwnerIDByIdentityParams struct {
+	Issuer  string
+	Subject string
+}
+
+func (q *Queries) GetOwnerIDByIdentity(ctx context.Context, arg GetOwnerIDByIdentityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getOwnerIDByIdentity, arg.Issuer, arg.Subject)
+	var owner_id uuid.UUID
+	err := row.Scan(&owner_id)
+	return owner_id, err
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one

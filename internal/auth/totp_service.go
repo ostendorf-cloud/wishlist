@@ -160,7 +160,12 @@ func (s *Service) DisableTotp(ctx context.Context, req gen.DisableTotpRequestObj
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(fmt.Errorf("get owner: %w", err))
 	}
-	ok, err = VerifyPassword(owner.PasswordHash, req.Body.Password)
+	if owner.PasswordHash == nil {
+		// An owner who signed in through a provider has no password to confirm with.
+		_, _ = VerifyPassword(s.dummyHash, req.Body.Password)
+		return nil, problem.ErrBadLogin
+	}
+	ok, err = VerifyPassword(*owner.PasswordHash, req.Body.Password)
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
 	}

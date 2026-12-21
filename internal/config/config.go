@@ -85,6 +85,8 @@ type Config struct {
 	// TOTPKey is the 32 byte key that encrypts the TOTP secrets in the database. The server needs it
 	// to serve, see ValidateServe.
 	TOTPKey Secret
+	// OIDC is the OpenID Connect provider. It is off when the issuer is empty.
+	OIDC OIDC
 }
 
 // TOTPKeyBytes is the length of the key of the TOTP secrets.
@@ -106,6 +108,23 @@ type ObjectStore struct {
 
 // Enabled reports whether pictures are on.
 func (o ObjectStore) Enabled() bool { return o.Endpoint != "" }
+
+// OIDC holds the settings of the one OpenID Connect provider an operator can set.
+type OIDC struct {
+	// Issuer is the URL of the provider, from which the discovery document is read.
+	Issuer string
+	// ClientID is the ID the provider gave to this server.
+	ClientID string
+	// ClientSecret is the secret the provider gave to this server.
+	ClientSecret Secret
+	// Name is the name on the sign-in button. It is the host of the issuer when not set.
+	Name string
+	// RedirectURL is the callback the provider returns the browser to.
+	RedirectURL string
+}
+
+// Enabled reports whether a provider is set.
+func (o OIDC) Enabled() bool { return o.Issuer != "" }
 
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
@@ -164,6 +183,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.DatabaseWait = r.duration("DATABASE_WAIT", "60s", 0, MaxDatabaseWait)
 
 	cfg.ObjectStore = r.objectStore()
+	cfg.OIDC = r.oidc()
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -173,6 +193,58 @@ func Load(lookup Lookup) (Config, error) {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// oidc reads the provider. The issuer, the client ID, the secret and the redirect URL are all set or all empty.
+func (r *reader) oidc() OIDC {
+	o := OIDC{
+		Issuer:       r.value("OIDC_ISSUER", ""),
+		ClientID:     r.value("OIDC_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("OIDC_CLIENT_SECRET")),
+		Name:         r.value("OIDC_NAME", ""),
+		RedirectURL:  r.value("OIDC_REDIRECT_URL", ""),
+	}
+	set := 0
+	for _, v := range []string{o.Issuer, o.ClientID, o.ClientSecret.Reveal(), o.RedirectURL} {
+		if v != "" {
+			set++
+		}
+	}
+	switch {
+	case set == 0 && o.Name == "":
+		return OIDC{}
+	case set == 0:
+		r.fail("OIDC_NAME", errors.New("is set without a provider: set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL"))
+		return OIDC{}
+	case set < 4:
+		r.fail("OIDC_ISSUER", errors.New("OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL must be set together"))
+		return OIDC{}
+	}
+	issuer, err := parseHTTPSURL(o.Issuer)
+	if err != nil {
+		r.fail("OIDC_ISSUER", err)
+	}
+	if _, err := parseHTTPSURL(o.RedirectURL); err != nil {
+		r.fail("OIDC_REDIRECT_URL", err)
+	}
+	if o.Name == "" && issuer != nil {
+		o.Name = issuer.Hostname()
+	}
+	return o
+}
+
+// parseHTTPSURL accepts an absolute https URL, or an http URL for localhost.
+func parseHTTPSURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Host == "" || u.User != nil || u.Fragment != "":
+		return nil, errors.New("must be an absolute URL without credentials and fragment")
+	case u.Scheme == "https":
+		return u, nil
+	case u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"):
+		return u, nil
+	}
+	return nil, errors.New("must use https, or http for localhost")
 }
 
 // LoadMetricsAddr reads the one setting the health check needs: the address of the metrics port.

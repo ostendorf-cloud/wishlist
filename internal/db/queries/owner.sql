@@ -2,7 +2,7 @@
 
 -- name: CreateOwner :one
 INSERT INTO owners (id, email, email_key, password_hash, created_at, updated_at)
-VALUES (@id, @email, @email_key, @password_hash, @now, @now)
+VALUES (@id, @email, @email_key, sqlc.narg('password_hash'), @now, @now)
 RETURNING id, email, created_at;
 
 -- name: GetOwnerByEmailKey :one
@@ -11,6 +11,14 @@ SELECT o.id, o.email, o.email_key, o.password_hash, o.created_at,
 FROM owners o
 LEFT JOIN owner_totp t ON t.owner_id = o.id
 WHERE o.email_key = @email_key;
+
+-- name: GetOwnerIDByIdentity :one
+SELECT owner_id FROM owner_identities
+WHERE issuer = @issuer AND subject = @subject;
+
+-- name: CreateOwnerIdentity :exec
+INSERT INTO owner_identities (id, issuer, subject, owner_id, created_at, updated_at)
+VALUES (@id, @issuer, @subject, @owner_id, @now, @now);
 
 -- name: CreateSession :exec
 INSERT INTO sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)

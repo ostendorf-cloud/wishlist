@@ -71,6 +71,16 @@ func New(opts Options) (*App, error) {
 	cfg := opts.Config
 	domain := metrics.New(opts.Metrics.Registry())
 	cookies := auth.Cookies{Insecure: cfg.InsecureCookies, SessionTTL: cfg.SessionTTL}
+	var oidcOptions *auth.OIDCOptions
+	if o := cfg.OIDC; o.Enabled() {
+		if len(cfg.AllowedOrigins) == 0 {
+			return nil, fmt.Errorf("build the sign-in: OIDC needs an allowed origin to return to")
+		}
+		oidcOptions = &auth.OIDCOptions{
+			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
+			Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
+		}
+	}
 	authService, err := auth.New(auth.Options{
 		DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
@@ -79,6 +89,7 @@ func New(opts Options) (*App, error) {
 		TOTPKey:         cfg.TOTPKeyValue(),
 		TokenFailures:   domain.McpAuthFailures,
 		Now:             opts.Now,
+		OIDC:            oidcOptions,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the sign-in: %w", err)
