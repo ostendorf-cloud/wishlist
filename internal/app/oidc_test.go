@@ -475,3 +475,65 @@ func TestSignupWithTheEmailOfAnOIDCOwner(t *testing.T) {
 		t.Errorf("signup = %d %s, want 409 email_taken", res.Status, res.Body)
 	}
 }
+
+func TestOIDCDoesNotLinkAnOwnerWithASecondFactor(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	owner := e.client()
+	owner.signup(totpEmail)
+	owner.enableTotp()
+
+	c := e.client()
+	requireLanding(t, signIn{sub: "sub-1", email: totpEmail, verified: true}.run(t, p, c), failure)
+	if _, ok := c.cookies["wishlist_session"]; ok {
+		t.Error("a session was started")
+	}
+	if n := e.count("SELECT count(*) FROM owner_identities"); n != 0 {
+		t.Errorf("identities = %d, want 0", n)
+	}
+}
+
+func TestOIDCRefusesAKnownIdentityOfAnOwnerWithASecondFactor(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	owner := e.client()
+	owner.signup(totpEmail)
+	// The identity is linked before the owner turns the second factor on.
+	requireLanding(t, signIn{sub: "sub-1", email: totpEmail, verified: true}.run(t, p, e.client()), origin+"/en-US/")
+	owner.enableTotp()
+
+	c := e.client()
+	requireLanding(t, signIn{sub: "sub-1", email: totpEmail, verified: true}.run(t, p, c), failure)
+	if _, ok := c.cookies["wishlist_session"]; ok {
+		t.Error("a session was started")
+	}
+}
+
+func TestOIDCOnlyOwnerCannotTurnOnASecondFactor(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	c := e.client()
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, c), origin+"/en-US/")
+	if me := requireSignedIn(t, c); me.HasPassword {
+		t.Error("/me says the owner has a password")
+	}
+	res := c.post("/me/totp/setup", nil)
+	if res.Status != http.StatusConflict || res.code(t) != gen.Conflict {
+		t.Errorf("setup = %d %s, want 409", res.Status, res.Body)
+	}
+	if n := e.count("SELECT count(*) FROM owner_totp"); n != 0 {
+		t.Errorf("second factors = %d, want 0", n)
+	}
+}
+
+func TestPasswordOwnerHasAPassword(t *testing.T) {
+	t.Parallel()
+	c := newEnv(t).client()
+	c.signup("ada@example.com")
+	if me := requireSignedIn(t, c); !me.HasPassword {
+		t.Error("/me says the owner has no password")
+	}
+}

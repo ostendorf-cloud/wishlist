@@ -163,25 +163,33 @@ func (q *Queries) GetOwnerByEmailKey(ctx context.Context, emailKey string) (GetO
 	return i, err
 }
 
-const getOwnerIDByIdentity = `-- name: GetOwnerIDByIdentity :one
-SELECT owner_id FROM owner_identities
-WHERE issuer = $1 AND subject = $2
+const getOwnerByIdentity = `-- name: GetOwnerByIdentity :one
+SELECT i.owner_id, (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
+FROM owner_identities i
+LEFT JOIN owner_totp t ON t.owner_id = i.owner_id
+WHERE i.issuer = $1 AND i.subject = $2
 `
 
-type GetOwnerIDByIdentityParams struct {
+type GetOwnerByIdentityParams struct {
 	Issuer  string
 	Subject string
 }
 
-func (q *Queries) GetOwnerIDByIdentity(ctx context.Context, arg GetOwnerIDByIdentityParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getOwnerIDByIdentity, arg.Issuer, arg.Subject)
-	var owner_id uuid.UUID
-	err := row.Scan(&owner_id)
-	return owner_id, err
+type GetOwnerByIdentityRow struct {
+	OwnerID     uuid.UUID
+	TotpEnabled bool
+}
+
+func (q *Queries) GetOwnerByIdentity(ctx context.Context, arg GetOwnerByIdentityParams) (GetOwnerByIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getOwnerByIdentity, arg.Issuer, arg.Subject)
+	var i GetOwnerByIdentityRow
+	err := row.Scan(&i.OwnerID, &i.TotpEnabled)
+	return i, err
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
+       (o.password_hash IS NOT NULL)::boolean AS has_password,
        (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN owners o ON o.id = s.owner_id
@@ -201,6 +209,7 @@ type GetSessionByTokenHashRow struct {
 	ExpiresAt   time.Time
 	OwnerID     uuid.UUID
 	Email       string
+	HasPassword bool
 	TotpEnabled bool
 }
 
@@ -213,6 +222,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, arg GetSessionByTok
 		&i.ExpiresAt,
 		&i.OwnerID,
 		&i.Email,
+		&i.HasPassword,
 		&i.TotpEnabled,
 	)
 	return i, err

@@ -46,6 +46,19 @@ test('an owner signs in through the provider and lands on the lists', async ({ p
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
 })
 
+test('an owner who signs in only through the provider gets no second factor to turn on', async ({
+  page,
+  request,
+}) => {
+  await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
+  await page.goto('/en-US/login')
+  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+  await page.goto('/en-US/settings')
+  await expect(page.getByText('A second factor here would guard a password login')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
+})
+
 test('a sign-in the provider could not finish shows a notice and clears the query', async ({
   page,
   request,

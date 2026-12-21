@@ -1179,10 +1179,11 @@ components:
           description: A recovery code. Not together with `code`.
     Owner:
       type: object
-      required: [id, email, totp_enabled]
+      required: [id, email, totp_enabled, has_password]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
+        has_password: { type: boolean, description: "False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor." }
         totp_enabled: { type: boolean, description: Whether the owner has a second factor. }
     TotpSetup:
       type: object

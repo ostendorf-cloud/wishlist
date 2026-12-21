@@ -283,10 +283,14 @@ func (s *Service) exchange(ctx context.Context, state loginState, code string) (
 // resolveOwner finds, links or creates the owner of the identity. It returns a nil owner and the
 // reason for the log when the sign-in is not allowed.
 func (s *Service) resolveOwner(ctx context.Context, c idClaims) (*uuid.UUID, string, error) {
-	id, err := s.q.GetOwnerIDByIdentity(ctx, sqlcgen.GetOwnerIDByIdentityParams{Issuer: c.Issuer, Subject: c.Subject})
+	known, err := s.q.GetOwnerByIdentity(ctx, sqlcgen.GetOwnerByIdentityParams{Issuer: c.Issuer, Subject: c.Subject})
 	switch {
 	case err == nil:
-		return &id, "", nil
+		// A provider cannot answer for the second factor an owner chose. That owner signs in with the password and a code.
+		if known.TotpEnabled {
+			return nil, "the owner has a second factor", nil
+		}
+		return &known.OwnerID, "", nil
 	case !db.IsNoRows(err):
 		return nil, "identity lookup failed", problem.ErrInternal.WithCause(fmt.Errorf("get identity: %w", err))
 	}
@@ -305,6 +309,10 @@ func (s *Service) resolveOwner(ctx context.Context, c idClaims) (*uuid.UUID, str
 	existing, err := s.q.GetOwnerByEmailKey(ctx, key)
 	switch {
 	case err == nil:
+		// Linking would give a way in that skips the second factor the owner turned on.
+		if existing.TotpEnabled {
+			return nil, "the owner has a second factor", nil
+		}
 		identity.OwnerID = existing.ID
 		if err := s.q.CreateOwnerIdentity(ctx, identity); err != nil {
 			return nil, "identity could not be linked", err

@@ -112,7 +112,12 @@ function reset() {
 const mockCode = '123456'
 const mockSecret = 'JBSWY3DPEHPK3PXP'
 const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
-const ownerBody = (o: Owner) => ({ id: o.id, email: o.email, totp_enabled: o.totp?.confirmed ?? false })
+const ownerBody = (o: Owner) => ({
+  id: o.id,
+  email: o.email,
+  totp_enabled: o.totp?.confirmed ?? false,
+  has_password: o.password !== '',
+})
 
 const now = () => new Date().toISOString()
 const problem = (status: number, code: string, errors?: { field: string; code: string }[]) => ({
@@ -414,6 +419,7 @@ function handle(
   }
   if (path === '/api/me/totp/setup') {
     const owner = owners.find((o) => o.id === ownerId)!
+    if (owner.password === '') return problem(409, 'conflict')
     if (owner.totp?.confirmed) return problem(409, 'totp_enabled')
     owner.totp = { secret: mockSecret, confirmed: false, usedCodes: [], recovery: [] }
     return {

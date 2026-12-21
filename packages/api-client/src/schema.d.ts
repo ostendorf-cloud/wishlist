@@ -781,6 +781,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            /** @description False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor. */
+            has_password: boolean;
             /** @description Whether the owner has a second factor. */
             totp_enabled: boolean;
         };

@@ -16,6 +16,8 @@ type Session struct {
 	Email   string
 	// TOTPEnabled tells whether the owner has a confirmed second factor.
 	TOTPEnabled bool
+	// HasPassword is false for an owner who only signs in through a provider.
+	HasPassword bool
 	CSRFHash    []byte
 }
 

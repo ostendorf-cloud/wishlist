@@ -186,6 +186,11 @@ function downloadCodes() {
           </div>
         </form>
 
+        <!-- Off, and no password to sign in with: the second factor guards the password login. -->
+        <p v-else-if="!enabled && session.owner && !session.owner.has_password" class="text-muted-foreground">
+          {{ t('settings.totp.noPassword') }}
+        </p>
+
         <!-- Off. -->
         <div v-else-if="!enabled">
           <UiButton :disabled="start.isLoading.value" class="min-h-11 md:min-h-9" @click="turnOn">

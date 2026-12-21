@@ -128,7 +128,7 @@ func (s *Service) Signup(ctx context.Context, req gen.SignupRequestObject) (gen.
 	if s.opts.AccountsCreated != nil {
 		s.opts.AccountsCreated.Inc()
 	}
-	return gen.Signup201JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: false}, nil
+	return gen.Signup201JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: false, HasPassword: true}, nil
 }
 
 // Login checks the password and starts a session.
@@ -171,7 +171,7 @@ func (s *Service) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	if err := s.startSession(ctx, owner.ID); err != nil {
 		return nil, err
 	}
-	return gen.Login200JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: owner.TotpEnabled}, nil
+	return gen.Login200JSONResponse{Id: owner.ID, Email: owner.Email, TotpEnabled: owner.TotpEnabled, HasPassword: true}, nil
 }
 
 // Logout ends the session of the request and clears the cookies.
@@ -202,7 +202,7 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (Session, e
 	if err != nil {
 		return Session{}, problem.ErrInternal.WithCause(fmt.Errorf("get session: %w", err))
 	}
-	return Session{OwnerID: row.OwnerID, Email: row.Email, TOTPEnabled: row.TotpEnabled, CSRFHash: row.CsrfHash}, nil
+	return Session{OwnerID: row.OwnerID, Email: row.Email, TOTPEnabled: row.TotpEnabled, HasPassword: row.HasPassword, CSRFHash: row.CsrfHash}, nil
 }
 
 // CheckCSRF refuses a writing request whose header does not carry the token of the session.

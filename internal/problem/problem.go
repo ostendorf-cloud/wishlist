@@ -77,34 +77,35 @@ func (e *Error) WithCause(err error) *Error {
 
 // The errors the edge and the handlers answer with.
 var (
-	ErrUnauthenticated  = &Error{Code: gen.Unauthenticated, Title: "Sign in to continue"}
-	ErrBadLogin         = &Error{Code: gen.Unauthenticated, Title: "The email address or the password is wrong"}
-	ErrForbidden        = &Error{Code: gen.Forbidden, Title: "The request is not allowed"}
-	ErrNotFound         = &Error{Code: gen.NotFound, Title: "The resource does not exist"}
-	ErrMethodNotAllowed = &Error{Code: gen.NotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
-	ErrOriginNotAllowed = &Error{Code: gen.OriginNotAllowed, Title: "The origin is not allowed"}
-	ErrHostNotAllowed   = &Error{Code: gen.ValidationFailed, Status: http.StatusMisdirectedRequest, Title: "The host is not allowed"}
-	ErrPayloadTooLarge  = &Error{Code: gen.PayloadTooLarge, Title: "The request body is too large"}
-	ErrServiceNotReady  = &Error{Code: gen.Internal, Status: http.StatusServiceUnavailable, Title: "The service is not ready"}
-	ErrInternal         = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
-	ErrValidation       = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
-	ErrEmailTaken       = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
-	ErrListClosed       = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
-	ErrNotAvailable     = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
-	ErrConflict         = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
-	ErrAnswerLimit      = &Error{Code: gen.AnswerLimit, Title: "The comment holds the most answers allowed"}
-	ErrHasReservation   = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
-	ErrHasPledge        = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
-	ErrNotPledgeable    = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
-	ErrCommentLimit     = &Error{Code: gen.CommentLimit, Title: "No more comments are possible on this wish"}
-	ErrPreviewFailed    = &Error{Code: gen.PreviewFailed, Title: "The page of the link could not be read"}
-	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
-	ErrPicturesOff      = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
-	ErrTOTPRequired     = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
-	ErrTOTPInvalid      = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
-	ErrTOTPNotPending   = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
-	ErrTOTPNotEnabled   = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
-	ErrTOTPEnabled      = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
+	ErrUnauthenticated   = &Error{Code: gen.Unauthenticated, Title: "Sign in to continue"}
+	ErrBadLogin          = &Error{Code: gen.Unauthenticated, Title: "The email address or the password is wrong"}
+	ErrForbidden         = &Error{Code: gen.Forbidden, Title: "The request is not allowed"}
+	ErrNotFound          = &Error{Code: gen.NotFound, Title: "The resource does not exist"}
+	ErrMethodNotAllowed  = &Error{Code: gen.NotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
+	ErrOriginNotAllowed  = &Error{Code: gen.OriginNotAllowed, Title: "The origin is not allowed"}
+	ErrHostNotAllowed    = &Error{Code: gen.ValidationFailed, Status: http.StatusMisdirectedRequest, Title: "The host is not allowed"}
+	ErrPayloadTooLarge   = &Error{Code: gen.PayloadTooLarge, Title: "The request body is too large"}
+	ErrServiceNotReady   = &Error{Code: gen.Internal, Status: http.StatusServiceUnavailable, Title: "The service is not ready"}
+	ErrInternal          = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
+	ErrValidation        = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
+	ErrEmailTaken        = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
+	ErrListClosed        = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
+	ErrNotAvailable      = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
+	ErrConflict          = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}
+	ErrAnswerLimit       = &Error{Code: gen.AnswerLimit, Title: "The comment holds the most answers allowed"}
+	ErrHasReservation    = &Error{Code: gen.HasReservation, Title: "The wish has a reservation, so it takes no pledges"}
+	ErrHasPledge         = &Error{Code: gen.HasPledge, Title: "The wish has pledges, so it cannot be reserved"}
+	ErrNotPledgeable     = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
+	ErrCommentLimit      = &Error{Code: gen.CommentLimit, Title: "No more comments are possible on this wish"}
+	ErrPreviewFailed     = &Error{Code: gen.PreviewFailed, Title: "The page of the link could not be read"}
+	ErrRateLimited       = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
+	ErrPicturesOff       = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
+	ErrTOTPRequired      = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}
+	ErrTOTPInvalid       = &Error{Code: gen.TotpInvalid, Title: "The code is wrong or was used before"}
+	ErrTOTPNotPending    = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
+	ErrTOTPNotEnabled    = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
+	ErrTOTPNeedsPassword = &Error{Code: gen.Conflict, Title: "A second factor needs an account with a password"}
+	ErrTOTPEnabled       = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
 )
 
 // Invalid builds a validation error that names fields.

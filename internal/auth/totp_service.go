@@ -37,6 +37,10 @@ func (s *Service) StartTotpSetup(ctx context.Context, _ gen.StartTotpSetupReques
 	if !ok {
 		return nil, problem.ErrUnauthenticated
 	}
+	if !sess.HasPassword {
+		// The second factor guards the password login. An owner who has none could never turn it off again.
+		return nil, problem.ErrTOTPNeedsPassword
+	}
 	secret, err := GenerateSecret()
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
