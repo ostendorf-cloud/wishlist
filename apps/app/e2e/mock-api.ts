@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 
 const port = Number(process.env.E2E_API_PORT ?? 8787)
-const appOrigin = process.env.E2E_APP_ORIGIN ?? 'http://127.0.0.1:4173'
+const appOrigin = process.env.E2E_APP_ORIGIN ?? `http://127.0.0.1:${process.env.E2E_APP_PORT ?? 4173}`
 
 interface Owner {
   id: string
