@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
@@ -54,6 +55,35 @@ func TestMigrateAppliesOnceToAnEmptyDatabase(t *testing.T) {
 	}
 	if n := applied(t, &second); n != 0 {
 		t.Errorf("the second run applied %d migrations, want 0", n)
+	}
+}
+
+func TestMigrateAppliesALowerVersionAfterAHigherOne(t *testing.T) {
+	t.Parallel()
+	url := dbtest.New(t)
+
+	table := func(name string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE " + name + " (id uuid PRIMARY KEY);\n")}
+	}
+	files := fstest.MapFS{
+		"00001_first.sql":           table("first"),
+		"20260102000000_higher.sql": table("higher"),
+	}
+	run := func() int {
+		t.Helper()
+		var logs bytes.Buffer
+		if err := db.MigrateFiles(t.Context(), url, slog.New(slog.NewJSONHandler(&logs, nil)), files); err != nil {
+			t.Fatalf("MigrateFiles: %v", err)
+		}
+		return applied(t, &logs)
+	}
+
+	if n := run(); n != 2 {
+		t.Errorf("the first run applied %d migrations, want 2", n)
+	}
+	files["20260101000000_lower.sql"] = table("lower")
+	if n := run(); n != 1 {
+		t.Errorf("the second run applied %d migrations, want 1", n)
 	}
 }
 

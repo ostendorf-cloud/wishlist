@@ -12,7 +12,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 ## Layout
 
 - `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
-- `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`).
+- `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`). A new migration is named `YYYYMMDDHHMMSS_name.sql` (UTC), existing files keep their names. Migrations are applied out of order, so a new one must not rely on an unmerged one.
 - `internal/objectstore` is the S3 client for the wish pictures, `internal/picture` checks an upload from its bytes and decides the answer for a picture request. Neither may reach the database or name a reservation. The picture of a shared wish comes from the wish and its list alone.
 - `internal/auth` sign-up, login, sign-in through OIDC, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/mcp` the MCP endpoint `/api/mcp` behind API tokens (owner side, calls `internal/owner`). `internal/httpserver` the middleware and the routing.
 - TOTP secrets are encrypted with `WISHLIST_TOTP_KEY` (AES-256-GCM) and recovery codes are stored only as hashes.
