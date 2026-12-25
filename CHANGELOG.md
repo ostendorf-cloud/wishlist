@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/wishlist/compare/v0.1.0...v0.2.0) (2026-12-25)
+
+### Features
+
+- add the server command reset-password ([#30](https://github.com/ostendorf-cloud/wishlist/pull/30))
+- let an owner change their password ([#29](https://github.com/ostendorf-cloud/wishlist/pull/29))
+- let an owner delete their account ([#28](https://github.com/ostendorf-cloud/wishlist/pull/28))
+
+### Bug Fixes
+
+- rewrite the German texts of the app, landing page and docs ([#25](https://github.com/ostendorf-cloud/wishlist/pull/25))
+
 ## v0.1.0 (2026-12-25)
 
 ### Features
