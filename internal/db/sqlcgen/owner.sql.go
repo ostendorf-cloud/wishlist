@@ -12,6 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const changeOwnerPassword = `-- name: ChangeOwnerPassword :execrows
+UPDATE owners SET password_hash = $1, updated_at = $2
+WHERE id = $3 AND password_hash = $4
+`
+
+type ChangeOwnerPasswordParams struct {
+	NewHash *string
+	Now     time.Time
+	ID      uuid.UUID
+	OldHash *string
+}
+
+// The condition on the old hash keeps a change that runs next to a takeover through the provider,
+// which clears the password, from setting one again.
+func (q *Queries) ChangeOwnerPassword(ctx context.Context, arg ChangeOwnerPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeOwnerPassword,
+		arg.NewHash,
+		arg.Now,
+		arg.ID,
+		arg.OldHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const clearOwnerPassword = `-- name: ClearOwnerPassword :exec
 UPDATE owners SET password_hash = NULL, updated_at = $1 WHERE id = $2
 `

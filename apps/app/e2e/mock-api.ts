@@ -460,6 +460,15 @@ function handle(
     owner.totp = null
     return { status: 204 }
   }
+  if (path === '/api/me/password' && method === 'POST') {
+    const owner = owners.find((o) => o.id === ownerId)!
+    const refusal = confirmChange(owner, body)
+    if (refusal) return refusal
+    owner.password = String(body.new_password)
+    for (const [token, id] of sessions)
+      if (id === ownerId && token !== jar.wishlist_session) sessions.delete(token)
+    return { status: 204 }
+  }
   if (path === '/api/me/delete' && method === 'POST') {
     const refusal = confirmDeletion(
       owners.find((o) => o.id === ownerId)!,
@@ -717,6 +726,30 @@ function confirmDeletion(owner: Owner, body: Record<string, unknown>): Answer | 
     (code === mockCode && !owner.totp.usedCodes.includes(code)) ||
     (recovery !== '' && owner.totp.recovery.includes(recovery))
   return good ? null : problem(401, 'totp_invalid')
+}
+
+/** The rules of a change of the password. Returns the refusal, or nothing when it may go on. */
+function confirmChange(owner: Owner, body: Record<string, unknown>): Answer | null {
+  const code = String(body.code ?? '').replaceAll(' ', '')
+  const recovery = String(body.recovery_code ?? '').trim()
+  if (code && recovery)
+    return problem(400, 'validation_failed', [{ field: 'recovery_code', code: 'invalid_format' }])
+  const errors: { field: string; code: string }[] = []
+  if (!body.current_password) errors.push({ field: 'current_password', code: 'required' })
+  const length = [...String(body.new_password ?? '')].length
+  if (length === 0) errors.push({ field: 'new_password', code: 'required' })
+  else if (length < 10) errors.push({ field: 'new_password', code: 'too_short' })
+  else if (length > 200) errors.push({ field: 'new_password', code: 'too_long' })
+  if (errors.length > 0) return problem(400, 'validation_failed', errors)
+  if (!owner.password) return problem(409, 'conflict')
+  if (body.current_password !== owner.password) return problem(401, 'unauthenticated')
+  if (!owner.totp?.confirmed) return null
+  if (!code && !recovery) return problem(401, 'totp_required')
+  if (code === mockCode && !owner.totp.usedCodes.includes(code)) owner.totp.usedCodes.push(code)
+  else if (recovery !== '' && owner.totp.recovery.includes(recovery))
+    owner.totp.recovery = owner.totp.recovery.filter((r) => r !== recovery)
+  else return problem(401, 'totp_invalid')
+  return null
 }
 
 /** Removes the owner with everything that belongs to them. */

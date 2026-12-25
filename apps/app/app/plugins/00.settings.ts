@@ -21,11 +21,11 @@ export default defineNuxtPlugin({
     let leaving = false
     const api = createApiClient(settings.api_url, {
       onUnauthenticated(url) {
-        // The calls of the sign-in, of the session check, of turning off the second factor and of
-        // deleting the account handle their own answer: the last two answer `unauthenticated` for a
-        // wrong password.
+        // The calls of the sign-in, of the session check, of turning off the second factor, of changing
+        // the password and of deleting the account handle their own answer: the last three answer
+        // `unauthenticated` for a wrong password.
         const path = new URL(url, location.href).pathname
-        if (/\/(me|auth\/login|auth\/signup|me\/totp\/disable|me\/delete)$/.test(path)) return
+        if (/\/(me|auth\/login|auth\/signup|me\/totp\/disable|me\/password|me\/delete)$/.test(path)) return
         // A guest page has no session to lose.
         const here = nuxtApp.$router.currentRoute.value.fullPath
         if (

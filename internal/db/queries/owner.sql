@@ -52,5 +52,11 @@ DELETE FROM owners WHERE id = @id;
 -- name: ClearOwnerPassword :exec
 UPDATE owners SET password_hash = NULL, updated_at = @now WHERE id = @id;
 
+-- name: ChangeOwnerPassword :execrows
+-- The condition on the old hash keeps a change that runs next to a takeover through the provider,
+-- which clears the password, from setting one again.
+UPDATE owners SET password_hash = @new_hash, updated_at = @now
+WHERE id = @id AND password_hash = @old_hash;
+
 -- name: DeleteSessionsOfOwner :exec
 DELETE FROM sessions WHERE owner_id = @owner_id;

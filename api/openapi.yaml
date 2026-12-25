@@ -28,7 +28,8 @@ info:
     Alongside it the server sets a second cookie with the CSRF token, which the page can read. Every
     writing request of an owner sends the value of that cookie in the header `X-CSRF-Token`,
     or the answer is `forbidden`.
-    Signup and login are limited per client: past the limit the answer is `rate_limited`.
+    Signup, login and `changePassword` are limited per client: past the limit the answer is
+    `rate_limited`.
 
     An owner can turn on a second factor, a TOTP code (RFC 6238, SHA-1, 6 digits, 30 seconds) from
     an authenticator app. `startTotpSetup` returns a new secret and an `otpauth://` URI. The second
@@ -41,13 +42,18 @@ info:
     code, a code that was used before and a used recovery code answer `totp_invalid`. A code works
     once: the server accepts only a step of 30 seconds later than the last one it accepted.
     After 5 wrong codes the account refuses codes for 15 minutes and answers `rate_limited` with
-    `Retry-After`, also for a right code. Confirming and disabling count against the same lockout.
+    `Retry-After`, also for a right code. Confirming, disabling and `changePassword` count against
+    the same lockout.
     A recovery code works once. Turning the second factor off and on again makes new ones.
 
     An owner deletes their account with `deleteAccount`, with everything that belongs to it. An
     owner with a password confirms with it, plus a code or a recovery code when the second factor
     is on. An owner without one confirms with the email address of the account. The attempts count
     against the limit of signup and login, and wrong codes count against the same lockout.
+
+    An owner with a password replaces it with `changePassword`. It needs the current password, plus
+    a code or a recovery code when the second factor is on. Every other session of the owner ends.
+    API tokens stay valid.
 
     ## Guests
 
@@ -353,6 +359,32 @@ paths:
             example: { password: "correct horse battery", code: "123456" }
       responses:
         "204": { description: The second factor is off. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /me/password:
+    post:
+      operationId: changePassword
+      tags: [owner]
+      summary: Change the password
+      description: >-
+        Needs the current password, and a code or a recovery code when the second factor is on. The
+        current session stays, every other session of the owner ends, API tokens stay valid. An
+        account without a password answers `conflict`.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The current password, the new one and, with the second factor on, a code or a recovery code.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChange" }
+            example: { current_password: "correct horse battery", new_password: "staple battery horse" }
+      responses:
+        "204": { description: The password is changed. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -1257,6 +1289,14 @@ components:
       required: [password]
       properties:
         password: { type: string, maxLength: 200, format: password }
+        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
+        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
+    PasswordChange:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, maxLength: 200, format: password }
+        new_password: { type: string, minLength: 10, maxLength: 200, format: password }
         code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
         recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
     AccountDeletion:
