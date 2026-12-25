@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-You sign up with an email address and a password, make a list for an occasion and add wishes to it. You turn on a guest link and send it to family and friends. A guest opens the link without an account, sees what is still open and takes a wish. A guest can give it back, change how many pieces they take and add a name of their choice.
+As the owner you make a list for an occasion and add wishes to it. You get your account through the OpenID Connect provider of the operator, or you sign up with an email address and a password when the operator opened sign-up. You turn on a guest link and send it to family and friends. A guest opens the link without an account, sees what is still open and takes a wish. A guest can give it back, change how many pieces they take and add a name of their choice.
 
 A guest can also leave a comment on a wish. Only you read it, and you answer only that guest. Other guests see neither the comment nor the answer. A guest can delete their own comments, and you can delete any comment on your lists.
 
@@ -36,11 +36,11 @@ You never see what the guests took. The API does not send it to you, the databas
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
 - A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
 
-The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app. The first version covers the account, the lists, the wishes and the guest link. Sign-in with an identity provider is not part of it yet.
+The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app.
 
 ## 🚧 Status
 
-There is no release yet. You run it from this repository with `task up`. A release publishes the four images and the Helm chart below.
+The [releases page](https://github.com/ostendorf-cloud/wishlist/releases) lists the released versions. A release publishes the four images and the Helm chart below. `task up` builds and runs the application from this repository.
 
 ## 📋 What you need
 
@@ -54,7 +54,7 @@ mise install
 task up
 ```
 
-Open <http://localhost:3000>, sign up, make a list and a wish, and turn on the guest link. The landing page of the product runs next to it at <http://localhost:3001>. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep wishlist_` lists the counters of the server.
+Open <http://localhost:3000>, sign up (Compose opens sign-up), make a list and a wish, and turn on the guest link. The landing page of the product runs next to it at <http://localhost:3001>. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep wishlist_` lists the counters of the server.
 
 `task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
 
@@ -82,6 +82,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_ALLOWED_HOSTS` | none | Host names the API answers to. |
 | `WISHLIST_INSECURE_COOKIES` | `false` | Plain http on localhost only: drops `Secure` and the `__Host-` prefix of the cookies. The server refuses it for any other origin. |
 | `WISHLIST_SESSION_TTL` | `720h` | How long a session lives. |
+| `WISHLIST_SIGNUP_ENABLED` | `false` | Anyone may create an account with an email address and a password, see [Who gets an account](#-who-gets-an-account). |
 | `WISHLIST_AUTH_ATTEMPTS` | `10` | Signups and logins one client may try in the window. |
 | `WISHLIST_AUTH_WINDOW` | `15m` | The window of the attempts. |
 | `WISHLIST_GUEST_WRITES` | `30` | Writes (comments, reservations, pledges and their removal) one client address may make on one shared list in the window. |
@@ -100,6 +101,8 @@ The API reads its settings from environment variables. A value that is invalid s
 | `WISHLIST_OIDC_CLIENT_SECRET` | none | Client secret. `WISHLIST_OIDC_CLIENT_SECRET_FILE` reads it from a file. |
 | `WISHLIST_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://<host>/api/auth/oidc/callback`. |
 | `WISHLIST_OIDC_NAME` | host of the issuer | Name on the button "Sign in with …". |
+| `WISHLIST_OIDC_REQUIRED_VALUE` | none | The group, or other value, that the claim must hold at each sign-in through the provider, for example `Wishlist`. Empty means no limit. A value without a provider stops the start. |
+| `WISHLIST_OIDC_REQUIRED_CLAIM` | `groups` | Name of the claim in the ID token that holds the required value. A claim without a value or without a provider stops the start. |
 
 The app image is [static-server](https://github.com/ostendorf-cloud/static-server) with the built app. It reads these variables:
 
@@ -110,14 +113,29 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
+## 👤 Who gets an account
+
+Sign-up with an email address and a password is closed unless `WISHLIST_SIGNUP_ENABLED` is `true` (chart: `api.signupEnabled`). While it is closed, the app shows no sign-up and the API answers `signup_closed`. Accounts that exist still sign in with their password. New accounts come through the [OpenID Connect provider](#-sign-in-with-oidc), and `WISHLIST_OIDC_REQUIRED_VALUE` limits them to a group.
+
+To make the first account of an installation without a provider:
+
+1. Set `WISHLIST_SIGNUP_ENABLED=true` (chart: `api.signupEnabled=true`) and restart or upgrade.
+2. Create the account in the app.
+3. Set it back to `false` and restart or upgrade again.
+
+Anyone who reaches the address can sign up between steps 1 and 3, so do this before the address is public.
+
 ### 🔑 Sign in with OIDC
 
-An operator can set one OpenID Connect provider. Owners then sign in through it as well as with email and password. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`.
+An operator can set one OpenID Connect provider. Owners then sign in through it, and a first sign-in creates an account, also while sign-up is closed. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`.
 
 - Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
 - A first sign-in whose address matches an existing owner links to that owner only when the ID token says `email_verified: true`. Without a verified address the sign-in is refused. Sign-up does not prove that a person owns the address, so a link ends the password, the sessions and the API tokens of that owner and makes the provider the only way in. An owner with a second factor is not linked and cannot sign in through the provider.
 - A first sign-in with no matching owner creates one without a password, also only with a verified address.
+- With `WISHLIST_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
+- In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.
+- Losing the group stops the next sign-in. A running session lasts until `WISHLIST_SESSION_TTL` ends (30 days by default), and API tokens work until they are revoked.
 - Signing out ends only the session of the wishlist, not the one at the provider.
 - The privacy policy is an external page, set with `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart). The operator must name the provider there, and the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
 
