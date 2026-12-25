@@ -117,7 +117,14 @@ const date = (value: string) =>
         <UiButton type="submit" size="sm" class="min-h-11 md:min-h-8" :disabled="busy">
           {{ t('guest.comments.send') }}
         </UiButton>
-        <UiButton type="button" variant="outline" size="sm" class="min-h-11 md:min-h-8" @click="close">
+        <UiButton
+          type="button"
+          variant="outline"
+          size="sm"
+          class="min-h-11 md:min-h-8"
+          :disabled="busy"
+          @click="close"
+        >
           {{ t('common.cancel') }}
         </UiButton>
       </div>

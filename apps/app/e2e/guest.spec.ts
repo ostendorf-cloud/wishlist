@@ -151,6 +151,29 @@ test('the comment form opens from its button and closes with Cancel', async ({ b
   await expect(write).toBeFocused()
 })
 
+test('a guest cannot cancel a comment that is being sent', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  // The answer waits until the test has looked at the form.
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await guest.route('**/comments', async (route) => {
+    await released
+    await route.continue()
+  })
+  const field = guest.getByLabel('Comment', { exact: true })
+  const cancel = guest.getByRole('button', { name: 'Cancel' })
+  await guest.getByRole('button', { name: 'Write a comment: Espresso machine' }).click()
+  await field.fill('Does it come in red?')
+  await guest.getByRole('button', { name: 'Send comment' }).click()
+  await expect(cancel).toBeDisabled()
+  release()
+  await expect(field).toHaveCount(0)
+  await expect(guest.getByText('Does it come in red?')).toBeVisible()
+})
+
 test('a guest cannot send an empty comment', async ({ browser, page }) => {
   await signUp(page)
   const link = await listWithWish(page)
