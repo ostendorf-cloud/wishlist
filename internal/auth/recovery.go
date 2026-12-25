@@ -13,7 +13,9 @@ import (
 const (
 	// RecoveryCodeCount is how many recovery codes an owner gets.
 	RecoveryCodeCount = 10
-	recoveryCodeChars = 10
+	// codeGroupChars is the length of one group of a random code.
+	codeGroupChars     = 5
+	recoveryCodeGroups = 2
 	// crockford is the alphabet of Crockford's base32 in lower case: no i, l, o and u.
 	crockford = "0123456789abcdefghjkmnpqrstvwxyz"
 )
@@ -22,20 +24,30 @@ const (
 func GenerateRecoveryCodes(n int) ([]string, error) {
 	codes := make([]string, n)
 	for i := range codes {
-		raw := make([]byte, recoveryCodeChars)
-		if _, err := rand.Read(raw); err != nil {
-			return nil, fmt.Errorf("read random bytes: %w", err)
+		code, err := randomCode(recoveryCodeGroups)
+		if err != nil {
+			return nil, err
 		}
-		var b strings.Builder
-		for j, c := range raw {
-			if j == recoveryCodeChars/2 {
-				b.WriteByte('-')
-			}
-			b.WriteByte(crockford[c&31]) // 32 symbols, so every symbol is equally likely.
-		}
-		codes[i] = b.String()
+		codes[i] = code
 	}
 	return codes, nil
+}
+
+// randomCode returns the given number of groups of codeGroupChars random characters of crockford,
+// joined with dashes.
+func randomCode(groups int) (string, error) {
+	raw := make([]byte, groups*codeGroupChars)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("read random bytes: %w", err)
+	}
+	var b strings.Builder
+	for i, c := range raw {
+		if i > 0 && i%codeGroupChars == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(crockford[c&31]) // 32 symbols, so every symbol is equally likely.
+	}
+	return b.String(), nil
 }
 
 // NormalizeRecoveryCode lowers the case and removes dashes and spaces, so how a person types a code

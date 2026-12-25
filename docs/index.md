@@ -11,3 +11,4 @@ wishlist keeps wish lists for birthdays, weddings and any other occasion. You, t
 - [Guides](/guides/fill-a-wish-from-a-shop-link) cover one task each, for owners and for guests.
 - [The owner never sees what guests took](/concepts/the-owner-never-sees-what-guests-took) explains the one rule the application is built around.
 - [The docs image](/reference/docs-image) lists the settings of this site.
+- [The command reset-password](/reference/reset-password-command) gives a locked-out owner a new password.
