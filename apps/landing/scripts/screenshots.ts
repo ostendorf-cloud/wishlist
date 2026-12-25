@@ -91,7 +91,8 @@ const shown: Record<string, Shown> = {
     list: {
       title: 'Ada wird 40',
       occasion: 'Geburtstag',
-      greeting: 'Danke, dass ihr mit mir feiert. Nehmt, was euch gefällt, ich erfahre nicht, wer was nimmt.',
+      greeting:
+        'Schön, dass ihr mit mir feiert. Sucht euch aus, was ihr schenken möchtet. Ich erfahre nicht, wer was übernimmt.',
     },
     wishes: [
       {
@@ -120,7 +121,7 @@ const shown: Record<string, Shown> = {
       },
       {
         title: 'Picknickdecke',
-        description: 'Groß und auf einer Seite wasserdicht.',
+        description: 'Groß und mit wasserdichter Unterseite.',
         shop: 'Outdoor-Ecke',
         price: 3900,
         priority: 0,
