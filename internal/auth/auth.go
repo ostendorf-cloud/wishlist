@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package auth signs owners up and in, with an email address and a password or through an OpenID
-// Connect provider, and keeps their sessions in PostgreSQL. Guests have no account: their key is handled in package guest.
+// Connect provider, and keeps their sessions in PostgreSQL. Guests have no account: their key is
+// handled in package guest.
 package auth
 
 import (
