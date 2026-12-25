@@ -22,12 +22,13 @@ async function signOut() {
   <div class="flex min-h-dvh flex-col">
     <SkipLink />
     <header class="border-b bg-card">
-      <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 p-3">
+      <!-- Below md the links take a second row of their own, so the first one holds the name and the buttons. -->
+      <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-2 p-3 md:gap-x-4">
         <NuxtLink :to="localePath('/')" class="flex items-center gap-2 font-semibold">
           <HeartMark />
           {{ t('app.name') }}
         </NuxtLink>
-        <nav class="flex-1" :aria-label="t('app.name')">
+        <nav class="order-last w-full md:order-none md:w-auto md:flex-1" :aria-label="t('app.name')">
           <NuxtLink
             :to="localePath('/')"
             class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm underline-offset-4 hover:underline md:min-h-9"
@@ -47,10 +48,12 @@ async function signOut() {
             {{ t('nav.tokens') }}
           </NuxtLink>
         </nav>
-        <ControlBar />
-        <UiButton variant="outline" size="sm" class="min-h-11 md:min-h-8" @click="signOut">
-          {{ t('auth.signOut') }}
-        </UiButton>
+        <div class="ml-auto flex items-center gap-2 md:ml-0 md:gap-4">
+          <ControlBar />
+          <UiButton variant="outline" size="sm" class="min-h-11 md:min-h-8" @click="signOut">
+            {{ t('auth.signOut') }}
+          </UiButton>
+        </div>
       </div>
     </header>
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-4xl flex-1 p-4 outline-none md:py-8">

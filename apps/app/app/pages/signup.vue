@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-definePageMeta({ layout: 'blank' })
+definePageMeta({ layout: 'blank', middleware: 'signup-open' })
 const { t } = useI18n()
 useHead({ title: () => t('auth.signup.title') })
 </script>

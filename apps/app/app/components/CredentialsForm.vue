@@ -81,6 +81,8 @@ function toggleRecovery() {
   code.value = ''
   failure.value = null
 }
+// The link to the sign-up shows only once the API said that it is open, so it never flashes.
+const { data: signup } = useSignupSettings()
 // A link to the other form keeps the page the person wanted.
 const otherPath = computed(() => ({
   path: localePath(props.mode === 'login' ? '/signup' : '/login'),
@@ -153,6 +155,7 @@ const otherPath = computed(() => ({
           {{ mode === 'login' ? t('auth.login.submit') : t('auth.signup.submit') }}
         </UiButton>
         <NuxtLink
+          v-if="mode === 'signup' || signup?.enabled"
           :to="otherPath"
           class="inline-flex min-h-11 items-center text-sm underline underline-offset-4 md:min-h-9"
         >

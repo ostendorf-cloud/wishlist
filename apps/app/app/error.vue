@@ -5,7 +5,7 @@ import type { NuxtError } from '#app'
 // Shown when the app cannot start: no valid /config.json, or an API that cannot be reached, and for
 // a page that does not exist.
 const props = defineProps<{ error: NuxtError }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 type Kind = 'settings' | 'unreachable' | 'page'
@@ -25,6 +25,11 @@ const texts: Record<Kind, string> = {
   unreachable: messageKey('errors.unreachable.text'),
   page: messageKey('errors.page.text'),
 }
+// app.vue is not mounted here, so the page sets its title and its language itself.
+useHead({
+  title: () => `${t(titles[kind.value])} - ${t('app.name')}`,
+  htmlAttrs: { lang: locale },
+})
 </script>
 
 <template>
@@ -33,10 +38,11 @@ const texts: Record<Kind, string> = {
     <h1 class="text-xl font-semibold">{{ t(titles[kind]) }}</h1>
     <p class="text-muted-foreground">{{ t(texts[kind]) }}</p>
     <div class="flex flex-wrap gap-3">
-      <UiButton @click="reloadNuxtApp()">{{ t('states.error.retry') }}</UiButton>
-      <UiButton v-if="kind === 'page'" as-child variant="outline">
+      <!-- A page that does not exist stays missing, so only the other two kinds offer a second try. -->
+      <UiButton v-if="kind === 'page'" as-child>
         <a :href="localePath('/')">{{ t('errors.toLists') }}</a>
       </UiButton>
+      <UiButton v-else @click="reloadNuxtApp()">{{ t('states.error.retry') }}</UiButton>
     </div>
   </main>
 </template>

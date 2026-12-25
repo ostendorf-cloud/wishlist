@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// The language control for a page without the shell: a small button with the flag and the name of the
-// language, which opens the list. The name of the language is the accessible name. It uses the plain
+// The language control: a small button with the flag and the name of the language, which opens the list.
+// A phone shows the flag alone. The name of the language is the accessible name. It uses the plain
 // dropdown menu, not the select, because the select writes a style element at run time and the policy
 // of the app forbids it.
 const { t } = useI18n()
@@ -18,7 +18,7 @@ const { languages, language, languageName } = useAppearance()
         :aria-label="t('preferences.languageNow', { name: languageName })"
       >
         <LocaleFlag :code="language" />
-        <span class="text-sm font-medium">{{ languageName }}</span>
+        <span class="text-sm font-medium max-sm:hidden">{{ languageName }}</span>
       </UiButton>
     </UiDropdownMenuTrigger>
     <UiDropdownMenuContent align="end" class="min-w-44">
