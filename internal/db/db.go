@@ -20,7 +20,8 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/dbwait"
 )
 
-// The directory holds the numbered SQL files. "all:" keeps it embeddable while it only holds .gitkeep.
+// The directory holds the SQL files. The older ones start with a running number, new ones with a UTC
+// timestamp (YYYYMMDDHHMMSS_name.sql). "all:" keeps it embeddable while it only holds .gitkeep.
 //
 //go:embed all:migrations
 var migrationFiles embed.FS
@@ -56,6 +57,15 @@ func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, er
 // Migrate applies every migration that is not applied yet. Two processes
 // that migrate at once take turns through an advisory lock.
 func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
+	files, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		return fmt.Errorf("open embedded migrations: %w", err)
+	}
+	return migrate(ctx, url, logger, files, opts...)
+}
+
+// migrate applies the migrations in files.
+func migrate(ctx context.Context, url string, logger *slog.Logger, files fs.FS, opts ...Option) error {
 	var wait dbwait.Wait
 	for _, o := range opts {
 		o(&wait)
@@ -71,15 +81,14 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 		return fmt.Errorf("ping database: %w", err)
 	}
 
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		return fmt.Errorf("open embedded migrations: %w", err)
-	}
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return fmt.Errorf("create migration lock: %w", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker))
+	// Branches merge in another order than their versions, so a database can
+	// have a higher version than a migration that is new to it.
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker),
+		goose.WithAllowOutofOrder(true))
 	if errors.Is(err, goose.ErrNoMigrations) {
 		logger.InfoContext(ctx, "migrations done", "applied", 0)
 		return nil
