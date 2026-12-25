@@ -290,3 +290,21 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, arg GetSessionByTok
 	)
 	return i, err
 }
+
+const setOwnerPassword = `-- name: SetOwnerPassword :execrows
+UPDATE owners SET password_hash = $1, updated_at = $2 WHERE id = $3
+`
+
+type SetOwnerPasswordParams struct {
+	PasswordHash *string
+	Now          time.Time
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetOwnerPassword(ctx context.Context, arg SetOwnerPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOwnerPassword, arg.PasswordHash, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

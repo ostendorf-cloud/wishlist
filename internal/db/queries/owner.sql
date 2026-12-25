@@ -60,3 +60,6 @@ WHERE id = @id AND password_hash = @old_hash;
 
 -- name: DeleteSessionsOfOwner :exec
 DELETE FROM sessions WHERE owner_id = @owner_id;
+
+-- name: SetOwnerPassword :execrows
+UPDATE owners SET password_hash = @password_hash, updated_at = @now WHERE id = @id;
