@@ -4,6 +4,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -87,6 +88,8 @@ type Config struct {
 	TOTPKey Secret
 	// OIDC is the OpenID Connect provider. It is off when the issuer is empty.
 	OIDC OIDC
+	// SignupEnabled lets anyone create an account with an email address and a password.
+	SignupEnabled bool
 }
 
 // TOTPKeyBytes is the length of the key of the TOTP secrets.
@@ -121,6 +124,11 @@ type OIDC struct {
 	Name string
 	// RedirectURL is the callback the provider returns the browser to.
 	RedirectURL string
+	// RequiredValue is the group, or other value, that an account must have at the provider. Empty
+	// means no limit.
+	RequiredValue string
+	// RequiredClaim names the claim of the ID token that holds RequiredValue. It is empty without one.
+	RequiredClaim string
 }
 
 // Enabled reports whether a provider is set.
@@ -184,6 +192,7 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.ObjectStore = r.objectStore()
 	cfg.OIDC = r.oidc()
+	cfg.SignupEnabled = r.boolean("SIGNUP_ENABLED")
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -196,6 +205,7 @@ func Load(lookup Lookup) (Config, error) {
 }
 
 // oidc reads the provider. The issuer, the client ID, the secret and the redirect URL are all set or all empty.
+// The required claim and value need a provider, and a claim needs a value.
 func (r *reader) oidc() OIDC {
 	o := OIDC{
 		Issuer:       r.value("OIDC_ISSUER", ""),
@@ -204,11 +214,24 @@ func (r *reader) oidc() OIDC {
 		Name:         r.value("OIDC_NAME", ""),
 		RedirectURL:  r.value("OIDC_REDIRECT_URL", ""),
 	}
+	claim, value := r.value("OIDC_REQUIRED_CLAIM", ""), r.value("OIDC_REQUIRED_VALUE", "")
 	set := 0
 	for _, v := range []string{o.Issuer, o.ClientID, o.ClientSecret.Reveal(), o.RedirectURL} {
 		if v != "" {
 			set++
 		}
+	}
+	// A limit that is set in part, or without a provider, would be believed in and not be there.
+	if set == 0 {
+		if claim != "" {
+			r.fail("OIDC_REQUIRED_CLAIM", errors.New("is set without a provider: set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL"))
+		}
+		if value != "" {
+			r.fail("OIDC_REQUIRED_VALUE", errors.New("is set without a provider: set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL"))
+		}
+	}
+	if claim != "" && value == "" {
+		r.fail("OIDC_REQUIRED_CLAIM", errors.New("is set without OIDC_REQUIRED_VALUE, so it limits nothing"))
 	}
 	switch {
 	case set == 0 && o.Name == "":
@@ -229,6 +252,9 @@ func (r *reader) oidc() OIDC {
 	}
 	if o.Name == "" && issuer != nil {
 		o.Name = issuer.Hostname()
+	}
+	if value != "" {
+		o.RequiredValue, o.RequiredClaim = value, cmp.Or(claim, "groups")
 	}
 	return o
 }

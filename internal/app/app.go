@@ -79,6 +79,7 @@ func New(opts Options) (*App, error) {
 		oidcOptions = &auth.OIDCOptions{
 			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
 			Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
+			RequiredClaim: o.RequiredClaim, RequiredValue: o.RequiredValue,
 		}
 	}
 	authService, err := auth.New(auth.Options{
@@ -90,6 +91,7 @@ func New(opts Options) (*App, error) {
 		TokenFailures:   domain.McpAuthFailures,
 		Now:             opts.Now,
 		OIDC:            oidcOptions,
+		SignupEnabled:   cfg.SignupEnabled,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the sign-in: %w", err)

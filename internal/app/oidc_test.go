@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -554,6 +555,93 @@ func TestOIDCOnlyOwnerCannotTurnOnASecondFactor(t *testing.T) {
 	}
 	if n := e.count("SELECT count(*) FROM owner_totp"); n != 0 {
 		t.Errorf("second factors = %d, want 0", n)
+	}
+}
+
+// withRequired limits the provider sign-in to accounts that hold value in claim.
+func withRequired(claim, value string) option {
+	return func(c *config.Config) { c.OIDC.RequiredClaim, c.OIDC.RequiredValue = claim, value }
+}
+
+func TestOIDCRequiredValue(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		claim   string
+		claims  map[string]any
+		allowed bool
+	}{
+		{"list with the value", "groups", map[string]any{"groups": []any{"Family", "Wishlist"}}, true},
+		{"text with the value", "groups", map[string]any{"groups": "Wishlist"}, true},
+		{"another claim name", "roles", map[string]any{"roles": []any{"Wishlist"}}, true},
+		{"the value in another claim", "roles", map[string]any{"groups": []any{"Wishlist"}}, false},
+		{"list without the value", "groups", map[string]any{"groups": []any{"Family"}}, false},
+		{"empty list", "groups", map[string]any{"groups": []any{}}, false},
+		{"missing claim", "groups", nil, false},
+		{"another case", "groups", map[string]any{"groups": []any{"wishlist"}}, false},
+		{"text that only contains the value", "groups", map[string]any{"groups": "Family Wishlist"}, false},
+		{"wrong type", "groups", map[string]any{"groups": map[string]any{"Wishlist": true}}, false},
+		{"list of another type", "groups", map[string]any{"groups": []any{map[string]any{"name": "Wishlist"}}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := newFakeProvider(t)
+			e := newEnv(t, withOIDC(p), withRequired(tt.claim, "Wishlist"))
+			c := e.client()
+			res := signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: func(c map[string]any) {
+				maps.Copy(c, tt.claims)
+			}}.run(t, p, c)
+			if tt.allowed {
+				requireLanding(t, res, origin+"/en-US/")
+				requireSignedIn(t, c)
+				return
+			}
+			requireLanding(t, res, failure)
+			if _, ok := c.cookies["wishlist_session"]; ok {
+				t.Error("a session was started")
+			}
+			for _, table := range []string{"sessions", "owners", "owner_identities"} {
+				if n := e.count("SELECT count(*) FROM " + table); n != 0 {
+					t.Errorf("%s = %d, want 0", table, n)
+				}
+			}
+		})
+	}
+}
+
+func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishlist"))
+	member := func(c map[string]any) { c["groups"] = []any{"Wishlist"} }
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: member}.run(t, p, e.client()), origin+"/en-US/")
+
+	c := e.client()
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, c), failure)
+	if _, ok := c.cookies["wishlist_session"]; ok {
+		t.Error("a session was started")
+	}
+	if n := e.count("SELECT count(*) FROM sessions"); n != 1 {
+		t.Errorf("sessions = %d, want only the one of the first sign-in", n)
+	}
+}
+
+func TestOIDCDoesNotLinkWithoutTheGroup(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishlist"))
+	owner := e.client()
+	owner.signup("ada@example.com")
+
+	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, e.client()), failure)
+	if n := e.count("SELECT count(*) FROM owner_identities"); n != 0 {
+		t.Errorf("identities = %d, want 0", n)
+	}
+	requireSignedIn(t, owner)
+	res := e.client().post("/auth/login", map[string]string{"email": "ada@example.com", "password": password})
+	if res.Status != http.StatusOK {
+		t.Errorf("password login = %d %s, want the password kept", res.Status, res.Body)
 	}
 }
 

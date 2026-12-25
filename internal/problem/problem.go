@@ -22,6 +22,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.Conflict:         http.StatusConflict,
 	gen.AnswerLimit:      http.StatusConflict,
 	gen.EmailTaken:       http.StatusConflict,
+	gen.SignupClosed:     http.StatusForbidden,
 	gen.ListClosed:       http.StatusForbidden,
 	gen.NotAvailable:     http.StatusConflict,
 	gen.HasReservation:   http.StatusConflict,
@@ -89,6 +90,7 @@ var (
 	ErrInternal          = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
 	ErrValidation        = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
 	ErrEmailTaken        = &Error{Code: gen.EmailTaken, Title: "An account with this email address exists"}
+	ErrSignupClosed      = &Error{Code: gen.SignupClosed, Title: "New accounts are turned off on this server"}
 	ErrListClosed        = &Error{Code: gen.ListClosed, Title: "The list is closed for reservations"}
 	ErrNotAvailable      = &Error{Code: gen.NotAvailable, Title: "Not enough pieces of the wish are left"}
 	ErrConflict          = &Error{Code: gen.Conflict, Title: "The request conflicts with what is stored"}

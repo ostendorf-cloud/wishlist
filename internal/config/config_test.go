@@ -60,10 +60,38 @@ func TestLoad(t *testing.T) {
 				if c.SessionTTL != 720*time.Hour || c.AuthAttempts != 10 || c.InsecureCookies {
 					t.Errorf("auth defaults = %v %d %v", c.SessionTTL, c.AuthAttempts, c.InsecureCookies)
 				}
+				if c.SignupEnabled {
+					t.Error("sign-up is open by default")
+				}
 				if c.GuestWrites != 30 || c.GuestWindow != 10*time.Minute {
 					t.Errorf("guest defaults = %d %v", c.GuestWrites, c.GuestWindow)
 				}
 			},
+		},
+		{
+			name: "sign-up opened",
+			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_SIGNUP_ENABLED": "true"},
+			check: func(t *testing.T, c config.Config) {
+				t.Helper()
+				if !c.SignupEnabled {
+					t.Error("sign-up is closed")
+				}
+			},
+		},
+		{
+			name:    "sign-up with another word",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_SIGNUP_ENABLED": "open"},
+			wantErr: "WISHLIST_SIGNUP_ENABLED: must be true or false",
+		},
+		{
+			name:    "required value without a provider",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist"},
+			wantErr: "WISHLIST_OIDC_REQUIRED_VALUE: is set without a provider",
+		},
+		{
+			name:    "required claim without a provider",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_REQUIRED_CLAIM": "roles"},
+			wantErr: "WISHLIST_OIDC_REQUIRED_CLAIM: is set without a provider",
 		},
 		{
 			name:    "guest writes out of range",
@@ -469,6 +497,37 @@ func TestLoadOIDC(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "no limit by default",
+			env:  full(nil),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.RequiredClaim != "" || o.RequiredValue != "" {
+					t.Errorf("limit = %q %q, want none", o.RequiredClaim, o.RequiredValue)
+				}
+			},
+		},
+		{
+			name: "required value in the claim groups",
+			env:  full(map[string]string{"WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist"}),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.RequiredClaim != "groups" || o.RequiredValue != "Wishlist" {
+					t.Errorf("limit = %q %q", o.RequiredClaim, o.RequiredValue)
+				}
+			},
+		},
+		{
+			name: "required value in another claim",
+			env:  full(map[string]string{"WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist", "WISHLIST_OIDC_REQUIRED_CLAIM": "roles"}),
+			check: func(t *testing.T, o config.OIDC) {
+				t.Helper()
+				if o.RequiredClaim != "roles" {
+					t.Errorf("claim = %q", o.RequiredClaim)
+				}
+			},
+		},
+		{name: "claim without a value", env: full(map[string]string{"WISHLIST_OIDC_REQUIRED_CLAIM": "roles"}), wantErr: "WISHLIST_OIDC_REQUIRED_CLAIM: is set without OIDC_REQUIRED_VALUE"},
 		{name: "no secret", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_SECRET": ""}), wantErr: "must be set together"},
 		{name: "no issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": ""}), wantErr: "must be set together"},
 		{name: "no client id", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_ID": ""}), wantErr: "must be set together"},
