@@ -26,7 +26,8 @@ info:
 
     An owner holds a session cookie, set by `signup`, `login` and the sign-in at the provider.
     Alongside it the server sets a second cookie with the CSRF token, which the page can read. Every
-    writing request of an owner sends the value of that cookie in the header `X-CSRF-Token`, or the answer is `forbidden`.
+    writing request of an owner sends the value of that cookie in the header `X-CSRF-Token`,
+    or the answer is `forbidden`.
     Signup and login are limited per client: past the limit the answer is `rate_limited`.
 
     An owner can turn on a second factor, a TOTP code (RFC 6238, SHA-1, 6 digits, 30 seconds) from
