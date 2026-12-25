@@ -371,6 +371,20 @@
       "cancel": "Abbrechen",
       "noPassword": "Du meldest dich über einen Anbieter an und hast hier kein Passwort. Einen zweiten Faktor richtest du deshalb beim Anbieter ein."
     },
+    "password": {
+      "heading": "Passwort ändern",
+      "text": "Lege ein neues Passwort für die Anmeldung mit deiner E-Mail-Adresse fest. Deine anderen Sitzungen werden dabei abgemeldet.",
+      "open": "Passwort ändern",
+      "current": "Aktuelles Passwort",
+      "new": "Neues Passwort",
+      "repeat": "Neues Passwort wiederholen",
+      "mismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
+      "refused": "Das aktuelle Passwort ist falsch, oder du bist nicht mehr angemeldet.",
+      "tokensText": "Deine API-Token bleiben gültig. Falls jemand anderes dein Passwort gekannt haben könnte, prüfe auch sie.",
+      "tokensLink": "Zu den API-Token",
+      "submit": "Neues Passwort speichern",
+      "changedToast": "Passwort geändert. Deine anderen Sitzungen sind abgemeldet."
+    },
     "deleteAccount": {
       "heading": "Konto löschen",
       "text": "Damit löschst du dein Konto {email} sofort und endgültig. Auch deine Listen mit allen Wünschen, Bildern und Kommentaren und deine API-Token werden gelöscht, und du wirst auf allen Geräten abgemeldet.",

@@ -371,6 +371,20 @@
       "cancel": "Cancel",
       "noPassword": "You sign in through the provider, which asks for its own second factor if you set one there. A second factor here would guard a password login that your account does not have."
     },
+    "password": {
+      "heading": "Change password",
+      "text": "Set a new password for signing in with your email address. Your other sessions are signed out.",
+      "open": "Change password",
+      "current": "Current password",
+      "new": "New password",
+      "repeat": "Repeat new password",
+      "mismatch": "The two new passwords are not the same.",
+      "refused": "The current password is wrong, or you are no longer signed in.",
+      "tokensText": "Your API tokens stay valid. If someone else may have known your password, check them too.",
+      "tokensLink": "Go to API tokens",
+      "submit": "Save new password",
+      "changedToast": "Password changed. Your other sessions are signed out."
+    },
     "deleteAccount": {
       "heading": "Delete account",
       "text": "Deletes your account {email} at once and for good. Your lists with all wishes, pictures and comments and your API tokens are deleted too, and you are signed out on all devices.",

@@ -3,8 +3,8 @@
 import { useMutation } from '@pinia/colada'
 import { CircleAlert } from '@lucide/vue'
 
-// The settings of the owner: the second factor, which is a code from an authenticator app, and the
-// deletion of the account.
+// The settings of the owner: the second factor, which is a code from an authenticator app, the change
+// of the password and the deletion of the account.
 const { t } = useI18n()
 const { $api } = useNuxtApp()
 const session = useSessionStore()
@@ -252,6 +252,7 @@ function downloadCodes() {
         </div>
       </UiCardContent>
     </UiCard>
+    <ChangePasswordCard v-if="session.owner?.has_password" />
     <DeleteAccountCard />
   </section>
 </template>
