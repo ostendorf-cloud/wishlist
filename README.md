@@ -77,7 +77,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WISHLIST_DATABASE_URL` | required | PostgreSQL connection string. `WISHLIST_DATABASE_URL_FILE` reads it from a file. |
-| `WISHLIST_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `WISHLIST_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. |
+| `WISHLIST_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `WISHLIST_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. The operator lets such an owner back in with `reset-password --remove-second-factor`. |
 | `WISHLIST_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `WISHLIST_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
 | `WISHLIST_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://app.my-wishes.de`. A change from another origin is refused. |
@@ -140,6 +140,10 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 - Losing the group stops the next sign-in. A running session lasts until `WISHLIST_SESSION_TTL` ends (30 days by default), and API tokens work until they are revoked.
 - Signing out ends only the session of the wishlist, not the one at the provider.
 - The privacy policy is an external page, set with `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart). The operator must name the provider there, and the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
+
+### 🛟 Let a locked-out owner back in
+
+An owner who forgot the password, or lost the second factor with all recovery codes, gets a new password from the operator. `/server reset-password <email>` in the container of the API sets one and prints it once. It ends every session and revokes every API token of the account. `--remove-second-factor` before the address also removes the second factor. See [the command](https://docs.my-wishes.de/en-US/reference/reset-password-command).
 
 The landing page of the product, `apps/landing`, is a prerendered Nuxt site in English and German with its own image on static-server. It links to the app and describes what the product does. Old guest links of the form `/s/<token>` are not redirected there: the landing page answers them with its 404 page. Its image reads these variables:
 

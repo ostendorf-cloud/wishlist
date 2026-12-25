@@ -11,3 +11,4 @@ Mit wishlist führst du Wunschlisten für Geburtstage, Hochzeiten und andere Anl
 - [Anleitungen](/guides/fill-a-wish-from-a-shop-link) gibt es für dich und für deine Gäste, jede zu einer Aufgabe.
 - [Warum du nie siehst, was Gäste übernommen haben](/concepts/the-owner-never-sees-what-guests-took) erklärt die wichtigste Regel von wishlist und ihre Grenzen.
 - [Das Docs-Image](/reference/docs-image) beschreibt, wie du diese Dokumentation selbst betreibst.
+- [Der Befehl reset-password](/reference/reset-password-command) gibt einem ausgesperrten Konto ein neues Passwort.
