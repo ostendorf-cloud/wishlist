@@ -307,18 +307,24 @@ func validateCredentials(body *gen.SignupJSONRequestBody) (email, key, password 
 	case !validEmail(email):
 		fields = append(fields, problem.Field("email", gen.InvalidFormat))
 	}
-	switch n := utf8.RuneCountInString(body.Password); {
-	case n == 0:
-		fields = append(fields, problem.Field("password", gen.Required))
-	case n < minPasswordRunes:
-		fields = append(fields, problem.Field("password", gen.TooShort))
-	case n > maxPasswordRunes:
-		fields = append(fields, problem.Field("password", gen.TooLong))
-	}
+	fields = append(fields, passwordErrors("password", body.Password)...)
 	if len(fields) > 0 {
 		return "", "", "", problem.Invalid(fields...)
 	}
 	return email, emailKey(email), body.Password, nil
+}
+
+// passwordErrors are the rules for a new password, reported on the field of the given name.
+func passwordErrors(field, password string) []gen.FieldError {
+	switch n := utf8.RuneCountInString(password); {
+	case n == 0:
+		return []gen.FieldError{problem.Field(field, gen.Required)}
+	case n < minPasswordRunes:
+		return []gen.FieldError{problem.Field(field, gen.TooShort)}
+	case n > maxPasswordRunes:
+		return []gen.FieldError{problem.Field(field, gen.TooLong)}
+	}
+	return nil
 }
 
 // validEmail reports whether email is a plain address like ada@example.com.

@@ -107,6 +107,7 @@ var (
 	ErrTOTPNotPending    = &Error{Code: gen.TotpNotPending, Title: "No second factor is waiting for a code"}
 	ErrTOTPNotEnabled    = &Error{Code: gen.Conflict, Title: "The second factor is not on"}
 	ErrTOTPNeedsPassword = &Error{Code: gen.Conflict, Title: "A second factor needs an account with a password"}
+	ErrNoPassword        = &Error{Code: gen.Conflict, Title: "The account has no password"}
 	ErrTOTPEnabled       = &Error{Code: gen.TotpEnabled, Title: "The second factor is already on"}
 )
 
