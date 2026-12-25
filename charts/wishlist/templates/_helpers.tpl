@@ -191,9 +191,12 @@ empty. A partial setting fails the render, so nobody installs a half-set provide
 */}}
 {{- define "wishlist.oidcEnabled" -}}
 {{- $o := .Values.oidc -}}
+{{- if and $o.requiredClaim (not $o.requiredValue) -}}
+{{- fail "set oidc.requiredValue together with oidc.requiredClaim: a claim alone limits nothing" -}}
+{{- end -}}
 {{- if and $o.issuer $o.clientId $o.existingSecret -}}
 true
-{{- else if or $o.issuer $o.clientId $o.existingSecret $o.name -}}
+{{- else if or $o.issuer $o.clientId $o.existingSecret $o.name $o.requiredValue $o.requiredClaim -}}
 {{- fail "set oidc.issuer, oidc.clientId and oidc.existingSecret together, or none of the oidc values" -}}
 {{- end -}}
 {{- end }}
@@ -216,6 +219,14 @@ true
 {{- end }}
 - name: WISHLIST_OIDC_REDIRECT_URL
   value: {{ include "wishlist.oidcRedirectUrl" . | quote }}
+{{- with .Values.oidc.requiredValue }}
+- name: WISHLIST_OIDC_REQUIRED_VALUE
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.oidc.requiredClaim }}
+- name: WISHLIST_OIDC_REQUIRED_CLAIM
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 

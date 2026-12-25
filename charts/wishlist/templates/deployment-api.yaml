@@ -63,6 +63,8 @@ spec:
               value: {{ include "wishlist.host" . | quote }}
             - name: WISHLIST_LOG_LEVEL
               value: {{ .Values.api.logLevel | quote }}
+            - name: WISHLIST_SIGNUP_ENABLED
+              value: {{ .Values.api.signupEnabled | quote }}
             {{- with .Values.api.sessionTtl }}
             - name: WISHLIST_SESSION_TTL
               value: {{ . | quote }}

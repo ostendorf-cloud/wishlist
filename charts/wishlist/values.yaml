@@ -27,7 +27,7 @@ legal:
   privacyUrl: ""
 
 oidc:
-  # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider as well as with email and password. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.
+  # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.
   issuer: ""
   # -- Client ID the provider gave to the API (`WISHLIST_OIDC_CLIENT_ID`).
   clientId: ""
@@ -37,6 +37,10 @@ oidc:
   existingSecret: ""
   # -- Key in that Secret.
   secretKey: "client-secret"
+  # -- Group, or other value, that the claim `requiredClaim` of the ID token must hold for every sign-in through the provider (`WISHLIST_OIDC_REQUIRED_VALUE`). The comparison is exact, with upper and lower case. Empty means no limit. Needs the provider.
+  requiredValue: ""
+  # -- Name of the claim of the ID token that holds `requiredValue` (`WISHLIST_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`.
+  requiredClaim: ""
 
 database:
   # -- Name of an existing Secret that holds the PostgreSQL connection string (`WISHLIST_DATABASE_URL`). Required. The chart does not create it.
@@ -78,6 +82,8 @@ api:
   replicaCount: 1
   # -- Log level: `debug`, `info`, `warn` or `error` (`WISHLIST_LOG_LEVEL`).
   logLevel: "info"
+  # -- Let anyone who reaches the app create an account with an email address and a password (`WISHLIST_SIGNUP_ENABLED`). With `false` the app shows no sign-up and the API refuses it.
+  signupEnabled: false
   # -- Lifetime of a session (`WISHLIST_SESSION_TTL`), for example `720h`. Empty uses the default of the server.
   sessionTtl: ""
   # -- Signups and logins one client may try in `authWindow` (`WISHLIST_AUTH_ATTEMPTS`). Empty uses the default of the server.

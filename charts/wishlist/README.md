@@ -58,6 +58,28 @@ The Ingress and the HTTPRoute both put the API path before `/`. If you route the
 
 Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limits of the sign-in and of the guest writes count per client address.
 
+## Who gets an account
+
+Sign-up with an email address and a password is closed by default. With `api.signupEnabled=false` the app shows no sign-up and the API refuses it. Accounts that exist still sign in with their password.
+
+With the provider of `oidc` set, a first sign-in creates an account. Set `oidc.requiredValue` to admit only accounts with a group, for example `Wishlist`. The claim `groups` of the **ID token** must hold the value, or the claim that `oidc.requiredClaim` names. The comparison is exact. The chart asks for the scopes `openid email` only, so the provider must put the claim into the ID token without another scope. In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Wishlist`, not `Wishlist`.
+
+The group is checked at each sign-in through the provider. An account that lost it cannot sign in again. A running session lasts until `api.sessionTtl` ends (30 days by default), and API tokens work until the owner revokes them.
+
+To make the first account of an installation without a provider:
+
+1. Open sign-up:
+
+   ```sh
+   helm upgrade wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+     --namespace wishlist --version <version> --reuse-values --set api.signupEnabled=true
+   ```
+
+2. Create the account in the app.
+3. Close sign-up again with the same command and `--set api.signupEnabled=false`.
+
+Anyone who reaches the address can sign up between steps 1 and 3, so do this before the address is public.
+
 ## Pictures
 
 The pictures of wishes live in an S3 compatible object store. The chart does not install one and does not create its Secret. Set `objectStore.endpoint`, `objectStore.bucket` and `objectStore.existingSecret` (keys `access-key` and `secret-key` by default) to turn them on. The bucket must exist. Without `objectStore.endpoint` pictures are off and every picture request answers `503`. The migration does not use the store.
@@ -130,6 +152,7 @@ Kubernetes: `>=1.30.0-0`
 | api.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
 | api.sessionTtl | string | `""` | Lifetime of a session (`WISHLIST_SESSION_TTL`), for example `720h`. Empty uses the default of the server. |
 | api.shutdownDrainDelay | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`WISHLIST_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| api.signupEnabled | bool | `false` | Let anyone who reaches the app create an account with an email address and a password (`WISHLIST_SIGNUP_ENABLED`). With `false` the app shows no sign-up and the API refuses it. |
 | api.tolerations | list | `[]` | Tolerations of the API pods. |
 | apiPath | string | `"/api"` | Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path. |
 | app.affinity | object | `{}` | Affinity of the app pods. |
@@ -247,8 +270,10 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | oidc.clientId | string | `""` | Client ID the provider gave to the API (`WISHLIST_OIDC_CLIENT_ID`). |
 | oidc.existingSecret | string | `""` | Name of an existing Secret that holds the client secret (`WISHLIST_OIDC_CLIENT_SECRET`). The chart does not create it. |
-| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider as well as with email and password. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
+| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
 | oidc.name | string | `""` | Name on the sign-in button (`WISHLIST_OIDC_NAME`). Empty uses the host of the issuer. |
+| oidc.requiredClaim | string | `""` | Name of the claim of the ID token that holds `requiredValue` (`WISHLIST_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`. |
+| oidc.requiredValue | string | `""` | Group, or other value, that the claim `requiredClaim` of the ID token must hold for every sign-in through the provider (`WISHLIST_OIDC_REQUIRED_VALUE`). The comparison is exact, with upper and lower case. Empty means no limit. Needs the provider. |
 | oidc.secretKey | string | `"client-secret"` | Key in that Secret. |
 | service.type | string | `"ClusterIP"` | Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP. |
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator. |

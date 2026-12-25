@@ -85,6 +85,12 @@
         "secretKey": {
           "type": "string",
           "minLength": 1
+        },
+        "requiredValue": {
+          "type": "string"
+        },
+        "requiredClaim": {
+          "type": "string"
         }
       }
     },
@@ -251,6 +257,9 @@
             "warn",
             "error"
           ]
+        },
+        "signupEnabled": {
+          "type": "boolean"
         },
         "sessionTtl": {
           "type": "string",
