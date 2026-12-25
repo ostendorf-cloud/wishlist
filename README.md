@@ -35,6 +35,7 @@ You never see what the guests took. The API does not send it to you, the databas
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
 - A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
+- You can delete your account in the settings, with your lists, their pictures and everything guests entered on them.
 
 The app is a rebuild of the earlier wishlist on a Go API and a Nuxt app.
 
