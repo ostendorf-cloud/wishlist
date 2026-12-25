@@ -16,7 +16,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up
-         * @description Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it is closed the answer is `signup_closed`, whatever the request holds.
+         * @description Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it is closed, a request with a JSON body gets `signup_closed`, whatever the fields hold, so the answer says nothing about an address.
          */
         post: operations["signup"];
         delete?: never;
