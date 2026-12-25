@@ -370,6 +370,23 @@
       "disabledToast": "Zweiter Faktor ausgeschaltet",
       "cancel": "Abbrechen",
       "noPassword": "Du meldest dich über einen Anbieter an und hast hier kein Passwort. Einen zweiten Faktor richtest du deshalb beim Anbieter ein."
+    },
+    "deleteAccount": {
+      "heading": "Konto löschen",
+      "text": "Damit löschst du dein Konto {email} sofort und endgültig. Auch deine Listen mit allen Wünschen, Bildern und Kommentaren und deine API-Token werden gelöscht, und du wirst auf allen Geräten abgemeldet.",
+      "guestsText": "Deine Gästelinks funktionieren danach nicht mehr. Alles, was Gäste auf deinen Listen eingetragen haben, wird mitgelöscht, auch das, was du nie siehst. Deine Gäste bekommen keine Nachricht.",
+      "againProvider": "Wenn du dich danach wieder über den Anbieter anmeldest, bekommst du ein neues, leeres Konto.",
+      "signupClosed": "Die Registrierung ist auf diesem Server geschlossen. Du kannst dich danach nicht selbst neu registrieren.",
+      "open": "Konto löschen",
+      "passwordText": "Gib zur Bestätigung dein Passwort ein.",
+      "codeText": "Gib zur Bestätigung dein Passwort und einen Code aus der App oder einen Wiederherstellungscode ein.",
+      "emailHint": "Gib zur Bestätigung {email} ein.",
+      "wrongEmail": "Das ist nicht die E-Mail-Adresse deines Kontos.",
+      "submit": "Konto löschen",
+      "dialogTitle": "Dein Konto löschen?",
+      "dialogText": "Dein Konto und deine Listen gehen mit allem, was darin steht, verloren. Du kannst sie nicht wiederherstellen.",
+      "dialogConfirm": "Endgültig löschen",
+      "deletedToast": "Dein Konto ist gelöscht"
     }
   }
 }

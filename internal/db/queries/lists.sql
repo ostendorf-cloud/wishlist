@@ -16,6 +16,10 @@ WHERE l.owner_id = @owner_id
 ORDER BY l.created_at DESC, l.id DESC
 LIMIT @max_rows;
 
+-- name: LockListsOfOwner :many
+-- Locks the lists before the account is deleted, so no wish is added to one of them in between.
+SELECT id FROM lists WHERE owner_id = @owner_id FOR UPDATE;
+
 -- name: GetList :one
 SELECT id, title, occasion, event_date, greeting, share_token, reserve_open, archived, created_at, updated_at
 FROM lists

@@ -211,6 +211,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the account
+         * @description Deletes the account of the owner with everything that belongs to it. An owner with a password sends it, plus a code or a recovery code when the second factor is on. An owner without one sends the email address of the account. The deletion is final and ends every session and API token.
+         */
+        post: operations["deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lists": {
         parameters: {
             query?: never;
@@ -811,6 +831,19 @@ export interface components {
             code?: string;
             /** @description Not together with `code`. */
             recovery_code?: string;
+        };
+        AccountDeletion: {
+            /**
+             * Format: password
+             * @description Needed from an owner with a password.
+             */
+            password?: string;
+            /** @description Not together with `recovery_code`. */
+            code?: string;
+            /** @description Not together with `code`. */
+            recovery_code?: string;
+            /** @description Needed from an owner without a password. */
+            email?: string;
         };
         RecoveryCodes: {
             codes: string[];
@@ -1457,6 +1490,38 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The confirmation of the deletion. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "password": "correct horse battery"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AccountDeletion"];
+            };
+        };
+        responses: {
+            /** @description The account is deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
         };
     };

@@ -80,6 +80,16 @@ FROM wishes w
 JOIN lists l ON l.id = w.list_id
 WHERE w.list_id = @list_id AND l.owner_id = @owner_id AND w.image_key <> '';
 
+-- name: LockImageKeysOfOwner :many
+-- The object keys of all wishes of the owner, read before the account is deleted. It does not leave
+-- out wishes without a picture: a wish that gets its first picture in an open transaction must be
+-- waited for, or its file would stay in the store.
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE l.owner_id = @owner_id
+FOR UPDATE OF w;
+
 -- name: GetWishImageKey :one
 -- The access check of the picture of the owner: the key, or no row.
 SELECT w.image_key

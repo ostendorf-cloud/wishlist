@@ -137,6 +137,19 @@ func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessio
 	return err
 }
 
+const deleteOwner = `-- name: DeleteOwner :execrows
+DELETE FROM owners WHERE id = $1
+`
+
+// Everything that belongs to the owner goes with the row, by the cascades of the schema.
+func (q *Queries) DeleteOwner(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOwner, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSessionByTokenHash = `-- name: DeleteSessionByTokenHash :exec
 DELETE FROM sessions WHERE token_hash = $1
 `

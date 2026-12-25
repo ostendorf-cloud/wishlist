@@ -44,6 +44,11 @@ info:
     `Retry-After`, also for a right code. Confirming and disabling count against the same lockout.
     A recovery code works once. Turning the second factor off and on again makes new ones.
 
+    An owner deletes their account with `deleteAccount`, with everything that belongs to it. An
+    owner with a password confirms with it, plus a code or a recovery code when the second factor
+    is on. An owner without one confirms with the email address of the account. The attempts count
+    against the limit of signup and login, and wrong codes count against the same lockout.
+
     ## Guests
 
     A guest has no account. The server mints a random key in a cookie on the first visit of a
@@ -352,6 +357,32 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /me/delete:
+    post:
+      operationId: deleteAccount
+      tags: [owner]
+      summary: Delete the account
+      description: >-
+        Deletes the account of the owner with everything that belongs to it. An owner with a password
+        sends it, plus a code or a recovery code when the second factor is on. An owner without one
+        sends the email address of the account. The deletion is final and ends every session and API
+        token.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The confirmation of the deletion.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountDeletion" }
+            example: { password: "correct horse battery" }
+      responses:
+        "204": { description: The account is deleted. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
 
   /lists:
@@ -1228,6 +1259,13 @@ components:
         password: { type: string, maxLength: 200, format: password }
         code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
         recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
+    AccountDeletion:
+      type: object
+      properties:
+        password: { type: string, maxLength: 200, format: password, description: Needed from an owner with a password. }
+        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
+        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
+        email: { type: string, maxLength: 254, description: Needed from an owner without a password. }
     RecoveryCodes:
       type: object
       required: [codes]

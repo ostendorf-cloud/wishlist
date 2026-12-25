@@ -191,6 +191,31 @@ func (q *Queries) ListLists(ctx context.Context, arg ListListsParams) ([]ListLis
 	return items, nil
 }
 
+const lockListsOfOwner = `-- name: LockListsOfOwner :many
+SELECT id FROM lists WHERE owner_id = $1 FOR UPDATE
+`
+
+// Locks the lists before the account is deleted, so no wish is added to one of them in between.
+func (q *Queries) LockListsOfOwner(ctx context.Context, ownerID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockListsOfOwner, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setShareToken = `-- name: SetShareToken :one
 UPDATE lists
 SET share_token = $1, updated_at = $2

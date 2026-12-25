@@ -47,6 +47,8 @@ type Options struct {
 	Pictures picture.Store
 	// Previewer fetches the page of a shop link. Without one, a preview fails.
 	Previewer Previewer
+	// Account confirms the deletion of an account. *auth.Service is one.
+	Account Account
 	// Logger receives the cause of a failed preview and what an operation cannot report to the
 	// caller, such as a failed delete of an object. It is slog.Default when nil.
 	Logger *slog.Logger
@@ -61,6 +63,7 @@ type Service struct {
 	metrics  *metrics.Domain
 	pictures picture.Store
 	previews Previewer
+	account  Account
 	limiter  *auth.Limiter
 	log      *slog.Logger
 	now      func() time.Time
@@ -78,6 +81,7 @@ func New(opts Options) *Service {
 	}
 	return &Service{
 		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
+		account: opts.Account,
 		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now), log: logger, now: now,
 	}
 }

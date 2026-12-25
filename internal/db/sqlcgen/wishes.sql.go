@@ -301,6 +301,37 @@ func (q *Queries) ListWishes(ctx context.Context, arg ListWishesParams) ([]ListW
 	return items, nil
 }
 
+const lockImageKeysOfOwner = `-- name: LockImageKeysOfOwner :many
+SELECT w.image_key
+FROM wishes w
+JOIN lists l ON l.id = w.list_id
+WHERE l.owner_id = $1
+FOR UPDATE OF w
+`
+
+// The object keys of all wishes of the owner, read before the account is deleted. It does not leave
+// out wishes without a picture: a wish that gets its first picture in an open transaction must be
+// waited for, or its file would stay in the store.
+func (q *Queries) LockImageKeysOfOwner(ctx context.Context, ownerID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockImageKeysOfOwner, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var image_key string
+		if err := rows.Scan(&image_key); err != nil {
+			return nil, err
+		}
+		items = append(items, image_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockWishImageKey = `-- name: LockWishImageKey :one
 SELECT w.image_key
 FROM wishes w

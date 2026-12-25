@@ -370,6 +370,23 @@
       "disabledToast": "Second factor turned off",
       "cancel": "Cancel",
       "noPassword": "You sign in through the provider, which asks for its own second factor if you set one there. A second factor here would guard a password login that your account does not have."
+    },
+    "deleteAccount": {
+      "heading": "Delete account",
+      "text": "Deletes your account {email} at once and for good. Your lists with all wishes, pictures and comments and your API tokens are deleted too, and you are signed out on all devices.",
+      "guestsText": "Your guest links stop working. Everything guests entered on your lists is deleted, including what you never see. Guests get no message.",
+      "againProvider": "When you sign in through the provider again, you get a new, empty account.",
+      "signupClosed": "Sign-up is closed on this server, so you cannot sign up again yourself.",
+      "open": "Delete account",
+      "passwordText": "Enter your password to confirm.",
+      "codeText": "Enter your password and a code from the app or a recovery code to confirm.",
+      "emailHint": "Type {email} to confirm.",
+      "wrongEmail": "This is not the email address of your account.",
+      "submit": "Delete account",
+      "dialogTitle": "Delete your account?",
+      "dialogText": "Your account and your lists with everything on them are deleted. You cannot get them back.",
+      "dialogConfirm": "Delete for good",
+      "deletedToast": "Your account is deleted"
     }
   }
 }

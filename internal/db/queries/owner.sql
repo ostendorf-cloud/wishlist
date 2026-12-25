@@ -45,6 +45,10 @@ DELETE FROM sessions WHERE owner_id = @owner_id AND token_hash <> @keep;
 -- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at <= @now;
 
+-- name: DeleteOwner :execrows
+-- Everything that belongs to the owner goes with the row, by the cascades of the schema.
+DELETE FROM owners WHERE id = @id;
+
 -- name: ClearOwnerPassword :exec
 UPDATE owners SET password_hash = NULL, updated_at = @now WHERE id = @id;
 

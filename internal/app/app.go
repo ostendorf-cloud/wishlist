@@ -101,7 +101,8 @@ func New(opts Options) (*App, error) {
 		previewer = preview.New(preview.Options{})
 	}
 	ownerService := owner.New(owner.Options{
-		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Logger: opts.Logger, Now: opts.Now,
+		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Account: authService,
+		Logger: opts.Logger, Now: opts.Now,
 	})
 	mcpServer := mcp.NewServer(mcp.Options{
 		Owner: ownerService, Q: sqlcgen.New(opts.Pool), Logger: opts.Logger, Refused: domain.McpRefusals, Now: opts.Now,
