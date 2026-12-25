@@ -119,6 +119,9 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	if pictures == nil {
 		logger.Info("pictures are off: no object store is configured")
 	}
+	if !cfg.SignupEnabled && !cfg.OIDC.Enabled() {
+		logger.Info("nobody can create an account: sign-up is closed and no OpenID Connect provider is set")
+	}
 
 	lifecycle := httpserver.NewLifecycle()
 	metrics := httpserver.NewMetrics()

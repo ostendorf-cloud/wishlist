@@ -13,6 +13,8 @@ oidc:
   name: "Example ID"
   existingSecret: "wishlist-oidc"
   secretKey: "secret"
+  requiredValue: "Wishlist"
+  requiredClaim: "roles"
 database:
   existingSecret: "wishlist-database"
   secretKey: "url"
@@ -61,6 +63,7 @@ api:
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   replicaCount: 2
   logLevel: "debug"
+  signupEnabled: true
   sessionTtl: "336h"
   authAttempts: "5"
   authWindow: "10m"

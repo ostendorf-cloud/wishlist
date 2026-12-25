@@ -6,9 +6,10 @@ import { expect, test as base, type Browser, type Page } from '@playwright/test'
 export const apiOrigin = `http://127.0.0.1:${process.env.E2E_API_PORT ?? 8787}`
 
 // Every test starts from empty data, and fails on a console error or an error of the page.
-export const test = base.extend<{ allowStatuses: number[] }>({
+export const test = base.extend<{ allowStatuses: number[]; allowErrors: string[] }>({
   allowStatuses: [[], { option: true }],
-  page: async ({ page, request, allowStatuses }, use) => {
+  allowErrors: [[], { option: true }],
+  page: async ({ page, request, allowStatuses, allowErrors }, use) => {
     await request.post(`${apiOrigin}/__mock/reset`)
     const problems: string[] = []
     page.on('console', (message) => {
@@ -17,6 +18,7 @@ export const test = base.extend<{ allowStatuses: number[] }>({
       if (message.text().includes('status of 401')) return
       // A status that a test provokes on purpose.
       if (allowStatuses.some((status) => message.text().includes(`status of ${status}`))) return
+      if (allowErrors.some((text) => message.text().includes(text))) return
       problems.push(message.text())
     })
     page.on('pageerror', (error) => problems.push(error.message))
@@ -107,6 +109,7 @@ export async function listWithWish(
 export async function commentAsGuest(browser: Browser, link: string, body: string, name = ''): Promise<Page> {
   const guest = await (await browser.newContext()).newPage()
   await guest.goto(link)
+  await guest.getByRole('button', { name: /^Write a comment: / }).click()
   await guest.getByLabel('Comment', { exact: true }).fill(body)
   if (name) await guest.getByLabel('Name for this comment').fill(name)
   await guest.getByRole('button', { name: 'Send comment' }).click()

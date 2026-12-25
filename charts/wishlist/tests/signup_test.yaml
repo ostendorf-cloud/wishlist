@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: who gets an account
+templates:
+  - templates/deployment-api.yaml
+  - templates/NOTES.txt
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+set:
+  host: wishes.example.com
+tests:
+  - it: closes sign-up by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_SIGNUP_ENABLED, value: "false" }
+
+  - it: opens sign-up when told to
+    template: templates/deployment-api.yaml
+    set:
+      api.signupEnabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_SIGNUP_ENABLED, value: "true" }
+
+  - it: refuses a text instead of a boolean
+    template: templates/deployment-api.yaml
+    set:
+      api.signupEnabled: "yes"
+    asserts:
+      - failedTemplate: {}
+
+  - it: says how to make the first account
+    template: templates/NOTES.txt
+    asserts:
+      - matchRegexRaw: { pattern: "To make the first account" }
+      - matchRegexRaw: { pattern: "api.signupEnabled=true" }
+      - matchRegexRaw: { pattern: "api.signupEnabled=false" }
+
+  - it: says that sign-up is open
+    template: templates/NOTES.txt
+    set:
+      api.signupEnabled: true
+    asserts:
+      - matchRegexRaw: { pattern: "Sign-up is open" }
+      - notMatchRegexRaw: { pattern: "To make the first account" }

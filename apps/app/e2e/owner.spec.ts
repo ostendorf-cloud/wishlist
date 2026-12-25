@@ -453,3 +453,83 @@ test('the views with a picture are accessible and fit a phone', async ({ page })
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
 })
+
+test.describe('with sign-up closed', () => {
+  // The page is named so that it is set up first: its set-up resets the mock.
+  test.beforeEach(async ({ page, request }) => {
+    expect(page.url()).toBe('about:blank')
+    await request.post(`${apiOrigin}/__mock/signup?mode=off`)
+  })
+
+  test('the login page offers no sign-up and passes axe', async ({ page }) => {
+    const asked = page.waitForResponse((response) => response.url().endsWith('/api/auth/signup'))
+    await page.goto('/en-US/login')
+    await asked
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Create an account' })).toHaveCount(0)
+    await expectAccessible(page)
+  })
+
+  test('the address of the sign-up leads to the login page of the same language', async ({ page }) => {
+    // Notes a password field for a new account, should one ever reach the page.
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('input[autocomplete="new-password"]'))
+          sessionStorage.setItem('form', 'shown')
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await page.goto('/de-DE/signup?return_to=/de-DE/settings')
+    await expect(page).toHaveURL(/\/de-DE\/login\?return_to=(%2F|\/)de-DE(%2F|\/)settings$/)
+    await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
+    expect(await page.evaluate(() => sessionStorage.getItem('form'))).toBeNull()
+
+    await page.goto('/en-US/signup')
+    await expect(page).toHaveURL(/\/en-US\/login$/)
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  })
+})
+
+const headers = [
+  { locale: 'en-US', links: ['Your lists', 'Settings', 'API tokens'], signOut: 'Sign out' },
+  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen', 'API-Token'], signOut: 'Abmelden' },
+]
+for (const { locale, links, signOut } of headers) {
+  test(`the header has two rows on a phone in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await signUp(page)
+    await page.goto(`/${locale}/`)
+    const header = page.getByRole('banner')
+    const middle = async (name: string, role: 'link' | 'button' = 'link') => {
+      const box = await header.getByRole(role, { name, exact: true }).boundingBox()
+      expect(box, name).not.toBeNull()
+      return Math.round(box!.y + box!.height / 2)
+    }
+    const second = await Promise.all(links.map((name) => middle(name)))
+    expect(new Set(second).size, `links at ${second.join(', ')}`).toBe(1)
+    const first = await middle(signOut, 'button')
+    const name = await header.getByRole('link').first().boundingBox()
+    expect(Math.abs(Math.round(name!.y + name!.height / 2) - first)).toBeLessThanOrEqual(2)
+    expect(second[0]).toBeGreaterThan(first)
+    await expectNoSidewaysScroll(page)
+  })
+}
+
+test.describe('an unknown address', () => {
+  // Nuxt logs the error of a page that is not found while the app starts.
+  test.use({ allowErrors: ['NUXT_E1005'] })
+
+  test('has a title, passes axe and offers no second try', async ({ page }) => {
+    // Without a session the address leads to the login page.
+    await signUp(page)
+    await page.goto('/de-DE/nothing-here')
+    await expect(page.getByRole('link', { name: 'Zurück zu deinen Listen' })).toBeVisible()
+    await expect(page).toHaveTitle('Seite nicht gefunden - Wunschliste')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
+    await expectAccessible(page)
+
+    await page.goto('/en-US/nothing-here')
+    await expect(page.getByRole('link', { name: 'Back to your lists' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await expectAccessible(page)
+  })
+})

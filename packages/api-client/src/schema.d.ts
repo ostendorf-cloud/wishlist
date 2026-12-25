@@ -8,11 +8,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get the sign-up settings
+         * @description Tells the app whether anyone may create an account with an email address and a password.
+         */
+        get: operations["getSignupSettings"];
         put?: never;
         /**
          * Sign up
-         * @description Creates an account and signs it in. Signup is always open.
+         * @description Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it is closed, a request with a JSON body gets `signup_closed`, whatever the fields hold, so the answer says nothing about an address.
          */
         post: operations["signup"];
         delete?: never;
@@ -95,7 +99,8 @@ export interface paths {
          * @description The provider returns the browser here. The answer is always a redirect into the app: to the
          *     start page with the cookies of a session, or to the login page with `?error=oidc`. One
          *     owner is found, linked or created by the issuer and the subject. An address links to an
-         *     existing owner, or creates one, only when the provider says it is verified.
+         *     existing owner, or creates one, only when the provider says it is verified. When the
+         *     operator requires a claim, every sign-in is refused whose ID token does not hold it.
          */
         get: operations["finishOidcLogin"];
         put?: never;
@@ -739,7 +744,11 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "signup_closed" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        SignupSettings: {
+            /** @description Anyone may create an account with an email address and a password. */
+            enabled: boolean;
+        };
         OidcSettings: {
             enabled: boolean;
             /**
@@ -1150,6 +1159,31 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getSignupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "enabled": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SignupSettings"];
+                };
+            };
+        };
+    };
     signup: {
         parameters: {
             query?: never;
@@ -1180,6 +1214,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
         };

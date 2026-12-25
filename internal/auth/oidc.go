@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,10 @@ type OIDCOptions struct {
 	RedirectURL string
 	// AppOrigin is the origin of the app. Every redirect into the app starts with it.
 	AppOrigin string
+	// RequiredClaim names a claim of the ID token that must hold RequiredValue on every sign-in.
+	// Both empty means no limit.
+	RequiredClaim string
+	RequiredValue string
 }
 
 // oidcFlow holds the provider. The first request discovers it, so a provider that is down at start
@@ -60,6 +65,9 @@ type oidcFlow struct {
 func newOIDCFlow(opts OIDCOptions) (*oidcFlow, error) {
 	if opts.Issuer == "" || opts.ClientID == "" || opts.RedirectURL == "" || opts.AppOrigin == "" {
 		return nil, errors.New("oidc: the issuer, the client ID, the redirect URL and the app origin are required")
+	}
+	if (opts.RequiredClaim == "") != (opts.RequiredValue == "") {
+		return nil, errors.New("oidc: the required claim and the required value are set together")
 	}
 	return &oidcFlow{opts: opts, http: &http.Client{Timeout: providerTimeout}}, nil
 }
@@ -211,6 +219,10 @@ func (s *Service) FinishOidcLogin(ctx context.Context, req gen.FinishOidcLoginRe
 		s.opts.Logger.WarnContext(ctx, "oidc code exchange failed", "reason", reason, "error", err)
 		return s.refuse(ctx, loc, reason), nil
 	}
+	// Before the owner is looked up: an account without the value is not signed in, linked or created.
+	if !claims.Allowed {
+		return s.refuse(ctx, loc, "the ID token does not hold the required value in the claim "+s.oidc.opts.RequiredClaim), nil
+	}
 	ownerID, reason, err := s.resolveOwner(ctx, claims)
 	if err != nil {
 		var pe *problem.Error
@@ -236,6 +248,8 @@ type idClaims struct {
 	Subject       string
 	Email         string
 	EmailVerified bool
+	// Allowed reports whether the token holds the required value, or none is required.
+	Allowed bool
 }
 
 // exchange trades the code for tokens and checks the ID token: signature, issuer, audience,
@@ -276,8 +290,27 @@ func (s *Service) exchange(ctx context.Context, state loginState, code string) (
 	if idToken.Subject == "" {
 		return idClaims{}, "no subject", errors.New("the subject is empty")
 	}
+	allowed := true
+	if s.oidc.opts.RequiredClaim != "" {
+		var all map[string]any
+		if err := idToken.Claims(&all); err != nil {
+			return idClaims{}, "claims are not readable", err
+		}
+		allowed = holds(all[s.oidc.opts.RequiredClaim], s.oidc.opts.RequiredValue)
+	}
 	verified := body.EmailVerified == true || body.EmailVerified == "true"
-	return idClaims{Issuer: idToken.Issuer, Subject: idToken.Subject, Email: email, EmailVerified: verified}, "", nil
+	return idClaims{Issuer: idToken.Issuer, Subject: idToken.Subject, Email: email, EmailVerified: verified, Allowed: allowed}, "", nil
+}
+
+// holds reports whether a claim is the text want, or a list that has it as a text.
+func holds(claim any, want string) bool {
+	switch v := claim.(type) {
+	case string:
+		return v == want
+	case []any:
+		return slices.Contains(v, any(want))
+	}
+	return false
 }
 
 // resolveOwner finds, links or creates the owner of the identity. It returns a nil owner and the

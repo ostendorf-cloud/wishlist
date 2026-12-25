@@ -7,7 +7,8 @@ info:
     name: Apache License 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
   description: |
-    The API of the wishlist. Owners sign up with an email address and a password and manage lists
+    The API of the wishlist. Owners have an account, made through an OpenID Connect provider or,
+    when the operator opened sign-up, with an email address and a password. They manage lists
     and wishes. Guests open a share link and reserve or release wishes, and write comments, without
     an account.
 
@@ -23,9 +24,10 @@ info:
 
     ## Owners
 
-    An owner holds a session cookie, set by `signup` and `login`. Alongside it the server sets a
-    second cookie with the CSRF token, which the page can read. Every writing request of an owner
-    sends the value of that cookie in the header `X-CSRF-Token`, or the answer is `forbidden`.
+    An owner holds a session cookie, set by `signup`, `login` and the sign-in at the provider.
+    Alongside it the server sets a second cookie with the CSRF token, which the page can read. Every
+    writing request of an owner sends the value of that cookie in the header `X-CSRF-Token`,
+    or the answer is `forbidden`.
     Signup and login are limited per client: past the limit the answer is `rate_limited`.
 
     An owner can turn on a second factor, a TOTP code (RFC 6238, SHA-1, 6 digits, 30 seconds) from
@@ -116,11 +118,26 @@ security: []
 
 paths:
   /auth/signup:
+    get:
+      operationId: getSignupSettings
+      tags: [auth]
+      summary: Get the sign-up settings
+      description: Tells the app whether anyone may create an account with an email address and a password.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignupSettings" }
+              example: { enabled: false }
     post:
       operationId: signup
       tags: [auth]
       summary: Sign up
-      description: Creates an account and signs it in. Signup is always open.
+      description: >-
+        Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it
+        is closed, a request with a JSON body gets `signup_closed`, whatever the fields hold, so the
+        answer says nothing about an address.
       requestBody:
         description: The email address and the password of the new account.
         required: true
@@ -135,6 +152,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Owner" }
         "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
   /auth/login:
@@ -206,7 +224,8 @@ paths:
         The provider returns the browser here. The answer is always a redirect into the app: to the
         start page with the cookies of a session, or to the login page with `?error=oidc`. One
         owner is found, linked or created by the issuer and the subject. An address links to an
-        existing owner, or creates one, only when the provider says it is verified.
+        existing owner, or creates one, only when the provider says it is verified. When the
+        operator requires a claim, every sign-in is refused whose ID token does not hold it.
       parameters:
         - name: code
           in: query
@@ -1114,6 +1133,7 @@ components:
         - conflict
         - answer_limit
         - email_taken
+        - signup_closed
         - list_closed
         - not_available
         - has_reservation
@@ -1129,6 +1149,11 @@ components:
         - totp_not_pending
         - totp_enabled
         - internal
+    SignupSettings:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, description: Anyone may create an account with an email address and a password. }
     OidcSettings:
       type: object
       required: [enabled, name]

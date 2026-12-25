@@ -60,6 +60,28 @@ The Ingress and the HTTPRoute both put the API path before `/`. If you route the
 
 Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy sits in front: the rate limits of the sign-in and of the guest writes count per client address.
 
+## Who gets an account
+
+Sign-up with an email address and a password is closed by default. With `api.signupEnabled=false` the app shows no sign-up and the API refuses it. Accounts that exist still sign in with their password.
+
+With the provider of `oidc` set, a first sign-in creates an account. Set `oidc.requiredValue` to admit only accounts with a group, for example `Wishlist`. The claim `groups` of the **ID token** must hold the value, or the claim that `oidc.requiredClaim` names. The comparison is exact. The chart asks for the scopes `openid email` only, so the provider must put the claim into the ID token without another scope. In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Wishlist`, not `Wishlist`.
+
+The group is checked at each sign-in through the provider. An account that lost it cannot sign in again. A running session lasts until `api.sessionTtl` ends (30 days by default), and API tokens work until the owner revokes them.
+
+To make the first account of an installation without a provider:
+
+1. Open sign-up:
+
+   ```sh
+   helm upgrade wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
+     --namespace wishlist --version <version> --reuse-values --set api.signupEnabled=true
+   ```
+
+2. Create the account in the app.
+3. Close sign-up again with the same command and `--set api.signupEnabled=false`.
+
+Anyone who reaches the address can sign up between steps 1 and 3, so do this before the address is public.
+
 ## Pictures
 
 The pictures of wishes live in an S3 compatible object store. The chart does not install one and does not create its Secret. Set `objectStore.endpoint`, `objectStore.bucket` and `objectStore.existingSecret` (keys `access-key` and `secret-key` by default) to turn them on. The bucket must exist. Without `objectStore.endpoint` pictures are off and every picture request answers `503`. The migration does not use the store.

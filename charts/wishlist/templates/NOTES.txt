@@ -21,6 +21,23 @@ the host must send {{ include "wishlist.apiPath" . }} to the API and every other
 Sign-in through {{ .Values.oidc.name | default .Values.oidc.issuer }} is on. Register this redirect URL at the provider:
   {{ include "wishlist.oidcRedirectUrl" . }}
 The scopes are `openid email`. Name the provider and the cookie `__Host-wishlist_oidc` in your privacy policy.
+{{- with .Values.oidc.requiredValue }}
+An account signs in through the provider only when the claim `{{ $.Values.oidc.requiredClaim | default "groups" }}` of its ID token holds `{{ . }}`.
+{{- end }}
+{{- end }}
+{{- if .Values.api.signupEnabled }}
+
+Sign-up is open: anyone who reaches https://{{ include "wishlist.host" . }} can create an account. Set api.signupEnabled=false to close it.
+{{- else if include "wishlist.oidcEnabled" . }}
+
+Sign-up is closed: accounts come through the provider.
+{{- else }}
+
+Sign-up is closed and no provider is set, so nobody can create an account yet. To make the first account:
+  1. Upgrade the release with --reuse-values --set api.signupEnabled=true
+  2. Create the account at https://{{ include "wishlist.host" . }}
+  3. Upgrade the release with --reuse-values --set api.signupEnabled=false
+Anyone who reaches the address can sign up between steps 1 and 3, so do this before the address is public.
 {{- end }}
 {{- if not .Values.ingress.enabled }}
 {{- if not .Values.httpRoute.enabled }}

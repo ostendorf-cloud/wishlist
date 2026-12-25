@@ -94,7 +94,10 @@ let refusals: Refusal[] = []
 // The sign-in through a provider: off, on, or on with a provider that always fails.
 let oidc: 'off' | 'on' | 'fail' = 'off'
 
+let signupOpen = true
+
 function reset() {
+  signupOpen = true
   oidc = 'off'
   owners = []
   sessions = new Map()
@@ -232,6 +235,10 @@ function handle(
   const ownerId = sessions.get(jar.wishlist_session ?? '')
   const writing = method !== 'GET'
 
+  if (path === '/api/auth/signup') {
+    if (method === 'GET') return { status: 200, body: { enabled: signupOpen } }
+    if (!signupOpen) return problem(403, 'signup_closed')
+  }
   if (path === '/api/auth/signup' || path === '/api/auth/login') {
     const email = String(body.email ?? '').trim()
     const password = String(body.password ?? '')
@@ -741,6 +748,10 @@ createServer(async (request, response) => {
         created_at: now(),
       })
     }
+    return void response.writeHead(204).end()
+  }
+  if (url.pathname === '/__mock/signup') {
+    signupOpen = url.searchParams.get('mode') !== 'off'
     return void response.writeHead(204).end()
   }
   if (url.pathname === '/__mock/oidc') {

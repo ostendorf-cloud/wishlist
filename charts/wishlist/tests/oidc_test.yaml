@@ -139,3 +139,69 @@ tests:
     asserts:
       - matchRegexRaw: { pattern: "https://wishes.example.com/api/auth/oidc/callback" }
       - matchRegexRaw: { pattern: "Example ID" }
+
+  - it: sets the required value and leaves the claim to the server
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.requiredValue: Wishlist
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_REQUIRED_VALUE, value: Wishlist }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="WISHLIST_OIDC_REQUIRED_CLAIM")]' }
+
+  - it: sets the required claim
+    template: templates/deployment-api.yaml
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.requiredValue: Wishlist
+      oidc.requiredClaim: roles
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: WISHLIST_OIDC_REQUIRED_CLAIM, value: roles }
+
+  - it: fails with a required value without a provider
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.requiredValue: Wishlist
+    asserts:
+      - failedTemplate: { errorPattern: "together" }
+
+  - it: fails with a required claim without a provider
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.requiredClaim: roles
+      oidc.requiredValue: Wishlist
+    asserts:
+      - failedTemplate: { errorPattern: "together" }
+
+  - it: fails with a required claim without a value
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.requiredClaim: roles
+    asserts:
+      - failedTemplate: { errorPattern: "oidc.requiredValue together with oidc.requiredClaim" }
+
+  - it: names the required value in the notes
+    template: templates/NOTES.txt
+    set:
+      oidc.issuer: https://id.example.com
+      oidc.clientId: wishlist
+      oidc.existingSecret: wishlist-oidc
+      oidc.requiredValue: Wishlist
+    asserts:
+      - matchRegexRaw: { pattern: "claim `groups` of its ID token holds `Wishlist`" }
+      - matchRegexRaw: { pattern: "Sign-up is closed: accounts come through the provider" }
+      - notMatchRegexRaw: { pattern: "To make the first account" }

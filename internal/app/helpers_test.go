@@ -124,6 +124,7 @@ func newEnvFull(t *testing.T, previewer owner.Previewer, pictures picture.Store,
 		GuestWrites:     100,
 		GuestWindow:     time.Minute,
 		TOTPKey:         testTOTPKey,
+		SignupEnabled:   true,
 	}
 	for _, o := range opts {
 		o(&cfg)

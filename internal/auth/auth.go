@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package auth signs owners up and in with an email address and a password, and keeps their sessions
-// in PostgreSQL. Guests have no account: their key is handled in package guest.
+// Package auth signs owners up and in, with an email address and a password or through an OpenID
+// Connect provider, and keeps their sessions in PostgreSQL. Guests have no account: their key is
+// handled in package guest.
 package auth
 
 import (
@@ -56,6 +57,8 @@ type Options struct {
 	Now func() time.Time
 	// OIDC sets up the sign-in through an OpenID Connect provider. Nil means off.
 	OIDC *OIDCOptions
+	// SignupEnabled lets anyone create an account with an email address and a password.
+	SignupEnabled bool
 }
 
 // Service holds the sessions and implements the operations signup, login and logout.
@@ -96,8 +99,17 @@ func New(opts Options) (*Service, error) {
 // Cookies returns the cookie settings, which the guest handlers share.
 func (s *Service) Cookies() Cookies { return s.opts.Cookies }
 
-// Signup creates an account and signs it in.
+// GetSignupSettings tells the app whether sign-up is open.
+func (s *Service) GetSignupSettings(_ context.Context, _ gen.GetSignupSettingsRequestObject) (gen.GetSignupSettingsResponseObject, error) {
+	return gen.GetSignupSettings200JSONResponse{Enabled: s.opts.SignupEnabled}, nil
+}
+
+// Signup creates an account and signs it in, when sign-up is open.
 func (s *Service) Signup(ctx context.Context, req gen.SignupRequestObject) (gen.SignupResponseObject, error) {
+	// First of all, so the answer says nothing about the address or the request.
+	if !s.opts.SignupEnabled {
+		return nil, problem.ErrSignupClosed
+	}
 	if err := s.limit(ctx); err != nil {
 		return nil, err
 	}

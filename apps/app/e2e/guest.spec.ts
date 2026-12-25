@@ -80,7 +80,11 @@ test('a guest writes a comment, reads the answer of the owner and deletes the co
 
   const guest = await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
   await expect(guest.getByText('Ottilie ·', { exact: false })).toBeVisible()
-  // The form is empty again after sending.
+  // The form closes after sending and opens empty the next time.
+  const write = guest.getByRole('button', { name: 'Write a comment: Espresso machine' })
+  await expect(guest.getByLabel('Comment', { exact: true })).toHaveCount(0)
+  await expect(write).toBeFocused()
+  await write.click()
   await expect(guest.getByLabel('Comment', { exact: true })).toHaveValue('')
 
   // The owner answers. The guest sees the answer after a reload.
@@ -111,15 +115,63 @@ test('a guest at the comment cap is told that no more comments are possible', as
   await guest.goto(link)
   const field = guest.getByLabel('Comment', { exact: true })
   const send = guest.getByRole('button', { name: 'Send comment' })
+  const write = guest.getByRole('button', { name: 'Write a comment: Espresso machine' })
   for (let i = 1; i <= 50; i++) {
+    await write.click()
     await field.fill(`Comment ${i}`)
     await send.click()
-    await expect(field).toHaveValue('')
+    await expect(field).toHaveCount(0)
   }
+  await write.click()
   await field.fill('One too many')
   await send.click()
   await expect(guest.getByText('You cannot write more comments on this wish.')).toBeVisible()
+  // A refused comment keeps the form open with its text.
+  await expect(field).toHaveValue('One too many')
   await expect(guest.getByText('Reload the page')).toHaveCount(0)
+})
+
+test('the comment form opens from its button and closes with Cancel', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  const write = guest.getByRole('button', { name: 'Write a comment: Espresso machine' })
+  const field = guest.getByLabel('Comment', { exact: true })
+  await expect(write).toBeVisible()
+  await expect(field).toHaveCount(0)
+  await expect(guest.getByRole('heading', { name: 'Your comments' })).toHaveCount(0)
+
+  await write.click()
+  await expect(field).toBeFocused()
+  await field.fill('Never sent')
+  await expectAccessible(guest)
+  await guest.getByRole('button', { name: 'Cancel' }).click()
+  await expect(field).toHaveCount(0)
+  await expect(write).toBeFocused()
+})
+
+test('a guest cannot cancel a comment that is being sent', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  // The answer waits until the test has looked at the form.
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await guest.route('**/comments', async (route) => {
+    await released
+    await route.continue()
+  })
+  const field = guest.getByLabel('Comment', { exact: true })
+  const cancel = guest.getByRole('button', { name: 'Cancel' })
+  await guest.getByRole('button', { name: 'Write a comment: Espresso machine' }).click()
+  await field.fill('Does it come in red?')
+  await guest.getByRole('button', { name: 'Send comment' }).click()
+  await expect(cancel).toBeDisabled()
+  release()
+  await expect(field).toHaveCount(0)
+  await expect(guest.getByText('Does it come in red?')).toBeVisible()
 })
 
 test('a guest cannot send an empty comment', async ({ browser, page }) => {
@@ -127,6 +179,7 @@ test('a guest cannot send an empty comment', async ({ browser, page }) => {
   const link = await listWithWish(page)
   const guest = await (await browser.newContext()).newPage()
   await guest.goto(link)
+  await guest.getByRole('button', { name: 'Write a comment: Espresso machine' }).click()
   await guest.getByRole('button', { name: 'Send comment' }).click()
   await expect(guest.getByText('This field is required.')).toBeVisible()
 })
@@ -288,6 +341,7 @@ test('the guest page is German in a browser that asks for German, accessible, an
   await expectNoSidewaysScroll(guest)
 
   // The comment form and a comment with an answer are accessible and fit a phone too.
+  await guest.getByRole('button', { name: 'Kommentar schreiben: Espresso machine' }).click()
   await guest.getByLabel('Kommentar', { exact: true }).fill('Gibt es ihn auch in Rot?')
   await guest.getByLabel('Name für diesen Kommentar').fill('Ottilie')
   await guest.getByRole('button', { name: 'Kommentar senden' }).click()

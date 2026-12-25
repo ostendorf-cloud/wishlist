@@ -20,6 +20,21 @@ export function useOidcSettings() {
   })
 }
 
+/** Whether anyone may create an account. A failed call means closed. */
+export async function fetchSignupSettings(api: ReturnType<typeof useNuxtApp>['$api']) {
+  try {
+    const { data } = await api.GET('/auth/signup')
+    return data ?? { enabled: false }
+  } catch {
+    return { enabled: false }
+  }
+}
+
+export function useSignupSettings() {
+  const { $api } = useNuxtApp()
+  return useQuery({ key: () => ['signup'], query: () => fetchSignupSettings($api) })
+}
+
 export function useLists() {
   const { $api } = useNuxtApp()
   return useQuery({
