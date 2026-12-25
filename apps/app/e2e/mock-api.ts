@@ -460,6 +460,18 @@ function handle(
     owner.totp = null
     return { status: 204 }
   }
+  if (path === '/api/me/delete' && method === 'POST') {
+    const refusal = confirmDeletion(
+      owners.find((o) => o.id === ownerId)!,
+      body,
+    )
+    if (refusal) return refusal
+    deleteOwner(ownerId)
+    return {
+      status: 204,
+      cookies: ['wishlist_session=; Path=/; Max-Age=0', 'wishlist_csrf=; Path=/; Max-Age=0'],
+    }
+  }
   if (path === '/api/wish-previews' && method === 'POST') {
     const link = String(body.url ?? '')
     if (!/^https?:\/\//.test(link))
@@ -683,6 +695,43 @@ function handle(
     }
   }
   return problem(404, 'not_found')
+}
+
+/** The rules of the deletion of an account. Returns the refusal, or nothing when it may go on. */
+function confirmDeletion(owner: Owner, body: Record<string, unknown>): Answer | null {
+  const text = (name: string) => String(body[name] ?? '').trim()
+  const field = (name: string, code: string) => problem(400, 'validation_failed', [{ field: name, code }])
+  const code = text('code').replaceAll(' ', '')
+  const recovery = text('recovery_code')
+  if (code && recovery) return field('recovery_code', 'invalid_format')
+  if (owner.password) {
+    if (!body.password) return field('password', 'required')
+    if (body.password !== owner.password) return problem(401, 'unauthenticated')
+  } else {
+    if (!text('email')) return field('email', 'required')
+    if (text('email').toLowerCase() !== owner.email.toLowerCase()) return field('email', 'invalid_format')
+  }
+  if (!owner.totp?.confirmed) return null
+  if (!code && !recovery) return problem(401, 'totp_required')
+  const good =
+    (code === mockCode && !owner.totp.usedCodes.includes(code)) ||
+    (recovery !== '' && owner.totp.recovery.includes(recovery))
+  return good ? null : problem(401, 'totp_invalid')
+}
+
+/** Removes the owner with everything that belongs to them. */
+function deleteOwner(ownerId: string) {
+  const listIds = new Set(lists.filter((l) => l.ownerId === ownerId).map((l) => l.id))
+  const wishIds = new Set(wishes.filter((w) => listIds.has(w.listId)).map((w) => w.id))
+  owners = owners.filter((o) => o.id !== ownerId)
+  lists = lists.filter((l) => !listIds.has(l.id))
+  wishes = wishes.filter((w) => !wishIds.has(w.id))
+  reservations = reservations.filter((r) => !wishIds.has(r.wishId))
+  pledges = pledges.filter((p) => !wishIds.has(p.wishId))
+  comments = comments.filter((c) => !wishIds.has(c.wishId))
+  apiTokens = apiTokens.filter((t) => t.ownerId !== ownerId)
+  refusals = refusals.filter((r) => r.ownerId !== ownerId)
+  for (const [token, id] of sessions) if (id === ownerId) sessions.delete(token)
 }
 
 async function readRaw(request: IncomingMessage): Promise<Buffer> {
