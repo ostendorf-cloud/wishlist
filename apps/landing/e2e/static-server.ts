@@ -23,6 +23,30 @@ const types: Record<string, string> = {
   '.xml': 'application/xml',
 }
 
+// The build of the suite holds the placeholders of the file server for the operator and the privacy
+// switches. The server fills them with invented values, as static-server does. Every one has a value:
+// static-server also removes the element of an empty value, which this server does not.
+const values: Record<string, string> = {
+  operator_name: 'Example Operator',
+  operator_street: 'Example Street 1',
+  operator_postal_code: '12345',
+  operator_city: 'Example City',
+  operator_email: 'legal@example.com',
+  operator_country: 'Exampleland',
+  operator_phone: '+49 30 000000',
+  operator_representative: 'Example Representative',
+  operator_register: 'Example Register 1',
+  operator_vat_id: 'DE000000000',
+  operator_content_responsible: 'Example Editor',
+  operator_data_protection: 'privacy@example.com',
+  privacy_self_hosting: 'on',
+  privacy_hetzner_hosting: 'on',
+  privacy_cloudflare: 'on',
+  privacy_hetzner_mail: 'on',
+}
+const fill = (text: string) =>
+  text.replace(/https:\/\/__ss_([a-z_]+?)__\.invalid/g, (_, name: string) => values[name] ?? '')
+
 async function find(pathname: string): Promise<string | null> {
   const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '')
   for (const candidate of [join(root, clean), join(root, clean, 'index.html')]) {
@@ -57,8 +81,10 @@ createServer(async (request, response) => {
   const file = await find(url.pathname)
   const status = file ? 200 : 404
   const path = file ?? join(root, '404.html')
-  response.writeHead(status, { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' })
-  response.end(await readFile(path))
+  const extension = extname(path)
+  response.writeHead(status, { 'Content-Type': types[extension] ?? 'application/octet-stream' })
+  const body = await readFile(path)
+  response.end(['.html', '.js', '.json'].includes(extension) ? fill(body.toString()) : body)
 }).listen(port, '127.0.0.1', () => {
   console.log(`Landing page on http://127.0.0.1:${port}`)
 })

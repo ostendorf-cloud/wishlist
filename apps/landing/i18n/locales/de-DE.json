@@ -16,8 +16,7 @@
   },
   "preferences": {
     "languageCurrent": "Sprache: {name}",
-    "theme": "Darstellung",
-    "themeCurrent": "Darstellung: {name}"
+    "theme": "Darstellung"
   },
   "theme": {
     "light": "Hell",
@@ -96,6 +95,17 @@
     "repository": "Quellcode",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
-    "newTab": "(öffnet in einem neuen Tab)"
+    "docs": "Dokumentation"
+  },
+  "imprint": {
+    "title": "Impressum",
+    "description": "Wer my-wishes betreibt und wie du Kontakt aufnimmst."
+  },
+  "privacy": {
+    "title": "Datenschutzerklärung",
+    "description": "Welche Daten my-wishes speichert, wofür, wer sie sieht und wann sie gelöscht werden."
+  },
+  "legal": {
+    "missing": "Für diese Installation sind keine Angaben zum Betrieb hinterlegt."
   }
 }

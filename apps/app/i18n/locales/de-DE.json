@@ -329,7 +329,7 @@
   },
   "preferences": {
     "languageNow": "Sprache: {name}",
-    "colorModeNow": "Darstellung: {mode}. Wechseln zu {next}"
+    "theme": "Darstellung"
   },
   "theme": {
     "light": "Hell",

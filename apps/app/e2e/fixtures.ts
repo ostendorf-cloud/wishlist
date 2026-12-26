@@ -33,8 +33,14 @@ export { expect }
 export async function expectAccessible(page: Page) {
   // The app sets the title after it renders. A page without one fails, a page that has not set it yet does not.
   await expect(page).toHaveTitle(/.+/)
-  // A color that is still changing has the contrast of a color in between.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  // A color that is still changing has the contrast of a color in between. An animation that is
+  // canceled on the way rejects, and another one may have taken its place, so look again.
+  await page.evaluate(async () => {
+    for (;;) {
+      const ends = await Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
+      if (ends.every((end) => end.status === 'fulfilled')) return
+    }
+  })
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()

@@ -21,10 +21,51 @@ host: ""
 apiPath: "/api"
 
 legal:
-  # -- Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link.
+  # -- Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. The landing page has this page itself at `/imprint`.
   imprintUrl: ""
-  # -- Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link.
+  # -- Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. The landing page has this page itself at `/privacy`.
   privacyUrl: ""
+
+  # -- The privacy page of the landing page says that the site runs on your own hardware. Set it to `true` for own hardware in Germany. With `privacyHetznerHosting` on too, that one wins.
+  privacySelfHosting: false
+  # -- The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented from Hetzner Online GmbH in Germany or Finland.
+  privacyHetznerHosting: false
+  # -- The privacy page names Cloudflare. Set it to `true` when the host name goes through the proxy of Cloudflare and Cloudflare connects to the server with TLS. Leave it `false` when Cloudflare only answers DNS queries.
+  privacyCloudflare: false
+  # -- The privacy page says where mail to you is processed. Set it to `true` when you run your mail server on a server rented from Hetzner.
+  privacyHetznerMail: false
+
+  # The operator of the site: the person the imprint names and the controller of the privacy policy of
+  # the landing page. The values are never in the repository. The deployment sets them. The legal pages
+  # show their text only when name, street, postal code, city and email are set. Each value is plain
+  # ASCII text of at most 200 characters: letters, digits, space and `- _ . , : @ / + ( ) ! ? # ~ *`,
+  # so write `ae`, `oe`, `ue` and `ss` for umlauts and `und` for `&`. This is a rule of static-server,
+  # which writes them into the pages.
+  operator:
+    # -- Name of the operator.
+    name: ""
+    # -- Street and number.
+    street: ""
+    # -- Postal code.
+    postalCode: ""
+    # -- City.
+    city: ""
+    # -- Email address. The imprint links it.
+    email: ""
+    # -- Country. Optional: an empty value removes the line. The German text shows no country.
+    country: ""
+    # -- Phone number. Optional: an empty value removes the line.
+    phone: ""
+    # -- Representative. Optional: an empty value removes the line.
+    representative: ""
+    # -- Register entry. Optional: an empty value removes the section.
+    register: ""
+    # -- VAT identification number. Optional: an empty value removes the section.
+    vatId: ""
+    # -- Person responsible for the content in the sense of Section 18(2) MStV, when it is not the operator. Optional: an empty value removes the line.
+    contentResponsible: ""
+    # -- Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line.
+    dataProtection: ""
 
 oidc:
   # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`WISHLIST_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.

@@ -118,6 +118,47 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://legal.example.com/privacy" } }
       - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 9 }
 
+  - it: sets no operator and no privacy switch by default
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE }, any: true }
+
+  - it: sets a privacy switch only when it is on
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      legal.privacySelfHosting: true
+      legal.privacyHetznerHosting: false
+      legal.privacyHetznerMail: true
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING }, any: true }
+      # The six of the defaults and the two switches.
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 8 }
+
+  - it: passes the operator values that are set
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      legal.operator.name: "Erika Mustermann"
+      legal.operator.postalCode: "12345"
+      legal.operator.vatId: "DE000000000"
+      legal.operator.dataProtection: "privacy@example.com"
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME, value: "Erika Mustermann" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "12345" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_VAT_ID, value: "DE000000000" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION, value: "privacy@example.com" } }
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 10 }
+
   - it: hardens the pod and the container and mounts no token
     template: templates/deployment-landing.yaml
     set:

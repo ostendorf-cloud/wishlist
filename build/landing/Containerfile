@@ -36,20 +36,20 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="my-wishes landing page" \
       org.opencontainers.image.description="The my-wishes landing page, served by static-server" \
       org.opencontainers.image.source="https://github.com/ostendorf-cloud/wishlist" \
-      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Proprietary" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 
 COPY --from=site /src/apps/landing/.output/public /public
 COPY build/landing/static-server.yaml /static-server.yaml
 
-# The defaults make a plain run show the public addresses. Set the variables to change them. Set the
-# imprint or the privacy variable to an empty value to remove its link.
+# The defaults make a plain run show the public addresses of the app and the source. Set the variables
+# to change them. The legal links have no default: they show when STATIC_SERVER_VAR_IMPRINT_URL and
+# STATIC_SERVER_VAR_PRIVACY_URL are set. The imprint and the privacy page take the operator from
+# STATIC_SERVER_VAR_OPERATOR_*. The image holds no operator.
 ENV STATIC_SERVER_PUBLIC_URL=https://my-wishes.de \
     STATIC_SERVER_VAR_APP_URL=https://app.my-wishes.de \
-    STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/wishlist \
-    STATIC_SERVER_VAR_IMPRINT_URL=https://simon-ostendorf.de/imprint \
-    STATIC_SERVER_VAR_PRIVACY_URL=https://simon-ostendorf.de/privacy
+    STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/wishlist
 
 # Fail the build when the manifest or a file is wrong, or when the site ships a source map.
 RUN ["/static-server", "check", "--deny-source-maps"]

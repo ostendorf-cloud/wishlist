@@ -365,22 +365,63 @@ test('the language switch keeps the page and the theme switch sets the theme', a
   await expect(page).toHaveURL(/\/de-DE\/signup$/)
   await expect(page.getByRole('heading', { name: 'Konto anlegen' })).toBeVisible()
 
-  await page.getByRole('button', { name: /^Darstellung: System/ }).click()
-  await expect(page.getByRole('button', { name: /^Darstellung: Hell/ })).toBeVisible()
-  await page.getByRole('button', { name: /^Darstellung: Hell/ }).click()
+  await page.getByRole('button', { name: 'Darstellung' }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'System' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expectAccessible(page)
+})
+
+test.describe('the language without a language in the address', () => {
+  // The token of the guest link is made up, so the guest page gets a 404 from the API.
+  test.use({ allowStatuses: [404] })
+
+  test('a choice of language is stored without a cookie, and / and a bare guest link follow it', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/en-US/signup')
+    await page.getByRole('button', { name: /^Language: English/ }).click()
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+    await expect(page).toHaveURL(/\/de-DE\/signup$/)
+    expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
+    expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('wishlist_locale')
+
+    // The browser of the test is English, so German comes from the stored choice.
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/de-DE\/login/)
+    await page.goto('/s/not-a-token')
+    await expect(page).toHaveURL(/\/de-DE\/s\/not-a-token$/)
+  })
+
+  for (const [language, target] of [
+    ['de-AT', 'de-DE'],
+    ['fr-FR', 'en-US'],
+  ] as const) {
+    test.describe(`a browser in ${language}`, () => {
+      test.use({ locale: language })
+
+      test(`gets ${target} for / and for a bare guest link`, async ({ page, context }) => {
+        await page.goto('/?from=a#top')
+        await expect(page).toHaveURL(new RegExp(`/${target}/login`))
+        await page.goto('/s/not-a-token')
+        await expect(page).toHaveURL(new RegExp(`/${target}/s/not-a-token$`))
+        expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBeNull()
+        expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('wishlist_locale')
+      })
+    })
+  }
 })
 
 test('the footer links to the imprint and the privacy page of the operator', async ({ page }) => {
   await page.goto('/en-US/login')
   const imprint = page.getByRole('link', { name: 'Imprint' })
-  await expect(imprint).toHaveAttribute('href', 'https://simon-ostendorf.de/imprint')
+  await expect(imprint).toHaveAttribute('href', 'https://example.com/imprint')
   await expect(imprint).toHaveAttribute('target', '_blank')
   await expect(imprint).toHaveAttribute('rel', 'noopener noreferrer')
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/privacy',
+    'https://example.com/privacy',
   )
 })
 

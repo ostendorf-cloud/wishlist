@@ -104,6 +104,14 @@ helm upgrade --install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --set docs.host=docs.example.com
 ```
 
+## Legal pages
+
+The landing page has an imprint at `/imprint` and a privacy policy at `/privacy`. `legal.imprintUrl` and `legal.privacyUrl` are the addresses that the app, the docs and the landing page link. Empty means no link.
+
+The text of the two pages describes the sites of their author. When you run wishlist yourself, set the two addresses to pages of your own and leave `legal.operator` empty. The pages then show their title and no text.
+
+With the values of `legal.operator` the two pages show their text. It needs `name`, `street`, `postalCode`, `city` and `email`. The switches `legal.privacySelfHosting`, `legal.privacyHetznerHosting`, `legal.privacyCloudflare` and `legal.privacyHetznerMail` choose what the privacy page says about the server, the proxy and the mail. These values reach the landing page only.
+
 ## Network policies
 
 With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.

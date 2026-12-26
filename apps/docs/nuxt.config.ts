@@ -42,7 +42,9 @@ export default defineNuxtConfig({
     strategy: 'prefix',
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
-    detectBrowserLanguage: { fallbackLocale: 'en-US' },
+    // No redirect by the browser language and no cookie: the language is in the address. The root is
+    // the static page public/index.html.
+    detectBrowserLanguage: false,
   },
 
   // Icons come from the bundle of the site, never from the Iconify API. The layer names the

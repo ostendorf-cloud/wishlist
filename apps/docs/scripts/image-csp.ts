@@ -3,7 +3,7 @@
 // Loads the documentation site from a running docs image in Chromium, in both languages, searches
 // it, checks the icon link, and fails on a Content-Security-Policy violation, on a page error, on a
 // failed request or on a request to another origin. The site must work with no call outside its own
-// origin.
+// origin. Loading the pages must set no cookie.
 //
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
@@ -73,6 +73,11 @@ try {
       await page.waitForLoadState('networkidle')
     }
   }
+
+  // The site stores no language, and the API reference sets its cookies only after a choice.
+  const cookies = await page.context().cookies()
+  if (cookies.length > 0)
+    problems.push(`loading the pages set the cookie ${cookies.map((cookie) => cookie.name).join(', ')}`)
 
   // The links to the imprint and the privacy policy come from the settings of the running image.
   // The file server writes them into the HTML, and the footer shows them without a script.

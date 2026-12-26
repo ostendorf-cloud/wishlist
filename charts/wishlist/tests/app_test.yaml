@@ -50,6 +50,15 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://legal.example.com/imprint" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://legal.example.com/privacy" } }
 
+  - it: keeps the operator and the privacy switches from the app
+    template: templates/deployment-app.yaml
+    set:
+      legal.privacySelfHosting: true
+      legal.operator.name: "Erika Mustermann"
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING }, any: true }
+
   - it: takes the TLS proxy switch, the log level and extra variables
     template: templates/deployment-app.yaml
     set:

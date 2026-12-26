@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest'
-import { rootPage } from '../shared/root-page'
 import { buildHead, robotsTxt, sitemapXml, structuredData } from '../shared/seo'
 import { readSettings } from '../shared/settings'
 
@@ -20,6 +19,16 @@ describe('buildHead', () => {
       { rel: 'alternate', hreflang: 'en-US', href: 'https://my-wishes.de/en-US/' },
       { rel: 'alternate', hreflang: 'de-DE', href: 'https://my-wishes.de/de-DE/' },
       { rel: 'alternate', hreflang: 'x-default', href: 'https://my-wishes.de/en-US/' },
+    ])
+  })
+
+  it('puts the path of a page into the canonical address and the alternates', () => {
+    const { link } = buildHead({ ...input, path: '/privacy' })
+    expect(link).toEqual([
+      { rel: 'canonical', href: 'https://my-wishes.de/de-DE/privacy/' },
+      { rel: 'alternate', hreflang: 'en-US', href: 'https://my-wishes.de/en-US/privacy/' },
+      { rel: 'alternate', hreflang: 'de-DE', href: 'https://my-wishes.de/de-DE/privacy/' },
+      { rel: 'alternate', hreflang: 'x-default', href: 'https://my-wishes.de/en-US/privacy/' },
     ])
   })
 
@@ -70,6 +79,10 @@ describe('structured data', () => {
     })
   })
 
+  it('is on the start page only', () => {
+    expect(buildHead({ ...input, path: '/imprint' }).script).toEqual([])
+  })
+
   it('has one identifier for each language, so two languages are no one entity with two addresses', () => {
     const ids = (locale: string) =>
       (JSON.parse(structuredData({ ...input, locale }))['@graph'] as { '@id': string; url: string }[]).map(
@@ -108,32 +121,19 @@ describe('robotsTxt and sitemapXml', () => {
     expect(robotsTxt(settings)).toBe('User-agent: *\nAllow: /\n\nSitemap: https://my-wishes.de/sitemap.xml\n')
   })
 
-  it('writes the base path into the links of the root page', () => {
-    const page = rootPage(readSettings({ WISHLIST_LANDING_BASE: '/site' }))
-    expect(page).toContain('href="/site/en-US/"')
-    expect(page).toContain('src="/site/choose-language.js"')
-  })
-
   it('lists each page once with the alternates', () => {
     const xml = sitemapXml(settings)
-    expect(xml.split('<url>')).toHaveLength(3)
-    expect(xml).toContain('<loc>https://my-wishes.de/de-DE/</loc>')
+    expect(xml.split('<url>')).toHaveLength(7)
+    for (const path of ['', 'imprint/', 'privacy/']) {
+      for (const locale of ['en-US', 'de-DE']) {
+        expect(xml).toContain(`<loc>https://my-wishes.de/${locale}/${path}</loc>`)
+      }
+    }
     expect(xml).toContain('hreflang="x-default" href="https://my-wishes.de/en-US/"')
   })
 
   it('follows another address of the site', () => {
     const other = readSettings({ WISHLIST_LANDING_URL: 'https://example.com' })
     expect(sitemapXml(other)).toContain('<loc>https://example.com/en-US/</loc>')
-  })
-})
-
-describe('rootPage', () => {
-  it('links both languages, loads its script from a file and is not indexed', () => {
-    const page = rootPage(settings)
-    expect(page).toContain('href="/en-US/"')
-    expect(page).toContain('href="/de-DE/"')
-    expect(page).toContain('<script src="/choose-language.js"></script>')
-    // The browser tests parse the built page and check that it has no inline code.
-    expect(page).toContain('noindex')
   })
 })

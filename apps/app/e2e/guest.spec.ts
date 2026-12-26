@@ -349,8 +349,8 @@ test('the guest page is German in a browser that asks for German, accessible, an
   await expectAccessible(guest)
   await expectNoSidewaysScroll(guest)
 
-  await guest.getByRole('button', { name: /Darstellung: System/ }).click()
-  await guest.getByRole('button', { name: /Darstellung: Hell/ }).click()
+  await guest.getByRole('button', { name: 'Darstellung' }).click()
+  await guest.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await expectAccessible(guest)
   await context.close()
 })

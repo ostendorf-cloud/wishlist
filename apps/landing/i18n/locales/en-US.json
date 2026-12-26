@@ -16,8 +16,7 @@
   },
   "preferences": {
     "languageCurrent": "Language: {name}",
-    "theme": "Theme",
-    "themeCurrent": "Theme: {name}"
+    "theme": "Theme"
   },
   "theme": {
     "light": "Light",
@@ -96,6 +95,17 @@
     "repository": "Source code",
     "imprint": "Imprint",
     "privacy": "Privacy",
-    "newTab": "(opens in a new tab)"
+    "docs": "Documentation"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who operates my-wishes and how to reach them."
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "Which data my-wishes stores, what for, who sees it and when it is deleted."
+  },
+  "legal": {
+    "missing": "No operator data is set for this installation."
   }
 }

@@ -102,6 +102,14 @@ helm upgrade --install wishlist oci://ghcr.io/ostendorf-cloud/charts/wishlist \
   --set docs.host=docs.example.com
 ```
 
+## Legal pages
+
+The landing page has an imprint at `/imprint` and a privacy policy at `/privacy`. `legal.imprintUrl` and `legal.privacyUrl` are the addresses that the app, the docs and the landing page link. Empty means no link.
+
+The text of the two pages describes the sites of their author. When you run wishlist yourself, set the two addresses to pages of your own and leave `legal.operator` empty. The pages then show their title and no text.
+
+With the values of `legal.operator` the two pages show their text. It needs `name`, `street`, `postalCode`, `city` and `email`. The switches `legal.privacySelfHosting`, `legal.privacyHetznerHosting`, `legal.privacyCloudflare` and `legal.privacyHetznerMail` choose what the privacy page says about the server, the proxy and the mail. These values reach the landing page only.
+
 ## Network policies
 
 With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
@@ -249,8 +257,24 @@ Kubernetes: `>=1.30.0-0`
 | landing.serviceAccount.create | bool | `true` | Create the ServiceAccount. |
 | landing.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
 | landing.tolerations | list | `[]` | Tolerations of the landing pods. |
-| legal.imprintUrl | string | `""` | Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. |
-| legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. |
+| legal.imprintUrl | string | `""` | Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. The landing page has this page itself at `/imprint`. |
+| legal.operator.city | string | `""` | City. |
+| legal.operator.contentResponsible | string | `""` | Person responsible for the content in the sense of Section 18(2) MStV, when it is not the operator. Optional: an empty value removes the line. |
+| legal.operator.country | string | `""` | Country. Optional: an empty value removes the line. The German text shows no country. |
+| legal.operator.dataProtection | string | `""` | Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line. |
+| legal.operator.email | string | `""` | Email address. The imprint links it. |
+| legal.operator.name | string | `""` | Name of the operator. |
+| legal.operator.phone | string | `""` | Phone number. Optional: an empty value removes the line. |
+| legal.operator.postalCode | string | `""` | Postal code. |
+| legal.operator.register | string | `""` | Register entry. Optional: an empty value removes the section. |
+| legal.operator.representative | string | `""` | Representative. Optional: an empty value removes the line. |
+| legal.operator.street | string | `""` | Street and number. |
+| legal.operator.vatId | string | `""` | VAT identification number. Optional: an empty value removes the section. |
+| legal.privacyCloudflare | bool | `false` | The privacy page names Cloudflare. Set it to `true` when the host name goes through the proxy of Cloudflare and Cloudflare connects to the server with TLS. Leave it `false` when Cloudflare only answers DNS queries. |
+| legal.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented from Hetzner Online GmbH in Germany or Finland. |
+| legal.privacyHetznerMail | bool | `false` | The privacy page says where mail to you is processed. Set it to `true` when you run your mail server on a server rented from Hetzner. |
+| legal.privacySelfHosting | bool | `false` | The privacy page of the landing page says that the site runs on your own hardware. Set it to `true` for own hardware in Germany. With `privacyHetznerHosting` on too, that one wins. |
+| legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. The landing page has this page itself at `/privacy`. |
 | migrate.activeDeadlineSeconds | int | `240` |  |
 | migrate.backoffLimit | int | `2` | Times the migration Job retries before it fails. |
 | migrate.resources | object | `{}` | Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`. |

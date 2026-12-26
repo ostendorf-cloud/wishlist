@@ -9,8 +9,8 @@ describe('readSettings', () => {
       siteUrl: 'https://my-wishes.de',
       appUrl: 'https://app.my-wishes.de',
       repositoryUrl: 'https://github.com/ostendorf-cloud/wishlist',
-      imprintUrl: 'https://simon-ostendorf.de/imprint',
-      privacyUrl: 'https://simon-ostendorf.de/privacy',
+      imprintUrl: '',
+      privacyUrl: '',
       basePath: '',
     })
   })
@@ -49,13 +49,12 @@ describe('readSettings', () => {
     expect(readSettings({ [variables.appUrl]: '  ' }).appUrl).toBe('https://app.my-wishes.de')
   })
 
-  it('removes the link of a legal page that is set and empty, and keeps the default when it is not set', () => {
-    const removed = readSettings({ [variables.imprintUrl]: '', [variables.privacyUrl]: ' ' })
-    expect(removed.imprintUrl).toBe('')
-    expect(removed.privacyUrl).toBe('')
-    expect(readSettings({ [variables.imprintUrl]: undefined }).imprintUrl).toBe(
-      'https://simon-ostendorf.de/imprint',
-    )
+  it('has no legal page for a variable that is empty or not set', () => {
+    for (const value of [undefined, '', ' ']) {
+      const settings = readSettings({ [variables.imprintUrl]: value, [variables.privacyUrl]: value })
+      expect(settings.imprintUrl).toBe('')
+      expect(settings.privacyUrl).toBe('')
+    }
   })
 
   it('refuses a value that is no http address and names the variable', () => {
@@ -74,5 +73,6 @@ describe('normalizeUrl', () => {
 describe('pageUrl', () => {
   it('puts the locale into the address of the page', () => {
     expect(pageUrl(readSettings({}), 'de-DE')).toBe('https://my-wishes.de/de-DE/')
+    expect(pageUrl(readSettings({}), 'de-DE', '/imprint')).toBe('https://my-wishes.de/de-DE/imprint/')
   })
 })

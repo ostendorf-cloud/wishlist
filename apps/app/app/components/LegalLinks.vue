@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// The links to the imprint and to the privacy policy, which the operator hosts centrally. They show
-// when the settings name an address, open in a new tab and are absent otherwise.
+// The links to the imprint and to the privacy policy: the pages of the landing page or any other
+// address. They show when the settings name an address, open in a new tab and are absent otherwise.
 const { t } = useI18n()
 const { $settings } = useNuxtApp()
 

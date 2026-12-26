@@ -6,8 +6,6 @@ import { expect, test as base, type Page, type Route } from '@playwright/test'
 // The build of the suite uses the default addresses of shared/settings.ts.
 const app = 'https://app.my-wishes.de'
 const repository = 'https://github.com/ostendorf-cloud/wishlist'
-const imprint = 'https://simon-ostendorf.de/imprint'
-const privacy = 'https://simon-ostendorf.de/privacy'
 
 // Every test fails on a console error, a page error or a request to another origin.
 const test = base.extend({
@@ -112,13 +110,9 @@ for (const { locale, heading, open } of pages) {
         'href',
         repository,
       )
-      await expect(footer.getByRole('link', { name: /Imprint|Impressum/ })).toHaveAttribute('href', imprint)
-      await expect(footer.getByRole('link', { name: /Privacy|Datenschutz/ })).toHaveAttribute('href', privacy)
-      // The legal pages open in a new tab and send nothing about this page.
-      await expect(footer.getByRole('link', { name: /Imprint|Impressum/ })).toHaveAttribute(
-        'rel',
-        'noopener noreferrer',
-      )
+      // The legal pages have no default, so the footer links none.
+      await expect(footer.getByRole('link', { name: /Imprint|Impressum|Privacy|Datenschutz/ })).toHaveCount(0)
+      await expect(footer.getByRole('navigation', { name: /Legal|Rechtliches/ })).toHaveCount(0)
     })
 
     test('says what the owner cannot see and has no form and no number', async ({ page }) => {
@@ -197,8 +191,9 @@ async function holdScripts(page: Page, url: string) {
 
 const shownThemeIcons = (page: Page) =>
   page
-    .locator('[data-theme-icon]:visible')
-    .evaluateAll((icons) => icons.map((i) => i.getAttribute('data-theme-icon')))
+    .getByRole('banner')
+    .locator('[class*="theme-icon-"]:visible')
+    .evaluateAll((icons) => icons.map((i) => /theme-icon-(\w+)/.exec(i.getAttribute('class') ?? '')?.[1]))
 
 test('the language control is the flag named for the current locale and switching keeps the page', async ({
   page,
@@ -225,13 +220,14 @@ test('the language control is the flag named for the current locale and switchin
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sprache: Deutsch' })).toBeVisible()
 })
 
-test('the language switch stores the choice in the cookie wishlist_locale', async ({ page, context }) => {
+test('a choice of language is kept in the local storage, without a cookie', async ({ page, context }) => {
   await page.goto('/en-US/')
+  expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBeNull()
   await page.getByRole('banner').getByRole('button', { name: 'Language: English' }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expect(page).toHaveURL(/\/de-DE\/?$/)
-  const cookies = await context.cookies()
-  expect(cookies.find((cookie) => cookie.name === 'wishlist_locale')?.value).toBe('de-DE')
+  expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
+  expect(await context.cookies()).toEqual([])
 })
 
 test('the language list marks the current language and names each language in its own words', async ({
@@ -255,10 +251,9 @@ for (const choice of ['light', 'dark', 'system'] as const) {
     const run = await holdScripts(page, '/en-US/')
     expect(await shownThemeIcons(page)).toEqual([choice])
     await run()
-    // The application agrees: same icon, and the name of the control names the choice.
+    // The application agrees: same icon.
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Theme' })).toBeVisible()
     expect(await shownThemeIcons(page)).toEqual([choice])
-    const name = { light: 'Light', dark: 'Dark', system: 'System' }[choice]
-    await expect(page.getByRole('banner').getByRole('button', { name: `Theme: ${name}` })).toBeVisible()
   })
 }
 
@@ -277,10 +272,7 @@ test('the color mode control updates at once, changes the page and the picture, 
   expect(light[0]).toContain('-light-')
 
   const choose = async (name: string) => {
-    await page
-      .getByRole('banner')
-      .getByRole('button', { name: /^Theme/ })
-      .click()
+    await page.getByRole('banner').getByRole('button', { name: 'Theme' }).click()
     await page.getByRole('menuitemradio', { name }).click()
   }
 
@@ -307,22 +299,21 @@ test('the color mode control updates at once, changes the page and the picture, 
 
 test('the color mode menu lists light, dark and system and marks the current one', async ({ page }) => {
   await page.goto('/en-US/')
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Theme/ })
-    .click()
+  await page.getByRole('banner').getByRole('button', { name: 'Theme' }).click()
   await expect(page.getByRole('menuitemradio', { name: 'System' })).toBeChecked()
   await expect(page.getByRole('menuitemradio')).toHaveCount(3)
 })
 
-test('the header has the language, the color mode and the app, in that order', async ({ page }) => {
+test('the header has the home link, the language, the color mode and the app, in that order', async ({
+  page,
+}) => {
   await page.goto('/en-US/')
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Theme: System' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Open the app' })).toBeVisible()
   const names = await page
     .getByRole('banner')
-    .locator('nav a, nav button')
+    .locator('a, button')
     .evaluateAll((items) => items.map((i) => i.getAttribute('aria-label') ?? i.textContent?.trim()))
-  expect(names).toEqual(['Language: English', 'Theme: System', 'Open the app'])
+  expect(names).toEqual(['my-wishes, home', 'Language: English', 'Theme', 'Open the app'])
 })
 
 test('the system theme follows the preference of the browser', async ({ page }) => {
@@ -348,12 +339,8 @@ test.describe('the root address in another language', () => {
     await expect(page).toHaveURL(/\/en-US\/?$/)
   })
 
-  test('sends a visitor to the stored choice before the language of the browser', async ({
-    page,
-    context,
-    baseURL,
-  }) => {
-    await context.addCookies([{ name: 'wishlist_locale', value: 'de-DE', url: baseURL! }])
+  test('sends a visitor to the stored choice before the language of the browser', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('ui-locale', 'de-DE'))
     await page.goto('/')
     await expect(page).toHaveURL(/\/de-DE\/?$/)
   })
@@ -366,8 +353,10 @@ test('the root page links both languages without a script', async ({ browser, ba
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('my-wishes')
   await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE/')
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US/')
-  // The page is parsed by the browser: no inline script, no inline style, no style attribute.
-  await expect(page.locator('script:not([src]), style, [style]')).toHaveCount(0)
+  // The page brings its one script and its one style inline, and no file of its own.
+  await expect(page.locator('script:not([src])')).toHaveCount(1)
+  await expect(page.locator('style')).toHaveCount(1)
+  await expect(page.locator('script[src], link[rel="stylesheet"], [style]')).toHaveCount(0)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   await context.close()
 })
@@ -398,7 +387,7 @@ test('the named addresses answer 200 and the same address without a slash is a r
 }) => {
   const sitemap = await (await request.get('/sitemap.xml')).text()
   const named = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]!)
-  expect(named).toHaveLength(2)
+  expect(named).toHaveLength(6)
   for (const address of named) {
     const path = new URL(address).pathname
     const answer = await request.get(path, { maxRedirects: 0 })

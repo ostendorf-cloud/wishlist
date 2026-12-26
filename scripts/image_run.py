@@ -151,9 +151,16 @@ LEGAL_SETTINGS = {
 # unknown path, an old guest link among them, answers 404 and is no redirect.
 LANDING_PAGES = (
     ("/healthz", 200, '"ok"'),
-    ("/", 200, "choose-language.js"),
+    # The addresses without a language hold a script that reads the stored choice.
+    ("/", 200, "ui-locale"),
+    ("/imprint/", 200, "ui-locale"),
+    ("/privacy/", 200, "ui-locale"),
     ("/en-US/", 200, "Wish lists where gifts stay a surprise."),
     ("/de-DE/", 200, "Wunschlisten, bei denen Geschenke eine Überraschung bleiben."),
+    ("/en-US/imprint/", 200, "Imprint"),
+    ("/de-DE/imprint/", 200, "Impressum"),
+    ("/en-US/privacy/", 200, "Privacy policy"),
+    ("/de-DE/privacy/", 200, "Datenschutzerklärung"),
     ("/robots.txt", 200, "Sitemap:"),
     ("/sitemap.xml", 200, "<urlset"),
     ("/s/some-token", 404, ""),
@@ -164,6 +171,19 @@ LANDING_PAGES = (
 LANDING_SETTINGS = {
     **LEGAL_SETTINGS,
     "repository_url": "https://git.example.test/org/wishlist",
+}
+
+
+# The operator and the blocks of the privacy page that the check gives the landing image, by the
+# variable of compose.yaml. The values are invented.
+OPERATOR_SETTINGS = {
+    "OPERATOR_NAME": "Example Operator",
+    "OPERATOR_STREET": "Example Street 1",
+    "OPERATOR_POSTAL_CODE": "12345",
+    "OPERATOR_CITY": "Example City",
+    "OPERATOR_EMAIL": "legal@example.com",
+    "PRIVACY_SELF_HOSTING": "true",
+    "PRIVACY_CLOUDFLARE": "true",
 }
 
 
@@ -349,6 +369,7 @@ def real_steps(compose: str) -> Steps:
         "IMPRINT_URL": LEGAL_SETTINGS["imprint_url"],
         "PRIVACY_URL": LEGAL_SETTINGS["privacy_url"],
         "REPOSITORY_URL": LANDING_SETTINGS["repository_url"],
+        **OPERATOR_SETTINGS,
     }
     ready_url = f"http://127.0.0.1:{metrics_port}/readyz"
     api_url = f"http://localhost:{api_port}"
@@ -418,6 +439,9 @@ def real_steps(compose: str) -> Steps:
                 "/en-US/",
                 [*LANDING_SETTINGS.values(), f"http://localhost:{app_port}"],
                 [],
+            ),
+            *page_problems(
+                fetch_landing, "/de-DE/imprint/", [OPERATOR_SETTINGS["OPERATOR_NAME"]], []
             ),
         ]
         for problem in problems:

@@ -7,6 +7,21 @@ apiPath: "/api"
 legal:
   imprintUrl: "https://legal.example.com/imprint"
   privacyUrl: "https://legal.example.com/privacy"
+  privacySelfHosting: true
+  privacyCloudflare: true
+  operator:
+    name: "Erika Mustermann"
+    street: "Musterweg 1"
+    postalCode: "12345"
+    city: "Musterstadt"
+    email: "legal@example.com"
+    country: "Germany"
+    phone: "+49 30 1234567"
+    representative: "Max Mustermann"
+    register: "Register court Musterstadt, HRB 1"
+    vatId: "DE000000000"
+    contentResponsible: "Erika Mustermann"
+    dataProtection: "privacy@example.com"
 oidc:
   issuer: "https://id.example.com/realms/main"
   clientId: "wishlist"
