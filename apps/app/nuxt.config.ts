@@ -51,15 +51,6 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'wishlist_locale',
-      // Secure outside development. The development server runs on plain http.
-      cookieSecure: !import.meta.dev,
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en-US',
-    },
+    detectBrowserLanguage: false,
   },
 })

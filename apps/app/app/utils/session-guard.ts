@@ -95,32 +95,6 @@ export async function guardSession(
   return { redirect: `${loginPath(deps.locale)}${query}` }
 }
 
-/** The language part of a locale code: `en-US` gives `en`. A browser language like `de-AT` is matched on it. */
-function languagePart(code: string): string {
-  return code.toLowerCase().split('-')[0] ?? ''
-}
-
-/**
- * The locale a visitor gets: the stored choice,
- * then the browser languages (the full tag first, then the language part), then the fallback.
- */
-export function pickLocale(
-  stored: unknown,
-  browserLanguages: readonly string[],
-  locales: readonly string[],
-  fallback: string,
-): string {
-  if (typeof stored === 'string' && locales.includes(stored)) return stored
-  for (const language of browserLanguages) {
-    const tag = language.toLowerCase()
-    const full = locales.find((code) => code.toLowerCase() === tag)
-    if (full) return full
-    const part = locales.find((code) => languagePart(code) === languagePart(tag))
-    if (part) return part
-  }
-  return fallback
-}
-
 /** The token of a bare share path `/s/<token>`, the link format of the share panel, or null. */
 export function bareSharePath(path: string, locales: readonly string[]): string | null {
   if (pathBelowLocale(path, locales) !== null) return null

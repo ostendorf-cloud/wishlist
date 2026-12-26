@@ -42,8 +42,8 @@ createServer(async (request, response) => {
     response.end(
       JSON.stringify({
         api_url: apiUrl,
-        imprint_url: 'https://simon-ostendorf.de/imprint',
-        privacy_url: 'https://simon-ostendorf.de/privacy',
+        imprint_url: 'https://example.com/imprint',
+        privacy_url: 'https://example.com/privacy',
       }),
     )
     return

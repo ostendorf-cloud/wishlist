@@ -5,7 +5,8 @@ variables:
   # The origin of the API, which the browser calls. Empty means the API lives on the same host below
   # /api, as it does in production. The app loads it from /config.json.
   api_url: {type: url}
-  # The imprint and the privacy policy, hosted by the operator. Empty means no link.
+  # The imprint and the privacy policy: the pages of the landing page or any other address. Empty
+  # means no link.
   imprint_url: {type: url}
   privacy_url: {type: url}
 

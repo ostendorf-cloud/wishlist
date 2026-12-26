@@ -7,9 +7,9 @@ export interface RuntimeSettings {
    * as the app, below `/api`. No trailing slash.
    */
   api_url: string
-  /** Where the operator hosts the imprint. Optional. Null means no link. */
+  /** The imprint: the page of the landing page or any other address. Optional. Null means no link. */
   imprint_url: string | null
-  /** Where the operator hosts the privacy policy. Optional. Null means no link. */
+  /** The privacy policy: the page of the landing page or any other address. Optional. Null means no link. */
   privacy_url: string | null
 }
 

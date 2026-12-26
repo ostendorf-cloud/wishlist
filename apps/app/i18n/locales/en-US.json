@@ -329,7 +329,7 @@
   },
   "preferences": {
     "languageNow": "Language: {name}",
-    "colorModeNow": "Theme: {mode}. Switch to {next}"
+    "theme": "Theme"
   },
   "theme": {
     "light": "Light",

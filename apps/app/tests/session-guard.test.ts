@@ -5,7 +5,6 @@ import {
   bareSharePath,
   guardSession,
   pathBelowLocale,
-  pickLocale,
   safeReturnPath,
   type GuardDeps,
   type Owner,
@@ -157,21 +156,5 @@ describe('bareSharePath', () => {
     ['/en/s/abc123', null],
   ])('%s gives %s', (path, want) => {
     expect(bareSharePath(path, locales)).toBe(want)
-  })
-})
-
-describe('pickLocale', () => {
-  it.each([
-    ['a stored new code', 'de-DE', ['en-US'], 'de-DE'],
-    ['a stored old code is ignored', 'de', ['en-GB'], 'en-US'],
-    ['a stored value that is none', 'fr', ['de-AT'], 'de-DE'],
-    ['the full browser tag', undefined, ['EN-us'], 'en-US'],
-    ['the language of the browser tag', undefined, ['de-AT'], 'de-DE'],
-    ['the language of a British browser', undefined, ['en-GB'], 'en-US'],
-    ['the first browser language that fits', undefined, ['fr', 'de'], 'de-DE'],
-    ['the fallback', undefined, ['fr'], 'en-US'],
-    ['the fallback without a language', null, [], 'en-US'],
-  ])('%s', (_name, stored, languages, want) => {
-    expect(pickLocale(stored, languages, locales, 'en-US')).toBe(want)
   })
 })
