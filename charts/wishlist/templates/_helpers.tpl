@@ -247,8 +247,8 @@ reaches it through the pod address. It has its own Service and the chart never p
 {{- end }}
 
 {{/*
-The links to the imprint and the privacy policy for static-server of the app and the landing page. A value that is empty gives no
-variable, so the app shows no link and the landing page keeps the link of its image.
+The links to the imprint and the privacy policy for static-server of the app, the documentation and the landing page. A value that is
+empty gives no variable, and every site then shows no link.
 */}}
 {{- define "wishlist.legalEnv" -}}
 {{- with .Values.legal.imprintUrl }}
@@ -258,6 +258,25 @@ variable, so the app shows no link and the landing page keeps the link of its im
 {{- with .Values.legal.privacyUrl }}
 - name: STATIC_SERVER_VAR_PRIVACY_URL
   value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+The switches of the privacy page and the operator of the legal pages, for static-server of the landing page only. A switch gives a
+variable only when it is on, because the image takes every text as on, also "false". An empty operator value gives no variable.
+*/}}
+{{- define "wishlist.landingLegalEnv" -}}
+{{- range $key := list "privacySelfHosting" "privacyHetznerHosting" "privacyCloudflare" "privacyHetznerMail" }}
+{{- if index $.Values.legal $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: "true"
+{{- end }}
+{{- end }}
+{{- range $key, $value := .Values.legal.operator }}
+{{- if $value }}
+- name: STATIC_SERVER_VAR_OPERATOR_{{ $key | snakecase | upper }}
+  value: {{ $value | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 

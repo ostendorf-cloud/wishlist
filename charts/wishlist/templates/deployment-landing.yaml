@@ -59,6 +59,9 @@ spec:
             {{- with include "wishlist.legalEnv" . }}
             {{- . | nindent 12 }}
             {{- end }}
+            {{- with include "wishlist.landingLegalEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
             - name: STATIC_SERVER_BEHIND_TLS_PROXY
               value: {{ .Values.landing.behindTlsProxy | quote }}
             - name: STATIC_SERVER_LOG_LEVEL

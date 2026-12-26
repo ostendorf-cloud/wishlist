@@ -100,6 +100,7 @@ ADDRESSES = (
     # The landing page links the app on the host of the chart and the legal pages of the chart.
     ("landing", "http", "/en-US", "https://example.test"),
     ("landing", "http", "/en-US", "https://legal.example.test/privacy"),
+    ("landing", "http", "/de-DE/imprint/", "Erika Mustermann"),
     ("api-metrics", "metrics", "/healthz", '"status":"ok"'),
 )
 
@@ -156,13 +157,19 @@ def install_arguments() -> list[str]:
         "ingress.enabled": "true",
         "legal.imprintUrl": "https://legal.example.test/imprint",
         "legal.privacyUrl": "https://legal.example.test/privacy",
+        "legal.privacySelfHosting": "true",
+        "legal.operator.name": "Erika Mustermann",
+        "legal.operator.street": "Musterweg 1",
+        "legal.operator.city": "Musterstadt",
+        "legal.operator.email": "legal@example.test",
         "database.existingSecret": "wishlist-database",
         "totp.existingSecret": "wishlist-totp",
     }
     arguments: list[str] = []
     for key, value in values.items():
         arguments += ["--set", f"{key}={value}"]
-    return arguments
+    # --set would read the digits as a number, and the schema takes text only.
+    return [*arguments, "--set-string", "legal.operator.postalCode=12345"]
 
 
 def cluster_command(engine: str, name: str, port: int) -> list[str]:
