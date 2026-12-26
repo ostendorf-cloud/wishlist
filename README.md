@@ -139,7 +139,7 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 - In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.
 - Losing the group stops the next sign-in. A running session lasts until `WISHLIST_SESSION_TTL` ends (30 days by default), and API tokens work until they are revoked.
 - Signing out ends only the session of the wishlist, not the one at the provider.
-- The privacy policy is an external page, set with `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart). The operator must name the provider there, and the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
+- The footer links the privacy policy that `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart) names: the page of the landing page or any other address. The button on the sign-in page names the provider, and the privacy policy says what it receives and names the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
 
 ### 🛟 Let a locked-out owner back in
 
@@ -152,8 +152,13 @@ The landing page of the product, `apps/landing`, is a prerendered Nuxt site in E
 | `STATIC_SERVER_PUBLIC_URL` | `https://my-wishes.de` | Public address of the landing page. |
 | `STATIC_SERVER_VAR_APP_URL` | `https://app.my-wishes.de` | Address that the buttons "Open the app" open. It is only a link. |
 | `STATIC_SERVER_VAR_REPOSITORY_URL` | `https://github.com/ostendorf-cloud/wishlist` | Address of the source code in the footer. |
-| `STATIC_SERVER_VAR_IMPRINT_URL` | `https://simon-ostendorf.de/imprint` | Address of the imprint. The footer shows no link while it is set to an empty value. |
-| `STATIC_SERVER_VAR_PRIVACY_URL` | `https://simon-ostendorf.de/privacy` | Address of the privacy policy. The footer shows no link while it is set to an empty value. |
+| `STATIC_SERVER_VAR_IMPRINT_URL` | none | Address of the imprint. The footer shows no link while it is empty. |
+| `STATIC_SERVER_VAR_PRIVACY_URL` | none | Address of the privacy policy. The footer shows no link while it is empty. |
+| `STATIC_SERVER_VAR_OPERATOR_NAME`, `_STREET`, `_POSTAL_CODE`, `_CITY`, `_EMAIL` | none | The operator on `/imprint` and `/privacy`. The pages show their text only when all five are set. ASCII only. |
+| `STATIC_SERVER_VAR_OPERATOR_COUNTRY`, `_PHONE`, `_REPRESENTATIVE`, `_REGISTER`, `_VAT_ID`, `_CONTENT_RESPONSIBLE`, `_DATA_PROTECTION` | none | Further lines of the operator. Each one shows when it is set. |
+| `STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`, `_HETZNER_HOSTING`, `_CLOUDFLARE`, `_HETZNER_MAIL` | none | Blocks of the privacy page: hosting on own hardware in Germany, hosting on a server rented from Hetzner, Cloudflare in front of the site, a mail server at Hetzner. Any value turns a block on, also `false`. |
+
+The landing page has its own imprint under `/imprint` and its own privacy page under `/privacy`. To link them, set the two addresses to them, for example `https://example.com/imprint`. The texts describe the sites of their author. If you run an installation of your own, set `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` to pages of your own and leave the operator empty. The legal texts are not part of the Apache license, see [NOTICE](NOTICE).
 
 The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. `task landing:og-images` cuts the pictures for link previews from them. Both files are committed, so run the tasks again when the look of the app changes.
 
@@ -206,4 +211,4 @@ The server fetches the link of a wish itself. It connects to public addresses on
 
 ## 📄 License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The legal texts of the landing page are content, all rights reserved, see [NOTICE](NOTICE).

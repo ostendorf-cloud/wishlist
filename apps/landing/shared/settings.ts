@@ -18,7 +18,7 @@ export interface Settings {
   appUrl: string
   /** The source repository. */
   repositoryUrl: string
-  /** The imprint and the privacy policy, hosted by the operator. Empty means no link. */
+  /** The addresses of the imprint and the privacy policy that the footer links. Empty means no link. */
   imprintUrl: string
   privacyUrl: string
   /** The base path in the files the build writes by hand: the root page. Empty at the root of a host. */
@@ -29,8 +29,8 @@ const defaults: Settings = {
   siteUrl: 'https://my-wishes.de',
   appUrl: 'https://app.my-wishes.de',
   repositoryUrl: 'https://github.com/ostendorf-cloud/wishlist',
-  imprintUrl: 'https://simon-ostendorf.de/imprint',
-  privacyUrl: 'https://simon-ostendorf.de/privacy',
+  imprintUrl: '',
+  privacyUrl: '',
   basePath: '',
 }
 
@@ -47,9 +47,6 @@ export const variables: Record<keyof Settings, string> = {
 // A setting that may be empty, and a setting that is a plain value and no address.
 const optional: (keyof Settings)[] = ['basePath', 'imprintUrl', 'privacyUrl']
 const plain: (keyof Settings)[] = ['basePath']
-// The legal pages have a default. A variable that is set and empty removes the link, one that is not set keeps the default.
-const legal: (keyof Settings)[] = ['imprintUrl', 'privacyUrl']
-
 /** Checks that a value is an http or https address and returns it without a trailing slash. */
 export function normalizeUrl(name: string, value: string): string {
   let url: URL
@@ -67,19 +64,13 @@ export function normalizeUrl(name: string, value: string): string {
   return value.replace(/\/+$/, '')
 }
 
-/**
- * Reads the settings from the environment of the build. An empty variable counts as unset, except
- * for a legal page: a variable that is set and empty removes that link.
- */
+/** Reads the settings from the environment of the build. An empty variable counts as unset. */
 export function readSettings(env: Record<string, string | undefined>): Settings {
   const result = { ...defaults }
   for (const key of Object.keys(variables) as (keyof Settings)[]) {
     const name = variables[key]
     const value = env[name]?.trim()
-    if (legal.includes(key) && env[name] !== undefined && value === '') {
-      // A legal page that is set to an empty value is switched off: no link.
-      result[key] = ''
-    } else if (!value && optional.includes(key)) {
+    if (!value && optional.includes(key)) {
       result[key] = defaults[key]
     } else if (plain.includes(key)) {
       result[key] = value ?? ''
@@ -95,6 +86,6 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
  * the file server answers the path without a trailing slash with a redirect. The address that is named
  * (canonical, alternates, sitemap, Open Graph) is the one that answers 200: it ends with a slash.
  */
-export function pageUrl(settings: Settings, locale: string): string {
-  return `${settings.siteUrl}/${locale}/`
+export function pageUrl(settings: Settings, locale: string, path = ''): string {
+  return `${settings.siteUrl}/${locale}${path}/`
 }

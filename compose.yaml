@@ -191,10 +191,19 @@ services:
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3001}
       STATIC_SERVER_VAR_APP_URL: http://localhost:${APP_PORT:-3000}
       STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/wishlist}
-      # The legal pages keep the defaults of the image when the variable is not set. A variable that is
-      # set and empty removes the link.
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      # The links to the imprint and the privacy policy. Empty means no link.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      # The operator and the blocks of the own imprint and privacy page. Empty shows no text.
+      STATIC_SERVER_VAR_OPERATOR_NAME: ${OPERATOR_NAME:-}
+      STATIC_SERVER_VAR_OPERATOR_STREET: ${OPERATOR_STREET:-}
+      STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE: ${OPERATOR_POSTAL_CODE:-}
+      STATIC_SERVER_VAR_OPERATOR_CITY: ${OPERATOR_CITY:-}
+      STATIC_SERVER_VAR_OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+      STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING: ${PRIVACY_SELF_HOSTING:-}
+      STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING: ${PRIVACY_HETZNER_HOSTING:-}
+      STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE: ${PRIVACY_CLOUDFLARE:-}
+      STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL: ${PRIVACY_HETZNER_MAIL:-}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:

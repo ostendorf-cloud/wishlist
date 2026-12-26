@@ -83,8 +83,6 @@ try {
     await link.waitFor({ timeout: 10_000 })
     if ((await link.getAttribute('href')) !== href)
       problems.push(`the ${name} link does not point to ${href}`)
-    if ((await link.getAttribute('rel')) !== 'noopener noreferrer')
-      problems.push(`the ${name} link has no rel`)
   }
   const repository = process.env.REPOSITORY_URL
   if (repository) {
@@ -121,6 +119,38 @@ try {
     ),
   )
   if (loaded.length === 0 || !loaded.every(Boolean)) problems.push('a picture did not load')
+
+  // The start page, the imprint and the privacy page in both languages, light and dark, at the
+  // widths of a phone, a tablet and a desktop: no console message, no policy violation, no cookie
+  // and nothing that scrolls sideways.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const width of [390, 820, 1440]) {
+      const context = await browser.newContext({ colorScheme, viewport: { width, height: 900 } })
+      const view = await context.newPage()
+      let where = ''
+      await view.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
+        })
+      })
+      view.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning')
+          problems.push(`${where}: console ${message.type()}: ${message.text()}`)
+      })
+      view.on('pageerror', (error) => problems.push(`${where}: page error: ${error.message}`))
+      for (const locale of ['en-US', 'de-DE']) {
+        for (const path of ['', 'imprint/', 'privacy/']) {
+          where = `/${locale}/${path} ${colorScheme} ${width}`
+          const response = await view.goto(at(`/${locale}/${path}`), { waitUntil: 'networkidle' })
+          if (response?.status() !== 200) problems.push(`${where} answered ${response?.status()}`)
+          const sideways = await view.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+          if (sideways > 0) problems.push(`${where} scrolls sideways by ${sideways} pixels`)
+        }
+      }
+      if ((await context.cookies()).length > 0) problems.push(`${where}: the site set a cookie`)
+      await context.close()
+    }
+  }
 
   expectNotFound = true
   // An old guest link of the app is no redirect either: it is an unknown address here.

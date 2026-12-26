@@ -215,7 +215,13 @@ class DocsProblemsTest(unittest.TestCase):
 def good_landing_fetch(path: str) -> tuple[int, dict[str, str], str]:
     bodies = {
         "/healthz": '{"status":"ok"}',
-        "/": '<script src="/choose-language.js"></script>',
+        "/": "window.localStorage.getItem('ui-locale')",
+        "/imprint/": "window.localStorage.getItem('ui-locale')",
+        "/privacy/": "window.localStorage.getItem('ui-locale')",
+        "/en-US/imprint/": "<h1>Imprint</h1>",
+        "/de-DE/imprint/": "<h1>Impressum</h1>",
+        "/en-US/privacy/": "<h1>Privacy policy</h1>",
+        "/de-DE/privacy/": "<h1>Datenschutzerklärung</h1>",
         "/en-US/": "Wish lists where gifts stay a surprise.",
         "/de-DE/": "Wunschlisten, bei denen Geschenke eine Überraschung bleiben.",
         "/robots.txt": "Sitemap: https://my-wishes.de/sitemap.xml",
@@ -228,6 +234,18 @@ def good_landing_fetch(path: str) -> tuple[int, dict[str, str], str]:
 class LandingProblemsTest(unittest.TestCase):
     def test_a_good_landing_page_has_no_problems(self) -> None:
         self.assertEqual(image_run.landing_problems(good_landing_fetch), [])
+
+    def test_the_legal_pages_are_checked_in_both_languages(self) -> None:
+        paths = [path for path, status, _ in image_run.LANDING_PAGES if status == 200]
+        for page in ("imprint", "privacy"):
+            for path in (f"/{page}/", f"/en-US/{page}/", f"/de-DE/{page}/"):
+                self.assertIn(path, paths)
+
+    def test_the_operator_of_the_check_is_complete_and_invented(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        for name in image_run.OPERATOR_SETTINGS:
+            self.assertIn(f"${{{name}:-}}", compose)
+        self.assertTrue(image_run.OPERATOR_SETTINGS["OPERATOR_EMAIL"].endswith("@example.com"))
 
     def test_a_missing_page_is_reported(self) -> None:
         def fetch(path: str) -> tuple[int, dict[str, str], str]:
